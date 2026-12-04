@@ -31,11 +31,6 @@ PROBES = {
     "bybit": "https://api.bybit.com/v5/market/time",
     "okx": "https://www.okx.com/api/v5/public/time",
     "hyperliquid": "https://api.hyperliquid.xyz/info",
-    "gate_ckb_stats": "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=CKB_USDT&interval=5m&limit=3",
-    "bitget_ckb_ls": "https://api.bitget.com/api/v2/mix/market/account-long-short?symbol=CKBUSDT&period=5m",
-    "mexc_ckb": "https://contract.mexc.com/api/v1/contract/funding_rate/CKB_USDT",
-    "kucoin_ckb": "https://api-futures.kucoin.com/api/v1/contracts/CKBUSDTM",
-    "binance_vision_metrics": "https://data.binance.vision/?prefix=data/futures/um/daily/metrics/CKBUSDT/",
 }
 
 
@@ -163,6 +158,7 @@ def watch_symbol(sym):
             res["spot_flow_" + iv] = netflow_from_klines(k2)
     res["spot_ticker"] = spot_ticker(sym)
     res["okx"] = okx_symbol(sym)
+    res["gate"] = gate_symbol(sym)
     if errs:
         res["errors"] = errs
     return res
@@ -196,6 +192,38 @@ def okx_symbol(sym):
         else:
             out[k] = d.get("data")
         time.sleep(0.25)
+    if errs:
+        out["errors"] = errs
+    return out
+
+
+GATE = "https://api.gateio.ws/api/v4/futures/usdt"
+
+
+def gate_symbol(sym):
+    """Ф'ючерси Gate: OI, L/S натовпу й топів, ліквідації, фандинг."""
+    base = sym[:-4] if sym.endswith("USDT") else sym
+    c = base + "_USDT"
+    out, errs = {"contract": c}, {}
+    eps = {
+        "info": "/contracts/" + c,
+        "stats_5m": "/contract_stats?contract=" + c + "&interval=5m&limit=144",
+        "stats_1h": "/contract_stats?contract=" + c + "&interval=1h&limit=72",
+        "funding_hist": "/funding_rate?contract=" + c + "&limit=100",
+    }
+    for k, path in eps.items():
+        d, err = safe(GATE + path)
+        if err:
+            errs[k] = err
+            continue
+        if k == "info":
+            keep = ("funding_rate", "funding_rate_indicative", "funding_interval", "mark_price",
+                    "index_price", "last_price", "position_size", "long_users", "short_users",
+                    "trade_size", "funding_next_apply")
+            out[k] = {x: d.get(x) for x in keep}
+        else:
+            out[k] = d
+        time.sleep(0.2)
     if errs:
         out["errors"] = errs
     return out
@@ -283,7 +311,8 @@ def main():
     for sym in watch:
         r = watch_symbol(sym)
         write(os.path.join(WATCH_DIR, sym + ".json"), r)
-        status["watch"][sym] = {"binance_errors": r.get("errors"), "okx_errors": r["okx"].get("errors"),
+        status["watch"][sym] = {"binance_errors": r.get("errors"), "okx_errors": bool(r["okx"].get("errors")),
+                                "gate_errors": r["gate"].get("errors"),
                                 "spot": "ok" if "spot_flow_5m" in r else "none"}
 
     scan_path = os.path.join(DATA, "funding_scan.json")
