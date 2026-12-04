@@ -152,9 +152,79 @@ def watch_symbol(sym):
     fr, err = safe(FAPI + "/fapi/v1/fundingRate?symbol=" + sym + "&limit=100")
     if fr:
         res["funding_hist"] = [{"t": x["fundingTime"], "r": round(float(x["fundingRate"]) * 100, 4)} for x in fr]
+    for iv, lim in (("15m", 96), ("1h", 72)):
+        k2, _ = safe("https://data-api.binance.vision/api/v3/klines?symbol=" + sym + "&interval=" + iv + "&limit=" + str(lim))
+        if k2:
+            res["spot_flow_" + iv] = netflow_from_klines(k2)
+    res["spot_ticker"] = spot_ticker(sym)
+    res["okx"] = okx_symbol(sym)
     if errs:
         res["errors"] = errs
     return res
+
+
+OKX = "https://www.okx.com"
+
+
+def okx_symbol(sym):
+    """Ф'ючерсні дані з OKX (працює з серверів GitHub, на відміну від Binance)."""
+    base = sym[:-4] if sym.endswith("USDT") else sym
+    inst = base + "-USDT-SWAP"
+    q = "instId=" + inst
+    eps = {
+        "ticker": "/api/v5/market/ticker?" + q,
+        "funding": "/api/v5/public/funding-rate?" + q,
+        "funding_hist": "/api/v5/public/funding-rate-history?" + q + "&limit=100",
+        "oi_hist": "/api/v5/rubik/stat/contracts/open-interest-history?" + q + "&period=5m&limit=96",
+        "ls_crowd": "/api/v5/rubik/stat/contracts/long-short-account-ratio-contract?" + q + "&period=5m&limit=96",
+        "ls_top_acc": "/api/v5/rubik/stat/contracts/long-short-account-ratio-contract-top-trader?" + q + "&period=5m&limit=96",
+        "ls_top_pos": "/api/v5/rubik/stat/contracts/long-short-position-ratio-contract-top-trader?" + q + "&period=5m&limit=96",
+        "taker": "/api/v5/rubik/stat/taker-volume-contract?" + q + "&period=5m&unit=2&limit=96",
+    }
+    out, errs = {"inst": inst}, {}
+    for k, path in eps.items():
+        d, err = safe(OKX + path)
+        if err:
+            errs[k] = err
+        elif str(d.get("code")) != "0":
+            errs[k] = (d.get("msg") or "code " + str(d.get("code")))[:100]
+        else:
+            out[k] = d.get("data")
+        time.sleep(0.25)
+    if errs:
+        out["errors"] = errs
+    return out
+
+
+def hyperliquid_all():
+    d, err = safe("https://api.hyperliquid.xyz/info", post={"type": "metaAndAssetCtxs"})
+    if err:
+        return None, err
+    meta, ctxs = d
+    rows = []
+    for a, c in zip(meta["universe"], ctxs):
+        try:
+            rows.append({
+                "coin": a["name"],
+                "px": float(c["markPx"]),
+                "funding_1h": round(float(c["funding"]) * 100, 5),
+                "oi_usd": round(float(c["openInterest"]) * float(c["markPx"])),
+                "vol24_usd": round(float(c["dayNtlVlm"])),
+                "prev_day_px": float(c["prevDayPx"]),
+            })
+        except (KeyError, TypeError, ValueError):
+            continue
+    rows.sort(key=lambda r: r["funding_1h"])
+    return {"updated": now_iso(), "rows": rows}, None
+
+
+def spot_ticker(sym):
+    d, err = safe("https://data-api.binance.vision/api/v3/ticker/24hr?symbol=" + sym)
+    if err:
+        return None
+    return {"price": float(d["lastPrice"]), "chg24": float(d["priceChangePercent"]),
+            "qvol24": round(float(d["quoteVolume"])), "high": float(d["highPrice"]),
+            "low": float(d["lowPrice"])}
 
 
 def funding_scan(symbols):
@@ -182,6 +252,13 @@ def main():
     else:
         status["market"] = err
 
+    hl, err = hyperliquid_all()
+    if hl:
+        write(os.path.join(DATA, "hyperliquid.json"), hl)
+        status["hyperliquid"] = "ok"
+    else:
+        status["hyperliquid"] = err
+
     # Запит: request.txt (монети за проханням, + слово SCAN для накопиченого фандингу)
     req_path = os.path.join(ROOT, "request.txt")
     watch, force_scan = [], False
@@ -201,7 +278,8 @@ def main():
     for sym in watch:
         r = watch_symbol(sym)
         write(os.path.join(WATCH_DIR, sym + ".json"), r)
-        status["watch"][sym] = "ok" if "errors" not in r else r["errors"]
+        status["watch"][sym] = {"binance_errors": r.get("errors"), "okx_errors": r["okx"].get("errors"),
+                                "spot": "ok" if "spot_flow_5m" in r else "none"}
 
     scan_path = os.path.join(DATA, "funding_scan.json")
     due = True
