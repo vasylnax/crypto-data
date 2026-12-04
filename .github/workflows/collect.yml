@@ -1,14 +1,10 @@
 name: collect
 
 on:
-  schedule:
-    - cron: "*/10 * * * *"
   workflow_dispatch:
   push:
     paths:
-      - collect.py
-      - watchlist.txt
-      - .github/workflows/collect.yml
+      - request.txt
 
 permissions:
   contents: write

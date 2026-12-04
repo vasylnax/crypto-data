@@ -182,11 +182,21 @@ def main():
     else:
         status["market"] = err
 
-    wl_path = os.path.join(ROOT, "watchlist.txt")
-    watch = []
-    if os.path.exists(wl_path):
-        with open(wl_path, encoding="utf-8") as f:
-            watch = [l.strip().upper() for l in f if l.strip() and not l.startswith("#")]
+    # Запит: request.txt (монети за проханням, + слово SCAN для накопиченого фандингу)
+    req_path = os.path.join(ROOT, "request.txt")
+    watch, force_scan = [], False
+    if os.path.exists(req_path):
+        with open(req_path, encoding="utf-8") as f:
+            for l in f:
+                l = l.strip().upper()
+                if not l or l.startswith("#"):
+                    continue
+                if l == "SCAN":
+                    force_scan = True
+                elif l.startswith("ID "):
+                    status["request_id"] = l[3:]
+                else:
+                    watch.append(l if l.endswith("USDT") else l + "USDT")
     status["watch"] = {}
     for sym in watch:
         r = watch_symbol(sym)
@@ -203,7 +213,7 @@ def main():
             due = (datetime.now(timezone.utc) - datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() > 6 * 3600
         except Exception:  # noqa: BLE001
             due = True
-    if mk and due:
+    if mk and force_scan:
         syms = [r["s"] for r in mk["rows"] if r["qvol24"] > 2_000_000]
         write(scan_path, funding_scan(syms))
         status["funding_scan"] = "updated"

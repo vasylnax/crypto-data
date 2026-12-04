@@ -1,8 +1,0 @@
-# Монети для детального збору (по одній у рядку, ф'ючерсний символ Binance)
-BTCUSDT
-CKBUSDT
-INITUSDT
-AIAUSDT
-EVAAUSDT
-APEUSDT
-MIRAUSDT
