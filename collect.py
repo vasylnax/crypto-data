@@ -31,6 +31,11 @@ PROBES = {
     "bybit": "https://api.bybit.com/v5/market/time",
     "okx": "https://www.okx.com/api/v5/public/time",
     "hyperliquid": "https://api.hyperliquid.xyz/info",
+    "gate_ckb_stats": "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=CKB_USDT&interval=5m&limit=3",
+    "bitget_ckb_ls": "https://api.bitget.com/api/v2/mix/market/account-long-short?symbol=CKBUSDT&period=5m",
+    "mexc_ckb": "https://contract.mexc.com/api/v1/contract/funding_rate/CKB_USDT",
+    "kucoin_ckb": "https://api-futures.kucoin.com/api/v1/contracts/CKBUSDTM",
+    "binance_vision_metrics": "https://data.binance.vision/?prefix=data/futures/um/daily/metrics/CKBUSDT/",
 }
 
 
