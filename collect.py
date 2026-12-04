@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Збирає ринкові дані з публічних API бірж і зберігає їх у data/.
+
+Без ключів API. Тільки стандартна бібліотека Python.
+- data/status.json   — які джерела доступні з сервера GitHub
+- data/market.json   — усі ф'ючерси Binance: ціна, зміна 24h, обсяг, фандинг
+- data/watch/<SYM>.json — детально по монетах зі watchlist.txt:
+    OI, L/S натовпу, L/S топів (рахунки й позиції), taker buy/sell,
+    спот і ф'ючерсний чистий приплив (як на Coinglass) по 5m свічках
+- data/funding_scan.json — накопичений фандинг 7д/30д (раз на 6 годин)
+"""
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(ROOT, "data")
+WATCH_DIR = os.path.join(DATA, "watch")
+UA = {"User-Agent": "crypto-data-collector/1.0"}
+
+FAPI = "https://fapi.binance.com"
+SAPI = "https://api.binance.com"
+
+PROBES = {
+    "binance_futures": FAPI + "/fapi/v1/ping",
+    "binance_spot": SAPI + "/api/v3/ping",
+    "binance_spot_vision": "https://data-api.binance.vision/api/v3/ping",
+    "bybit": "https://api.bybit.com/v5/market/time",
+    "okx": "https://www.okx.com/api/v5/public/time",
+    "hyperliquid": "https://api.hyperliquid.xyz/info",
+}
+
+
+def now_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def get(url, timeout=20, post=None):
+    data = json.dumps(post).encode() if post is not None else None
+    headers = dict(UA)
+    if post is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def safe(url, **kw):
+    try:
+        return get(url, **kw), None
+    except urllib.error.HTTPError as e:
+        return None, f"HTTP {e.code}"
+    except Exception as e:  # noqa: BLE001
+        return None, type(e).__name__ + ": " + str(e)[:120]
+
+
+def write(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def probe():
+    out = {}
+    for name, url in PROBES.items():
+        post = {"type": "meta"} if name == "hyperliquid" else None
+        _, err = safe(url, post=post, timeout=10)
+        out[name] = "ok" if err is None else err
+    return out
+
+
+def market():
+    prem, e1 = safe(FAPI + "/fapi/v1/premiumIndex")
+    tick, e2 = safe(FAPI + "/fapi/v1/ticker/24hr")
+    if prem is None or tick is None:
+        return None, e1 or e2
+    t = {x["symbol"]: x for x in tick}
+    rows = []
+    for p in prem:
+        s = p["symbol"]
+        if not s.endswith("USDT") or s not in t:
+            continue
+        x = t[s]
+        rows.append({
+            "s": s,
+            "price": float(x["lastPrice"]),
+            "chg24": float(x["priceChangePercent"]),
+            "qvol24": round(float(x["quoteVolume"])),
+            "funding": round(float(p["lastFundingRate"]) * 100, 4),
+            "next_funding": p.get("nextFundingTime"),
+        })
+    rows.sort(key=lambda r: r["funding"])
+    return {"updated": now_iso(), "count": len(rows), "rows": rows}, None
+
+
+def netflow_from_klines(kl):
+    """Чистий приплив = taker buy quote - taker sell quote (як Coinglass)."""
+    out = []
+    for k in kl:
+        qv = float(k[7])
+        tb = float(k[10])
+        out.append({
+            "t": k[0],
+            "c": float(k[4]),
+            "qvol": round(qv),
+            "net": round(2 * tb - qv),
+        })
+    return out
+
+
+def watch_symbol(sym):
+    res = {"symbol": sym, "updated": now_iso()}
+    p = "symbol=" + sym + "&period=5m&limit=96"
+    endpoints = {
+        "oi": "/futures/data/openInterestHist?" + p,
+        "ls_crowd": "/futures/data/globalLongShortAccountRatio?" + p,
+        "ls_top_acc": "/futures/data/topLongShortAccountRatio?" + p,
+        "ls_top_pos": "/futures/data/topLongShortPositionRatio?" + p,
+        "taker": "/futures/data/takerlongshortRatio?" + p,
+    }
+    errs = {}
+    for k, path in endpoints.items():
+        d, err = safe(FAPI + path)
+        if err:
+            errs[k] = err
+            continue
+        if k == "oi":
+            res[k] = [{"t": x["timestamp"], "oi": float(x["sumOpenInterest"]),
+                       "oi_usd": round(float(x["sumOpenInterestValue"]))} for x in d]
+        elif k == "taker":
+            res[k] = [{"t": x["timestamp"], "buy": float(x["buyVol"]),
+                       "sell": float(x["sellVol"])} for x in d]
+        else:
+            res[k] = [{"t": x["timestamp"], "r": float(x["longShortRatio"]),
+                       "long": float(x["longAccount"] if "longAccount" in x else x.get("longPosition", 0))}
+                      for x in d]
+    fk, err = safe(FAPI + "/fapi/v1/klines?symbol=" + sym + "&interval=5m&limit=144")
+    if fk:
+        res["fut_flow_5m"] = netflow_from_klines(fk)
+    else:
+        errs["fut_klines"] = err
+    sk, err = safe(SAPI + "/api/v3/klines?symbol=" + sym + "&interval=5m&limit=144")
+    if sk is None:
+        sk, err = safe("https://data-api.binance.vision/api/v3/klines?symbol=" + sym + "&interval=5m&limit=144")
+    if sk:
+        res["spot_flow_5m"] = netflow_from_klines(sk)
+    else:
+        errs["spot_klines"] = err
+    fr, err = safe(FAPI + "/fapi/v1/fundingRate?symbol=" + sym + "&limit=100")
+    if fr:
+        res["funding_hist"] = [{"t": x["fundingTime"], "r": round(float(x["fundingRate"]) * 100, 4)} for x in fr]
+    if errs:
+        res["errors"] = errs
+    return res
+
+
+def funding_scan(symbols):
+    now_ms = int(time.time() * 1000)
+    d7, d30 = now_ms - 7 * 86400000, now_ms - 30 * 86400000
+    rows = []
+    for s in symbols:
+        fr, err = safe(FAPI + "/fapi/v1/fundingRate?symbol=" + s + "&limit=200&startTime=" + str(d30))
+        if not fr:
+            continue
+        a30 = sum(float(x["fundingRate"]) for x in fr) * 100
+        a7 = sum(float(x["fundingRate"]) for x in fr if x["fundingTime"] >= d7) * 100
+        rows.append({"s": s, "acc7": round(a7, 3), "acc30": round(a30, 3), "n": len(fr)})
+        time.sleep(0.15)
+    rows.sort(key=lambda r: r["acc30"])
+    return {"updated": now_iso(), "rows": rows}
+
+
+def main():
+    status = {"updated": now_iso(), "sources": probe()}
+    mk, err = market()
+    if mk:
+        write(os.path.join(DATA, "market.json"), mk)
+        status["market"] = "ok"
+    else:
+        status["market"] = err
+
+    wl_path = os.path.join(ROOT, "watchlist.txt")
+    watch = []
+    if os.path.exists(wl_path):
+        with open(wl_path, encoding="utf-8") as f:
+            watch = [l.strip().upper() for l in f if l.strip() and not l.startswith("#")]
+    status["watch"] = {}
+    for sym in watch:
+        r = watch_symbol(sym)
+        write(os.path.join(WATCH_DIR, sym + ".json"), r)
+        status["watch"][sym] = "ok" if "errors" not in r else r["errors"]
+
+    scan_path = os.path.join(DATA, "funding_scan.json")
+    due = True
+    if os.path.exists(scan_path):
+        due = time.time() - os.path.getmtime(scan_path) > 6 * 3600
+        try:
+            with open(scan_path, encoding="utf-8") as f:
+                last = json.load(f)["updated"]
+            due = (datetime.now(timezone.utc) - datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() > 6 * 3600
+        except Exception:  # noqa: BLE001
+            due = True
+    if mk and due:
+        syms = [r["s"] for r in mk["rows"] if r["qvol24"] > 2_000_000]
+        write(scan_path, funding_scan(syms))
+        status["funding_scan"] = "updated"
+
+    write(os.path.join(DATA, "status.json"), status)
+    print(json.dumps(status, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()
