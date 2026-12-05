@@ -1,2 +1,4 @@
-ID 7
-CKB
+ID 8
+INIT
+ZEC
+BTC
