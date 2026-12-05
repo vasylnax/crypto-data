@@ -343,6 +343,60 @@ def spot_ticker(sym):
             "low": float(d["lowPrice"])}
 
 
+def accum_scan():
+    """Шукає монети біля дна, де спот почав купувати, а топи на ф'ючерсах заходять у лонг."""
+    vis = "https://data-api.binance.vision/api/v3"
+    spot, err = safe(vis + "/ticker/24hr")
+    gt, err2 = safe(GATE + "/tickers")
+    if not spot or not gt:
+        return {"error": err or err2}
+    gate = {x["contract"]: x for x in gt}
+    cands = []
+    for t in spot:
+        s = t["symbol"]
+        if not s.endswith("USDT") or s in ("USDCUSDT", "FDUSDUSDT", "TUSDUSDT"):
+            continue
+        base = s[:-4]
+        if base + "_USDT" not in gate:
+            continue
+        qv = float(t["quoteVolume"])
+        if qv < 500_000:
+            continue
+        cands.append((s, base, qv, float(t["priceChangePercent"])))
+    rows = []
+    for s, base, qv, chg in cands:
+        kl, _ = safe(vis + "/klines?symbol=" + s + "&interval=15m&limit=96")
+        st, _ = safe(GATE + "/contract_stats?contract=" + base + "_USDT&interval=1h&limit=168")
+        time.sleep(0.12)
+        if not kl or not st or len(kl) < 40 or len(st) < 30:
+            continue
+        vols = [float(k[7]) for k in kl]
+        nets = [2 * float(k[10]) - float(k[7]) for k in kl]
+        greens = sum(1 for k in kl[-8:] if float(k[4]) >= float(k[1]))
+        prev = vols[:-8]
+        avg2h = (sum(prev) / len(prev)) * 8 if prev else 0
+        v2h = sum(vols[-8:])
+        px = [float(x["mark_price"]) for x in st if float(x["mark_price"]) > 0]
+        lo7, hi7, cur = min(px), max(px), float(kl[-1][4])
+        a, b6, b24 = st[-1], st[-7], st[-25] if len(st) >= 25 else st[0]
+        g = gate[base + "_USDT"]
+        rows.append({
+            "s": s, "price": cur, "chg24": chg, "qvol24": round(qv),
+            "from_low7": round((cur / lo7 - 1) * 100, 1), "from_high7": round((cur / hi7 - 1) * 100, 1),
+            "chg2h": round((cur / float(kl[-9][4]) - 1) * 100, 1),
+            "spot_vol_ratio": round(v2h / avg2h, 2) if avg2h else None,
+            "spot_net2h": round(sum(nets[-8:])), "spot_net6h": round(sum(nets[-24:])),
+            "spot_net24h": round(sum(nets)), "greens8": greens,
+            "top_acc": round(a["top_lsr_account"], 2), "top_acc_d6": round(a["top_lsr_account"] - b6["top_lsr_account"], 2),
+            "top_size": round(a["top_lsr_size"], 2), "top_size_d6": round(a["top_lsr_size"] - b6["top_lsr_size"], 2),
+            "crowd": round(a["lsr_account"], 2), "crowd_d6": round(a["lsr_account"] - b6["lsr_account"], 2),
+            "oi_usd": round(a["open_interest_usd"]), "oi_d6_pct": round((a["open_interest_usd"] / b6["open_interest_usd"] - 1) * 100, 1) if b6["open_interest_usd"] else None,
+            "oi_d24_pct": round((a["open_interest_usd"] / b24["open_interest_usd"] - 1) * 100, 1) if b24["open_interest_usd"] else None,
+            "funding": round(float(g.get("funding_rate") or 0) * 100, 4),
+        })
+    return {"updated": now_iso(), "count": len(rows), "rows": rows}
+
+
 def funding_scan(symbols):
     now_ms = int(time.time() * 1000)
     d7, d30 = now_ms - 7 * 86400000, now_ms - 30 * 86400000
@@ -388,6 +442,9 @@ def main():
                     gl, _ = safe(GATE + "/contracts")
                     if gl:
                         write(os.path.join(DATA, "gate_contracts.json"), [c["name"] for c in gl])
+                    continue
+                if l == "ACCUM":
+                    write(os.path.join(DATA, "accum_scan.json"), accum_scan())
                     continue
                 if l == "SCAN":
                     force_scan = True
