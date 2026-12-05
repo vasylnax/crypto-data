@@ -399,7 +399,28 @@ def accum_scan():
             "oi_d24_pct": round((a["open_interest_usd"] / b24["open_interest_usd"] - 1) * 100, 1) if b24["open_interest_usd"] else None,
             "funding": round(float(g.get("funding_rate") or 0) * 100, 4),
         })
-    return {"updated": now_iso(), "count": len(rows), "rows": rows}
+    # капіталізація з CoinGecko (збіг за тикером і ціною)
+    cg = {}
+    for page in range(1, 7):
+        d, e = safe("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=" + str(page))
+        if not isinstance(d, list):
+            break
+        for c in d:
+            cg.setdefault(c["symbol"].upper(), []).append(c)
+        time.sleep(2.5)
+    for r in rows:
+        base = r["s"][:-4]
+        best = None
+        for c in cg.get(base, []):
+            p = c.get("current_price") or 0
+            if p and abs(p / r["price"] - 1) < 0.08:
+                if best is None or (c.get("market_cap") or 0) > (best.get("market_cap") or 0):
+                    best = c
+        if best:
+            r["mcap"] = best.get("market_cap")
+            r["fdv"] = best.get("fully_diluted_valuation")
+            r["cg_id"] = best.get("id")
+    return {"updated": now_iso(), "count": len(rows), "cg_coins": sum(len(v) for v in cg.values()), "rows": rows}
 
 
 def funding_scan(symbols):

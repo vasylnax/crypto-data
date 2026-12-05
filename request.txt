@@ -1,2 +1,2 @@
-ID 24
-JST
+ID 25
+ACCUM
