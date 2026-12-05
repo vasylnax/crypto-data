@@ -109,6 +109,8 @@ def netflow_from_klines(kl):
             "c": float(k[4]),
             "qvol": round(qv),
             "net": round(2 * tb - qv),
+            "n": int(k[8]) if len(k) > 8 else None,
+            "tbq": round(tb),
         })
     return out
 
@@ -164,6 +166,9 @@ def watch_symbol(sym):
             res["alt_spot"] = alt_spot(sym)
         except Exception as e:  # noqa: BLE001
             res["alt_spot"] = {"crash": type(e).__name__ + ": " + str(e)[:200]}
+    at, _ = safe("https://data-api.binance.vision/api/v3/aggTrades?symbol=" + sym + "&limit=1000")
+    if at:
+        res["spot_trades"] = [[x["T"], round(float(x["p"]) * float(x["q"]), 2), 0 if x["m"] else 1] for x in at]
     bk, _ = safe("https://data-api.binance.vision/api/v3/depth?symbol=" + sym + "&limit=1000")
     if bk:
         res["spot_book"] = {"bids": bk["bids"], "asks": bk["asks"]}
