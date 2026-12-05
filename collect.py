@@ -158,7 +158,10 @@ def watch_symbol(sym):
             res["spot_flow_" + iv] = netflow_from_klines(k2)
     res["spot_ticker"] = spot_ticker(sym)
     if "spot_flow_5m" not in res:
-        res["alt_spot"] = alt_spot(sym)
+        try:
+            res["alt_spot"] = alt_spot(sym)
+        except Exception as e:  # noqa: BLE001
+            res["alt_spot"] = {"crash": type(e).__name__ + ": " + str(e)[:200]}
     bk, _ = safe("https://data-api.binance.vision/api/v3/depth?symbol=" + sym + "&limit=1000")
     if bk:
         res["spot_book"] = {"bids": bk["bids"], "asks": bk["asks"]}
@@ -255,13 +258,13 @@ def alt_spot(sym):
     base = sym[:-4] if sym.endswith("USDT") else sym
     out = {}
     d, err = safe("https://api.gateio.ws/api/v4/spot/trades?currency_pair=" + base + "_USDT&limit=1000")
-    if d:
+    if isinstance(d, list) and d:
         tr = [(float(x["create_time_ms"]) / 1000, float(x["amount"]) * float(x["price"]), x["side"] == "buy") for x in d]
         out["gate"] = {"from": min(t[0] for t in tr), "flow_15m": bucket_trades(tr)}
     else:
         out["gate_err"] = err
     d, err = safe("https://api.mexc.com/api/v3/trades?symbol=" + base + "USDT&limit=1000")
-    if d:
+    if isinstance(d, list) and d:
         tr = [(x["time"] / 1000, float(x["quoteQty"]), not x["isBuyerMaker"]) for x in d]
         out["mexc"] = {"from": min(t[0] for t in tr), "flow_15m": bucket_trades(tr)}
     else:
@@ -372,7 +375,11 @@ def main():
                     watch.append(l if l.endswith("USDT") else l + "USDT")
     status["watch"] = {}
     for sym in watch:
-        r = watch_symbol(sym)
+        try:
+            r = watch_symbol(sym)
+        except Exception as e:  # noqa: BLE001
+            status["watch"][sym] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
+            continue
         write(os.path.join(WATCH_DIR, sym + ".json"), r)
         status["watch"][sym] = {"binance_errors": r.get("errors"), "okx_errors": bool(r["okx"].get("errors")),
                                 "gate_errors": r["gate"].get("errors"),
