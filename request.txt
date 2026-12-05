@@ -1,2 +1,2 @@
-ID 31
-JST
+ID 32
+INIT
