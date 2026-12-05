@@ -481,6 +481,48 @@ def accum30_scan():
     return {"updated": now_iso(), "count": len(rows), "rows": rows}
 
 
+def squeeze_scan():
+    """Сетап як CKB перед ракетою: фандинг у мінусі, натовп у шортах, спот потроху купує, лої вище.
+    Зберігає сирі ряди за 72 год — оцінка рахується окремо."""
+    vis = "https://data-api.binance.vision/api/v3"
+    spot, err = safe(vis + "/ticker/24hr")
+    gt, err2 = safe(GATE + "/tickers")
+    gc, _ = safe(GATE + "/contracts")
+    if not spot or not gt:
+        return {"error": err or err2}
+    gate = {x["contract"]: x for x in gt}
+    interval = {c["name"]: c.get("funding_interval") for c in (gc or [])}
+    rows, skipped = [], 0
+    for t in spot:
+        s = t["symbol"]
+        if not s.endswith("USDT") or s in ("USDCUSDT", "FDUSDUSDT", "TUSDUSDT", "BTCUSDT", "ETHUSDT"):
+            continue
+        base = s[:-4]
+        c = base + "_USDT"
+        if c not in gate or float(t["quoteVolume"]) < 200_000:
+            continue
+        try:
+            kl, _ = safe(vis + "/klines?symbol=" + s + "&interval=1h&limit=72")
+            st, _ = safe(GATE + "/contract_stats?contract=" + c + "&interval=1h&limit=72")
+            fh, _ = safe(GATE + "/funding_rate?contract=" + c + "&limit=24")
+            time.sleep(0.12)
+            if not isinstance(kl, list) or not isinstance(st, list) or len(kl) < 48 or len(st) < 24:
+                skipped += 1
+                continue
+            rows.append({
+                "s": s, "price": float(t["lastPrice"]), "qvol24": round(float(t["quoteVolume"])),
+                "fund_now": float(gate[c].get("funding_rate") or 0), "fund_int": interval.get(c),
+                "fh": [[x["t"], float(x["r"])] for x in (fh if isinstance(fh, list) else [])],
+                "k": [[k[0] // 1000, float(k[4]), float(k[3]), float(k[2]), round(float(k[7])),
+                       round(2 * float(k[10]) - float(k[7])), int(k[8])] for k in kl],
+                "g": [[x["time"], round(x["lsr_account"], 3), round(x["top_lsr_size"], 3),
+                       round(x["open_interest_usd"]), round(x.get("long_liq_usd", 0)), round(x.get("short_liq_usd", 0))] for x in st],
+            })
+        except Exception:  # noqa: BLE001
+            skipped += 1
+    return {"updated": now_iso(), "count": len(rows), "skipped": skipped, "rows": rows}
+
+
 def funding_scan(symbols):
     now_ms = int(time.time() * 1000)
     d7, d30 = now_ms - 7 * 86400000, now_ms - 30 * 86400000
@@ -540,6 +582,12 @@ def main():
                     continue
                 if l == "ACCUM30":
                     write(os.path.join(DATA, "accum30_scan.json"), accum30_scan())
+                    continue
+                if l == "SQUEEZE":
+                    try:
+                        write(os.path.join(DATA, "squeeze_scan.json"), squeeze_scan())
+                    except Exception as e:  # noqa: BLE001
+                        status["squeeze"] = "crash: " + str(e)[:200]
                     continue
                 if l == "ACCUM":
                     write(os.path.join(DATA, "accum_scan.json"), accum_scan())
