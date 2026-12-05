@@ -1,0 +1,63 @@
+name: deploy-proxy
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - worker/**
+      - wrangler.toml
+      - .github/workflows/deploy-proxy.yml
+permissions:
+  contents: write
+concurrency:
+  group: collect
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Deploy and test
+        run: |
+          set +e
+          mkdir -p data
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo '{"status":"no secrets"}' > data/proxy_test.json
+          else
+            KEY=$(printf '%s' "${CLOUDFLARE_API_TOKEN}bnproxy" | sha256sum | cut -c1-40)
+            npx -y wrangler@4 deploy 2>&1 | tee deploy.log || true
+            URL=$(grep -o 'https://[A-Za-z0-9.-]*workers\.dev' deploy.log | head -1)
+            printf '%s' "$KEY" | npx -y wrangler@4 secret put PROXY_KEY 2>&1 | tail -3 || true
+            sleep 10
+            test_url() { curl -s -m 25 -o /tmp/body -w '%{http_code}' "$URL/?k=$KEY&r=$2&u=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1")"; }
+            T1=$(test_url "https://www.cloudflare.com/cdn-cgi/trace" eeur); TRACE=$(grep -E '^(colo|loc)=' /tmp/body | tr '\n' ' ')
+            T2=$(test_url "https://fapi.binance.com/fapi/v1/ping" eeur); B2=$(head -c 200 /tmp/body)
+            T3=$(test_url "https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=BTCUSDT&period=1h&limit=2" eeur); B3=$(head -c 200 /tmp/body)
+            T4=$(test_url "https://fapi.binance.com/fapi/v1/ping" weur)
+            ERR=$(grep -iE 'error|✘' deploy.log | head -5 | tr '"\n' "' ")
+            python3 - "$URL" "$T1" "$TRACE" "$T2" "$B2" "$T3" "$B3" "$T4" "$ERR" <<'PY'
+          import json,sys,datetime
+          a=sys.argv[1:]
+          json.dump({"updated":datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),"url":a[0],"trace":[a[1],a[2]],
+                     "fapi_ping_eeur":[a[3],a[4]],"top_pos":[a[5],a[6]],"fapi_ping_weur":a[7],"deploy_errors":a[8]},
+                    open("data/proxy_test.json","w"),ensure_ascii=False)
+          PY
+            [ -n "$URL" ] && printf '{"url":"%s"}' "$URL" > data/proxy.json
+          fi
+          cat data/proxy_test.json
+      - name: Commit
+        run: |
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "no changes"; else
+            git commit -m "proxy test [skip ci]"
+            git pull --rebase -X ours origin main || true
+            git push
+          fi

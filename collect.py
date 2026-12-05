@@ -39,7 +39,27 @@ def now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _proxy():
+    """Європейський проксі на Cloudflare (worker/), щоб Binance Futures не блокував сервер зі США."""
+    tok = os.environ.get("CF_API_TOKEN")
+    try:
+        with open(os.path.join(DATA, "proxy.json"), encoding="utf-8") as f:
+            url = json.load(f).get("url")
+    except Exception:  # noqa: BLE001
+        url = None
+    if not tok or not url:
+        return None
+    import hashlib
+    return url, hashlib.sha256((tok + "bnproxy").encode()).hexdigest()[:40]
+
+
+PROXY = _proxy()
+
+
 def get(url, timeout=20, post=None):
+    if PROXY and post is None and url.startswith(FAPI):
+        url = urllib.parse.quote(url, safe=":/?&=%-_.~,")
+        url = PROXY[0] + "/?r=eeur&k=" + PROXY[1] + "&u=" + urllib.parse.quote(url, safe="")
     data = json.dumps(post).encode() if post is not None else None
     headers = dict(UA)
     if post is not None:

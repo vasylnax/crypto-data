@@ -23,6 +23,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Collect
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: python collect.py
       - name: Commit data
         run: |
