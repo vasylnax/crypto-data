@@ -423,6 +423,64 @@ def accum_scan():
     return {"updated": now_iso(), "count": len(rows), "cg_coins": sum(len(v) for v in cg.values()), "rows": rows}
 
 
+def cg_mcaps():
+    cg = {}
+    for page in range(1, 7):
+        d, e = safe("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=" + str(page))
+        if not isinstance(d, list):
+            break
+        for c in d:
+            cg.setdefault(c["symbol"].upper(), []).append(c)
+        time.sleep(2.5)
+    return cg
+
+
+def accum30_scan():
+    """30 днів: стабільні спот-покупки (і великі угоди) без великого пампу."""
+    vis = "https://data-api.binance.vision/api/v3"
+    spot, err = safe(vis + "/ticker/24hr")
+    gt, err2 = safe(GATE + "/tickers")
+    if not spot or not gt:
+        return {"error": err or err2}
+    gate = {x["contract"]: x for x in gt}
+    cg = cg_mcaps()
+    rows = []
+    for t in spot:
+        s = t["symbol"]
+        if not s.endswith("USDT") or s in ("USDCUSDT", "FDUSDUSDT", "TUSDUSDT"):
+            continue
+        base = s[:-4]
+        if float(t["quoteVolume"]) < 300_000:
+            continue
+        price = float(t["lastPrice"])
+        mc = None
+        for c in cg.get(base, []):
+            p = c.get("current_price") or 0
+            if p and abs(p / price - 1) < 0.08 and (mc is None or (c.get("market_cap") or 0) > mc):
+                mc = c.get("market_cap") or 0
+        if not mc or mc < 20e6 or mc > 400e6:
+            continue
+        kl, _ = safe(vis + "/klines?symbol=" + s + "&interval=1d&limit=31")
+        time.sleep(0.1)
+        if not kl or len(kl) < 25:
+            continue
+        days = []
+        for k in kl:
+            qv, tb, n = float(k[7]), float(k[10]), int(k[8])
+            days.append({"t": k[0], "o": float(k[1]), "h": float(k[2]), "l": float(k[3]), "c": float(k[4]),
+                         "qv": round(qv), "net": round(2 * tb - qv), "n": n, "avg": round(qv / n, 1) if n else 0})
+        row = {"s": s, "mcap": mc, "price": price, "days": days}
+        if base + "_USDT" in gate:
+            st, _ = safe(GATE + "/contract_stats?contract=" + base + "_USDT&interval=1d&limit=31")
+            time.sleep(0.1)
+            if st:
+                row["gate_1d"] = [{"t": x["time"], "crowd": round(x["lsr_account"], 3), "top_acc": round(x["top_lsr_account"], 3),
+                                   "top_size": round(x["top_lsr_size"], 3), "oi": round(x["open_interest_usd"])} for x in st]
+            row["funding"] = round(float(gate[base + "_USDT"].get("funding_rate") or 0) * 100, 4)
+        rows.append(row)
+    return {"updated": now_iso(), "count": len(rows), "rows": rows}
+
+
 def funding_scan(symbols):
     now_ms = int(time.time() * 1000)
     d7, d30 = now_ms - 7 * 86400000, now_ms - 30 * 86400000
@@ -468,6 +526,9 @@ def main():
                     gl, _ = safe(GATE + "/contracts")
                     if gl:
                         write(os.path.join(DATA, "gate_contracts.json"), [c["name"] for c in gl])
+                    continue
+                if l == "ACCUM30":
+                    write(os.path.join(DATA, "accum30_scan.json"), accum30_scan())
                     continue
                 if l == "ACCUM":
                     write(os.path.join(DATA, "accum_scan.json"), accum_scan())
