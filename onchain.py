@@ -22,7 +22,7 @@ EXCH = ("binance", "mexc", "gate", "bybit", "okx", "okex", "kucoin", "bitget", "
         "xt.com", "whitebit", "ourbit", "bitrue", "probit", "ascendex", "phemex", "weex", "toobit", "blofin")
 
 
-def _req(url, body=None, timeout=25):
+def _req(url, body=None, timeout=20):
     data = json.dumps(body).encode() if body is not None else None
     r = urllib.request.Request(url, data=data, headers=UA)
     with urllib.request.urlopen(r, timeout=timeout) as f:
@@ -268,7 +268,13 @@ def universe():
     return {k: sorted(v) for k, v in out.items()}
 
 
-def xflow(hours=6, chains=("binance-smart-chain", "ethereum")):
+BUDGET = 16 * 60
+T_START = time.time()
+
+
+def xflow(hours=3, chains=("binance-smart-chain", "ethereum")):
+    global T_START
+    T_START = time.time()
     res = {"hours": hours, "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "chains": {}}
     uni = universe()
     res["universe"] = {k: len(v) for k, v in uni.items()}
@@ -282,11 +288,18 @@ def xflow(hours=6, chains=("binance-smart-chain", "ethereum")):
         start = head - int(hours * 3600 / bt)
         labels = exchange_labels(chain)
         labels.update(EXTRA)
-        addrs = sorted(labels)
+        MAJOR = ("binance", "okx", "okex", "bybit", "bitget", "gate", "kucoin", "mexc", "coinbase", "kraken", "huobi", "htx", "crypto.com")
+        addrs = sorted(a for a, n in labels.items() if chain == "binance-smart-chain" or any(m in (n or "").lower() for m in MAJOR))
         agg = {}  # token -> [in_raw, out_raw, n_in, n_out, senders, receivers, big list]
         toks = uni.get(chain, [])
-        jobs = [(addrs[i:i + 60], toks[j:j + 150]) for i in range(0, len(addrs), 60) for j in range(0, len(toks), 150)]
+        EG, TG = 200, 400
+        jobs = [(addrs[i:i + EG], toks[j:j + TG]) for i in range(0, len(addrs), EG) for j in range(0, len(toks), TG)]
+        t0, done_jobs = time.time(), 0
         for ex_grp, tok_grp in jobs:
+            if time.time() - T_START > BUDGET:
+                errs.append("ліміт часу: оброблено %d/%d груп" % (done_jobs, len(jobs)))
+                break
+            done_jobs += 1
             grp = [_pad(a) for a in ex_grp]
             for direction, topics in (("in", [TRANSFER, None, grp]), ("out", [TRANSFER, grp, None])):
                 for lg in _logs_topics(url, topics, start, head, errs, address=tok_grp):
@@ -322,6 +335,7 @@ def xflow(hours=6, chains=("binance-smart-chain", "ethereum")):
                          "net_pct_mcap": round((din - dout) / cap * 100, 3) if cap else None,
                          "big": [[round(x[0] * k), x[1], x[2], x[3], x[4]] for x in big]})
         rows.sort(key=lambda r: -abs(r["net_in_usd"]))
-        res["chains"][chain] = {"rpc": url, "blocks": [start, head], "labels": len(labels), "tokens_seen": len(agg),
+        res["chains"][chain] = {"rpc": url, "blocks": [start, head], "labels": len(addrs), "tokens_uni": len(toks), "jobs": [done_jobs, len(jobs)],
+                                "secs": round(time.time() - t0), "tokens_seen": len(agg),
                                 "rows": rows[:120], "errors": errs[:5]}
     return res

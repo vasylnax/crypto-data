@@ -585,7 +585,7 @@ def main():
                     continue
                 if l.startswith("XFLOW"):
                     parts = l.split()
-                    hrs = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 6
+                    hrs = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 3
                     try:
                         import onchain
                         write(os.path.join(DATA, "xflow.json"), onchain.xflow(hrs))
