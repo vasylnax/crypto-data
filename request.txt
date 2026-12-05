@@ -1,3 +1,2 @@
-ID 6
-INIT
-BTC
+ID 7
+CKB
