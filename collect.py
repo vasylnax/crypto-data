@@ -295,8 +295,14 @@ def dex_flow(base):
                 a = x["attributes"]
                 ts = datetime.strptime(a["block_timestamp"][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
                 tr.append((ts, float(a.get("volume_in_usd") or 0), a.get("kind") == "buy"))
+            oh, _ = safe("https://api.geckoterminal.com/api/v2/networks/" + net + "/pools/" + addr + "/ohlcv/minute?aggregate=15&limit=100")
+            time.sleep(1.5)
+            ohlcv = (oh or {}).get("data", {}).get("attributes", {}).get("ohlcv_list") if oh else None
             if tr:
-                dex.append({"pool": p["attributes"]["name"], "network": net,
+                dex.append({"pool": p["attributes"]["name"], "network": net, "address": addr,
+                            "txns": p["attributes"].get("transactions"),
+                            "vol": p["attributes"].get("volume_usd"),
+                            "ohlcv_15m": ohlcv,
                             "reserve_usd": round(float(p["attributes"].get("reserve_in_usd") or 0)),
                             "from": min(x[0] for x in tr), "flow_15m": bucket_trades(tr)})
             time.sleep(1.5)
