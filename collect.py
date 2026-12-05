@@ -527,6 +527,17 @@ def main():
                     if gl:
                         write(os.path.join(DATA, "gate_contracts.json"), [c["name"] for c in gl])
                     continue
+                if l.startswith("W "):
+                    for sy in l[2:].split():
+                        sy = sy if sy.endswith("USDT") else sy + "USDT"
+                        wk, _ = safe("https://data-api.binance.vision/api/v3/klines?symbol=" + sy + "&interval=1w&limit=110")
+                        dk, _ = safe("https://data-api.binance.vision/api/v3/klines?symbol=" + sy + "&interval=1d&limit=200")
+                        if wk:
+                            write(os.path.join(DATA, "weekly", sy + ".json"),
+                                  {"w": [[k[0], float(k[1]), float(k[2]), float(k[3]), float(k[4]), round(float(k[7]))] for k in wk],
+                                   "d": [[k[0], float(k[1]), float(k[2]), float(k[3]), float(k[4]), round(float(k[7])), round(2 * float(k[10]) - float(k[7]))] for k in (dk or [])]})
+                        time.sleep(0.2)
+                    continue
                 if l == "ACCUM30":
                     write(os.path.join(DATA, "accum30_scan.json"), accum30_scan())
                     continue
