@@ -269,13 +269,22 @@ def alt_spot(sym):
         out["mexc"] = {"from": min(t[0] for t in tr), "flow_15m": bucket_trades(tr)}
     else:
         out["mexc_err"] = err
+    try:
+        out.update(dex_flow(base))
+    except Exception as e:  # noqa: BLE001
+        out["dex_err"] = type(e).__name__ + ": " + str(e)[:150]
+    return out
+
+
+def dex_flow(base):
+    out = {}
     q, err = safe("https://api.geckoterminal.com/api/v2/search/pools?query=" + base)
     if q and q.get("data"):
         pools = [p for p in q["data"] if p["attributes"]["name"].upper().startswith(base + " /")]
         pools.sort(key=lambda p: float(p["attributes"].get("reserve_in_usd") or 0), reverse=True)
         dex = []
         for p in pools[:2]:
-            net, addr = p["relationships"]["network"]["data"]["id"], p["attributes"]["address"]
+            net, addr = p["id"].split("_", 1)
             t, e2 = safe("https://api.geckoterminal.com/api/v2/networks/" + net + "/pools/" + addr + "/trades")
             if not t:
                 continue
