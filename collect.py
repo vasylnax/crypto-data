@@ -13,6 +13,7 @@ import json
 import os
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
@@ -43,6 +44,7 @@ def get(url, timeout=20, post=None):
     headers = dict(UA)
     if post is not None:
         headers["Content-Type"] = "application/json"
+    url = urllib.parse.quote(url, safe=":/?&=%-_.~,")
     req = urllib.request.Request(url, data=data, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
@@ -375,6 +377,11 @@ def main():
             for l in f:
                 l = l.strip().upper()
                 if not l or l.startswith("#"):
+                    continue
+                if l == "GATELIST":
+                    gl, _ = safe(GATE + "/contracts")
+                    if gl:
+                        write(os.path.join(DATA, "gate_contracts.json"), [c["name"] for c in gl])
                     continue
                 if l == "SCAN":
                     force_scan = True
