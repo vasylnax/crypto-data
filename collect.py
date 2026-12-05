@@ -157,6 +157,8 @@ def watch_symbol(sym):
         if k2:
             res["spot_flow_" + iv] = netflow_from_klines(k2)
     res["spot_ticker"] = spot_ticker(sym)
+    if "spot_flow_5m" not in res:
+        res["alt_spot"] = alt_spot(sym)
     bk, _ = safe("https://data-api.binance.vision/api/v3/depth?symbol=" + sym + "&limit=1000")
     if bk:
         res["spot_book"] = {"bids": bk["bids"], "asks": bk["asks"]}
@@ -231,6 +233,62 @@ def gate_symbol(sym):
         time.sleep(0.2)
     if errs:
         out["errors"] = errs
+    return out
+
+
+def bucket_trades(trades, step=900):
+    """trades: (ts_sec, usd, is_buy) -> 15m бакети з чистим припливом."""
+    b = {}
+    for ts, usd, buy in trades:
+        k = int(ts // step * step)
+        x = b.setdefault(k, {"t": k, "buy": 0.0, "sell": 0.0})
+        x["buy" if buy else "sell"] += usd
+    out = sorted(b.values(), key=lambda x: x["t"])
+    for x in out:
+        x["net"] = round(x["buy"] - x["sell"])
+        x["buy"], x["sell"] = round(x["buy"]), round(x["sell"])
+    return out
+
+
+def alt_spot(sym):
+    """Спот-угоди з Gate, MEXC і DEX (GeckoTerminal), коли на Binance-споті монети немає."""
+    base = sym[:-4] if sym.endswith("USDT") else sym
+    out = {}
+    d, err = safe("https://api.gateio.ws/api/v4/spot/trades?currency_pair=" + base + "_USDT&limit=1000")
+    if d:
+        tr = [(float(x["create_time_ms"]) / 1000, float(x["amount"]) * float(x["price"]), x["side"] == "buy") for x in d]
+        out["gate"] = {"from": min(t[0] for t in tr), "flow_15m": bucket_trades(tr)}
+    else:
+        out["gate_err"] = err
+    d, err = safe("https://api.mexc.com/api/v3/trades?symbol=" + base + "USDT&limit=1000")
+    if d:
+        tr = [(x["time"] / 1000, float(x["quoteQty"]), not x["isBuyerMaker"]) for x in d]
+        out["mexc"] = {"from": min(t[0] for t in tr), "flow_15m": bucket_trades(tr)}
+    else:
+        out["mexc_err"] = err
+    q, err = safe("https://api.geckoterminal.com/api/v2/search/pools?query=" + base)
+    if q and q.get("data"):
+        pools = [p for p in q["data"] if p["attributes"]["name"].upper().startswith(base + " /")]
+        pools.sort(key=lambda p: float(p["attributes"].get("reserve_in_usd") or 0), reverse=True)
+        dex = []
+        for p in pools[:2]:
+            net, addr = p["relationships"]["network"]["data"]["id"], p["attributes"]["address"]
+            t, e2 = safe("https://api.geckoterminal.com/api/v2/networks/" + net + "/pools/" + addr + "/trades")
+            if not t:
+                continue
+            tr = []
+            for x in t.get("data", []):
+                a = x["attributes"]
+                ts = datetime.strptime(a["block_timestamp"][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+                tr.append((ts, float(a.get("volume_in_usd") or 0), a.get("kind") == "buy"))
+            if tr:
+                dex.append({"pool": p["attributes"]["name"], "network": net,
+                            "reserve_usd": round(float(p["attributes"].get("reserve_in_usd") or 0)),
+                            "from": min(x[0] for x in tr), "flow_15m": bucket_trades(tr)})
+            time.sleep(1.5)
+        out["dex"] = dex
+    else:
+        out["dex_err"] = err or "no pools"
     return out
 
 
