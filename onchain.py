@@ -96,14 +96,15 @@ def block_time(url, n):
     return (int(a["timestamp"], 16) - int(b["timestamp"], 16)) / 20000, int(a["timestamp"], 16)
 
 
-def get_logs(url, token, start, end, errs):
-    logs, step, frm = [], 5000, start
-    while frm <= end:
-        to = min(end, frm + step - 1)
+def get_logs(url, token, start, end, errs, cap=150000):
+    """Від свіжих блоків до старих; якщо логів забагато — обрізаємо найстаріші."""
+    logs, step, to = [], 5000, end
+    while to >= start:
+        frm = max(start, to - step + 1)
         try:
             part = rpc(url, "eth_getLogs", [{"address": token, "topics": [TRANSFER], "fromBlock": hex(frm), "toBlock": hex(to)}])
             logs += part
-            frm = to + 1
+            to = frm - 1
             if len(part) < 2000 and step < 20000:
                 step *= 2
         except Exception as e:  # noqa: BLE001
@@ -111,11 +112,29 @@ def get_logs(url, token, start, end, errs):
                 step //= 4
                 continue
             errs.append(str(e)[:120])
-            frm = to + 1
-        if len(logs) > 60000:
-            errs.append("too many logs, truncated")
+            to = frm - 1
+        if len(logs) > cap:
+            errs.append("забагато переказів, взято лише свіжу частину до блоку " + str(frm))
             break
     return logs
+
+
+GT_NET = {"binance-smart-chain": "bsc", "ethereum": "eth", "base": "base"}
+
+
+def hourly_prices(chain, token):
+    """Погодинна ціна токена з найбільшого пулу на GeckoTerminal (для перерахунку в $ на момент переказу)."""
+    try:
+        net = GT_NET[chain]
+        pools = _req("https://api.geckoterminal.com/api/v2/networks/" + net + "/tokens/" + token + "/pools?page=1")["data"]
+        pool = pools[0]["attributes"]["address"]
+        base = pools[0]["relationships"]["base_token"]["data"]["id"].split("_", 1)[1].lower()
+        side = "base" if base == token.lower() else "quote"
+        d = _req("https://api.geckoterminal.com/api/v2/networks/" + net + "/pools/" + pool +
+                 "/ohlcv/hour?aggregate=1&limit=200&token=" + side)
+        return {int(x[0]) // 3600 * 3600: float(x[4]) for x in d["data"]["attributes"]["ohlcv_list"]}
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def flow(sym, hours=24, price=None):
@@ -142,6 +161,7 @@ def flow(sym, hours=24, price=None):
         logs = get_logs(url, addr.lower(), start, head, errs)
         dec = tok["decimals"].get(chain) or 18
         labels = exchange_labels(chain)
+        hp = hourly_prices(chain, addr)
         by_ex, hourly, big, recv, send = {}, {}, [], {}, {}
         for lg in logs:
             if len(lg.get("topics", [])) < 3:
@@ -152,7 +172,7 @@ def flow(sym, hours=24, price=None):
             blk = int(lg["blockNumber"], 16)
             t = ts_head - (head - blk) * bt
             hk = int(t // 3600 * 3600)
-            usd = amt * px
+            usd = amt * (hp.get(hk) or hp.get(hk - 3600) or px)
             lf, lt = labels.get(fr), labels.get(to)
             if lt and not lf:      # завіз на біржу
                 e = by_ex.setdefault(lt, [0, 0]); e[0] += usd
@@ -168,7 +188,7 @@ def flow(sym, hours=24, price=None):
         net = {a: recv.get(a, 0) - send.get(a, 0) for a in set(recv) | set(send)}
         top_acc = sorted(((a, v) for a, v in net.items() if a not in labels and a != "0x" + "0" * 40), key=lambda x: -x[1])[:10]
         top_dist = sorted(((a, v) for a, v in net.items() if a not in labels and a != "0x" + "0" * 40), key=lambda x: x[1])[:10]
-        c = {"rpc": url, "blocks": [start, head], "block_time": round(bt, 3), "transfers": len(logs),
+        c = {"rpc": url, "price_hours": len(hp), "first_ts": int(ts_head - (head - min((int(l["blockNumber"], 16) for l in logs), default=head)) * bt), "blocks": [start, head], "block_time": round(bt, 3), "transfers": len(logs),
              "labels_loaded": len(labels),
              "to_exch_usd": round(sum(v[0] for v in by_ex.values())), "from_exch_usd": round(sum(v[1] for v in by_ex.values())),
              "by_exchange": {k: [round(v[0]), round(v[1])] for k, v in sorted(by_ex.items(), key=lambda x: -(x[1][0] + x[1][1]))[:15]},
