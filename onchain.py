@@ -212,12 +212,15 @@ def _pad(a):
     return "0x" + "0" * 24 + a[2:]
 
 
-def _logs_topics(url, topics, start, end, errs, cap=120000):
+def _logs_topics(url, topics, start, end, errs, cap=120000, address=None):
     logs, step, to = [], 4000, end
     while to >= start:
         frm = max(start, to - step + 1)
         try:
-            part = rpc(url, "eth_getLogs", [{"topics": topics, "fromBlock": hex(frm), "toBlock": hex(to)}])
+            q = {"topics": topics, "fromBlock": hex(frm), "toBlock": hex(to)}
+            if address:
+                q["address"] = address
+            part = rpc(url, "eth_getLogs", [q])
             logs += part
             to = frm - 1
             if len(part) < 3000 and step < 16000:
@@ -251,8 +254,24 @@ def gt_tokens(net, addrs):
     return out
 
 
+def universe():
+    """Контракти монет, які торгуються на ф'ючерсах Gate (≈ всі цікаві альти), з CoinGecko."""
+    gt = _req("https://api.gateio.ws/api/v4/futures/usdt/tickers")
+    syms = {x["contract"][:-5].lower() for x in gt if x["contract"].endswith("_USDT")}
+    cl = _req("https://api.coingecko.com/api/v3/coins/list?include_platform=true", timeout=90)
+    out = {c: set() for c in RPCS}
+    for c in cl:
+        if c.get("symbol", "").lower() in syms:
+            for chain, addr in (c.get("platforms") or {}).items():
+                if chain in out and addr and addr.startswith("0x") and len(addr) == 42:
+                    out[chain].add(addr.lower())
+    return {k: sorted(v) for k, v in out.items()}
+
+
 def xflow(hours=6, chains=("binance-smart-chain", "ethereum")):
     res = {"hours": hours, "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "chains": {}}
+    uni = universe()
+    res["universe"] = {k: len(v) for k, v in uni.items()}
     for chain in chains:
         errs = []
         url, head = pick_rpc(chain)
@@ -265,10 +284,12 @@ def xflow(hours=6, chains=("binance-smart-chain", "ethereum")):
         labels.update(EXTRA)
         addrs = sorted(labels)
         agg = {}  # token -> [in_raw, out_raw, n_in, n_out, senders, receivers, big list]
-        for i in range(0, len(addrs), 60):
-            grp = [_pad(a) for a in addrs[i:i + 60]]
+        toks = uni.get(chain, [])
+        jobs = [(addrs[i:i + 60], toks[j:j + 150]) for i in range(0, len(addrs), 60) for j in range(0, len(toks), 150)]
+        for ex_grp, tok_grp in jobs:
+            grp = [_pad(a) for a in ex_grp]
             for direction, topics in (("in", [TRANSFER, None, grp]), ("out", [TRANSFER, grp, None])):
-                for lg in _logs_topics(url, topics, start, head, errs):
+                for lg in _logs_topics(url, topics, start, head, errs, address=tok_grp):
                     if len(lg.get("topics", [])) < 3 or lg.get("data") in (None, "0x"):
                         continue
                     fr, to = "0x" + lg["topics"][1][-40:], "0x" + lg["topics"][2][-40:]
