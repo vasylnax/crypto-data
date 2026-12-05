@@ -157,6 +157,9 @@ def watch_symbol(sym):
         if k2:
             res["spot_flow_" + iv] = netflow_from_klines(k2)
     res["spot_ticker"] = spot_ticker(sym)
+    bk, _ = safe("https://data-api.binance.vision/api/v3/depth?symbol=" + sym + "&limit=1000")
+    if bk:
+        res["spot_book"] = {"bids": bk["bids"], "asks": bk["asks"]}
     res["okx"] = okx_symbol(sym)
     res["gate"] = gate_symbol(sym)
     if errs:
@@ -208,7 +211,9 @@ def gate_symbol(sym):
     eps = {
         "info": "/contracts/" + c,
         "stats_5m": "/contract_stats?contract=" + c + "&interval=5m&limit=144",
-        "stats_1h": "/contract_stats?contract=" + c + "&interval=1h&limit=72",
+        "stats_15m": "/contract_stats?contract=" + c + "&interval=15m&limit=192",
+        "stats_1h": "/contract_stats?contract=" + c + "&interval=1h&limit=168",
+        "book": "/order_book?contract=" + c + "&limit=100&interval=0",
         "funding_hist": "/funding_rate?contract=" + c + "&limit=100",
     }
     for k, path in eps.items():

@@ -1,4 +1,3 @@
-ID 8
-INIT
+ID 9
 ZEC
-BTC
+INIT
