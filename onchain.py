@@ -199,3 +199,108 @@ def flow(sym, hours=24, price=None):
             c["errors"] = errs[:5]
         out["chains"][chain] = c
     return out
+
+
+# ---------- Ринковий сканер: великі завози/виводи на біржі по всіх токенах ----------
+EXTRA = {"0xf89d7b9c864f589bbf53a82105107622b35eaa40": "Bybit: Hot Wallet",
+         "0x0639556f03714a74a5feeaf5736a4a64ff70d206": "Bitget: Hot Wallet"}
+SKIP_SYM = {"USDT", "USDC", "BUSD", "FDUSD", "DAI", "TUSD", "USD1", "USDE", "PYUSD", "WBNB", "BNB", "WETH", "ETH", "BTCB",
+            "WBTC", "STETH", "WSTETH", "CBBTC", "EURC", "XAUT", "PAXG", "USDD", "LISUSD", "SLISBNB", "WBETH", "RLUSD", "USDS"}
+
+
+def _pad(a):
+    return "0x" + "0" * 24 + a[2:]
+
+
+def _logs_topics(url, topics, start, end, errs, cap=120000):
+    logs, step, to = [], 4000, end
+    while to >= start:
+        frm = max(start, to - step + 1)
+        try:
+            part = rpc(url, "eth_getLogs", [{"topics": topics, "fromBlock": hex(frm), "toBlock": hex(to)}])
+            logs += part
+            to = frm - 1
+            if len(part) < 3000 and step < 16000:
+                step *= 2
+        except Exception as e:  # noqa: BLE001
+            if step > 100:
+                step //= 4
+                continue
+            errs.append(str(e)[:120])
+            to = frm - 1
+        if len(logs) > cap:
+            errs.append("обрізано за обсягом")
+            break
+    return logs
+
+
+def gt_tokens(net, addrs):
+    out = {}
+    for i in range(0, len(addrs), 30):
+        part = addrs[i:i + 30]
+        try:
+            d = _req("https://api.geckoterminal.com/api/v2/networks/" + net + "/tokens/multi/" + ",".join(part))
+            for t in d.get("data", []):
+                a = t["attributes"]
+                out[a["address"].lower()] = {"sym": a.get("symbol"), "name": a.get("name"), "dec": a.get("decimals"),
+                                             "px": float(a.get("price_usd") or 0), "mcap": float(a.get("market_cap_usd") or 0),
+                                             "fdv": float(a.get("fdv_usd") or 0), "vol24": float((a.get("volume_usd") or {}).get("h24") or 0)}
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(2.2)
+    return out
+
+
+def xflow(hours=6, chains=("binance-smart-chain", "ethereum")):
+    res = {"hours": hours, "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "chains": {}}
+    for chain in chains:
+        errs = []
+        url, head = pick_rpc(chain)
+        if not url:
+            res["chains"][chain] = {"error": "rpc недоступний"}
+            continue
+        bt, ts_head = block_time(url, head)
+        start = head - int(hours * 3600 / bt)
+        labels = exchange_labels(chain)
+        labels.update(EXTRA)
+        addrs = sorted(labels)
+        agg = {}  # token -> [in_raw, out_raw, n_in, n_out, senders, receivers, big list]
+        for i in range(0, len(addrs), 60):
+            grp = [_pad(a) for a in addrs[i:i + 60]]
+            for direction, topics in (("in", [TRANSFER, None, grp]), ("out", [TRANSFER, grp, None])):
+                for lg in _logs_topics(url, topics, start, head, errs):
+                    if len(lg.get("topics", [])) < 3 or lg.get("data") in (None, "0x"):
+                        continue
+                    fr, to = "0x" + lg["topics"][1][-40:], "0x" + lg["topics"][2][-40:]
+                    if fr in labels and to in labels:
+                        continue  # перекладання між гаманцями біржі
+                    tok = lg["address"].lower()
+                    a = agg.setdefault(tok, [0, 0, 0, 0, set(), set(), []])
+                    amt = int(lg["data"], 16)
+                    t = int(ts_head - (head - int(lg["blockNumber"], 16)) * bt)
+                    if direction == "in":
+                        a[0] += amt; a[2] += 1; a[4].add(fr); a[6].append((amt, t, fr, labels[to], "in"))
+                    else:
+                        a[1] += amt; a[3] += 1; a[5].add(to); a[6].append((amt, t, to, labels[fr], "out"))
+        top = sorted(agg, key=lambda k: -(agg[k][2] + agg[k][3]))[:240]
+        meta = gt_tokens(GT_NET[chain], top)
+        rows = []
+        for tok in top:
+            m = meta.get(tok)
+            if not m or not m["px"] or (m["sym"] or "").upper() in SKIP_SYM:
+                continue
+            dec = int(m["dec"] or 18)
+            a = agg[tok]
+            k = m["px"] / 10 ** dec
+            din, dout = a[0] * k, a[1] * k
+            cap = m["mcap"] or m["fdv"]
+            big = sorted(a[6], key=lambda x: -x[0])[:5]
+            rows.append({"sym": m["sym"], "name": m["name"], "token": tok, "px": m["px"], "mcap": round(cap), "vol24": round(m["vol24"]),
+                         "in_usd": round(din), "out_usd": round(dout), "net_in_usd": round(din - dout),
+                         "n_in": a[2], "n_out": a[3], "senders": len(a[4]), "receivers": len(a[5]),
+                         "net_pct_mcap": round((din - dout) / cap * 100, 3) if cap else None,
+                         "big": [[round(x[0] * k), x[1], x[2], x[3], x[4]] for x in big]})
+        rows.sort(key=lambda r: -abs(r["net_in_usd"]))
+        res["chains"][chain] = {"rpc": url, "blocks": [start, head], "labels": len(labels), "tokens_seen": len(agg),
+                                "rows": rows[:120], "errors": errs[:5]}
+    return res

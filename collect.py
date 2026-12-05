@@ -583,6 +583,16 @@ def main():
                 if l == "ACCUM30":
                     write(os.path.join(DATA, "accum30_scan.json"), accum30_scan())
                     continue
+                if l.startswith("XFLOW"):
+                    parts = l.split()
+                    hrs = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 6
+                    try:
+                        import onchain
+                        write(os.path.join(DATA, "xflow.json"), onchain.xflow(hrs))
+                        status["xflow"] = "ok"
+                    except Exception as e:  # noqa: BLE001
+                        status["xflow"] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
+                    continue
                 if l.startswith("FLOW "):
                     parts = l.split()
                     hrs = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 24
