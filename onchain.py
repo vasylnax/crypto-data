@@ -1,0 +1,181 @@
+"""Перекиди токенів: хто завозить на біржі (злив) і хто виводить (накопичення).
+Без ключів: публічні RPC-вузли + відкриті мітки адрес бірж (brianleect/etherscan-labels)."""
+import json
+import time
+import urllib.parse
+import urllib.request
+
+UA = {"User-Agent": "Mozilla/5.0 crypto-data", "Content-Type": "application/json"}
+TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+RPCS = {
+    "binance-smart-chain": ["https://bsc-rpc.publicnode.com", "https://bsc.drpc.org", "https://binance.llamarpc.com",
+                            "https://bsc-dataseed.bnbchain.org"],
+    "ethereum": ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org", "https://eth.llamarpc.com"],
+    "base": ["https://base-rpc.publicnode.com", "https://base.drpc.org", "https://mainnet.base.org"],
+}
+LABEL_SRC = {
+    "binance-smart-chain": "https://raw.githubusercontent.com/brianleect/etherscan-labels/main/data/bscscan/combined/combinedAllLabels.json",
+    "ethereum": "https://raw.githubusercontent.com/brianleect/etherscan-labels/main/data/etherscan/combined/combinedAllLabels.json",
+}
+EXCH = ("binance", "mexc", "gate", "bybit", "okx", "okex", "kucoin", "bitget", "huobi", "htx", "coinbase", "kraken",
+        "crypto.com", "bitmart", "lbank", "bingx", "bitfinex", "poloniex", "upbit", "bithumb", "bitstamp", "hotbit", "coinex",
+        "xt.com", "whitebit", "ourbit", "bitrue", "probit", "ascendex", "phemex", "weex", "toobit", "blofin")
+
+
+def _req(url, body=None, timeout=25):
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(url, data=data, headers=UA)
+    with urllib.request.urlopen(r, timeout=timeout) as f:
+        return json.loads(f.read().decode())
+
+
+def rpc(url, method, params):
+    d = _req(url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    if "error" in d:
+        raise RuntimeError(str(d["error"])[:160])
+    return d["result"]
+
+
+def exchange_labels(chain):
+    out = {}
+    src = LABEL_SRC.get(chain)
+    if not src:
+        return out
+    try:
+        d = _req(src, timeout=60)
+    except Exception:  # noqa: BLE001
+        return out
+    for addr, v in d.items():
+        name = (v.get("name") or "")
+        txt = (name + " " + " ".join(v.get("labels") or [])).lower()
+        if "peg" in txt or "token" in txt and "exchange" not in txt:
+            continue
+        hit = next((x for x in EXCH if x in txt), None)
+        if hit or "exchange" in (v.get("labels") or []):
+            out[addr.lower()] = name or hit
+    return out
+
+
+def token_contracts(sym, price=None):
+    """CoinGecko: шукаємо монету за тикером (і ціною, якщо є), беремо адреси контрактів."""
+    s = _req("https://api.coingecko.com/api/v3/search?query=" + urllib.parse.quote(sym))
+    cands = [c for c in s.get("coins", []) if c.get("symbol", "").upper() == sym.upper()][:5]
+    best = None
+    for c in cands:
+        time.sleep(2)
+        try:
+            d = _req("https://api.coingecko.com/api/v3/coins/" + c["id"] +
+                     "?localization=false&tickers=false&community_data=false&developer_data=false&sparkline=false")
+        except Exception:  # noqa: BLE001
+            continue
+        p = (d.get("market_data") or {}).get("current_price", {}).get("usd")
+        if price and p and abs(p / price - 1) > 0.15:
+            continue
+        plats = {k: v for k, v in (d.get("platforms") or {}).items() if v and k in RPCS}
+        dec = {k: (v or {}).get("decimal_place") for k, v in (d.get("detail_platforms") or {}).items()}
+        if plats:
+            best = {"id": c["id"], "price": p, "mcap": (d.get("market_data") or {}).get("market_cap", {}).get("usd"),
+                    "platforms": plats, "decimals": dec}
+            break
+    return best
+
+
+def pick_rpc(chain):
+    for u in RPCS[chain]:
+        try:
+            n = int(rpc(u, "eth_blockNumber", []), 16)
+            return u, n
+        except Exception:  # noqa: BLE001
+            continue
+    return None, None
+
+
+def block_time(url, n):
+    a = rpc(url, "eth_getBlockByNumber", [hex(n), False])
+    b = rpc(url, "eth_getBlockByNumber", [hex(n - 20000), False])
+    return (int(a["timestamp"], 16) - int(b["timestamp"], 16)) / 20000, int(a["timestamp"], 16)
+
+
+def get_logs(url, token, start, end, errs):
+    logs, step, frm = [], 5000, start
+    while frm <= end:
+        to = min(end, frm + step - 1)
+        try:
+            part = rpc(url, "eth_getLogs", [{"address": token, "topics": [TRANSFER], "fromBlock": hex(frm), "toBlock": hex(to)}])
+            logs += part
+            frm = to + 1
+            if len(part) < 2000 and step < 20000:
+                step *= 2
+        except Exception as e:  # noqa: BLE001
+            if step > 200:
+                step //= 4
+                continue
+            errs.append(str(e)[:120])
+            frm = to + 1
+        if len(logs) > 60000:
+            errs.append("too many logs, truncated")
+            break
+    return logs
+
+
+def flow(sym, hours=24, price=None):
+    out = {"symbol": sym, "hours": hours, "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    tok = token_contracts(sym, price)
+    if not tok:
+        out["error"] = "контракт не знайдено (немає на BSC/ETH/Base або CoinGecko не віддав)"
+        return out
+    out["token"] = {k: tok[k] for k in ("id", "price", "mcap", "platforms")}
+    px = price or tok.get("price") or 0
+    out["chains"] = {}
+    for chain, addr in tok["platforms"].items():
+        c, errs = {}, []
+        url, head = pick_rpc(chain)
+        if not url:
+            out["chains"][chain] = {"error": "rpc недоступний"}
+            continue
+        try:
+            bt, ts_head = block_time(url, head)
+        except Exception as e:  # noqa: BLE001
+            out["chains"][chain] = {"error": "block time: " + str(e)[:100]}
+            continue
+        start = head - int(hours * 3600 / bt)
+        logs = get_logs(url, addr.lower(), start, head, errs)
+        dec = tok["decimals"].get(chain) or 18
+        labels = exchange_labels(chain)
+        by_ex, hourly, big, recv, send = {}, {}, [], {}, {}
+        for lg in logs:
+            if len(lg.get("topics", [])) < 3:
+                continue
+            fr = "0x" + lg["topics"][1][-40:]
+            to = "0x" + lg["topics"][2][-40:]
+            amt = int(lg["data"], 16) / 10 ** dec if lg.get("data") not in (None, "0x") else 0
+            blk = int(lg["blockNumber"], 16)
+            t = ts_head - (head - blk) * bt
+            hk = int(t // 3600 * 3600)
+            usd = amt * px
+            lf, lt = labels.get(fr), labels.get(to)
+            if lt and not lf:      # завіз на біржу
+                e = by_ex.setdefault(lt, [0, 0]); e[0] += usd
+                h = hourly.setdefault(hk, [0, 0]); h[0] += usd
+            elif lf and not lt:    # вивід з біржі
+                e = by_ex.setdefault(lf, [0, 0]); e[1] += usd
+                h = hourly.setdefault(hk, [0, 0]); h[1] += usd
+            recv[to] = recv.get(to, 0) + usd
+            send[fr] = send.get(fr, 0) + usd
+            if usd >= 5000:
+                big.append([int(t), round(usd), fr, lf, to, lt, lg.get("transactionHash")])
+        big.sort(key=lambda x: -x[1])
+        net = {a: recv.get(a, 0) - send.get(a, 0) for a in set(recv) | set(send)}
+        top_acc = sorted(((a, v) for a, v in net.items() if a not in labels and a != "0x" + "0" * 40), key=lambda x: -x[1])[:10]
+        top_dist = sorted(((a, v) for a, v in net.items() if a not in labels and a != "0x" + "0" * 40), key=lambda x: x[1])[:10]
+        c = {"rpc": url, "blocks": [start, head], "block_time": round(bt, 3), "transfers": len(logs),
+             "labels_loaded": len(labels),
+             "to_exch_usd": round(sum(v[0] for v in by_ex.values())), "from_exch_usd": round(sum(v[1] for v in by_ex.values())),
+             "by_exchange": {k: [round(v[0]), round(v[1])] for k, v in sorted(by_ex.items(), key=lambda x: -(x[1][0] + x[1][1]))[:15]},
+             "hourly": {str(k): [round(v[0]), round(v[1])] for k, v in sorted(hourly.items())},
+             "big": big[:40], "top_accumulators": [[a, round(v)] for a, v in top_acc],
+             "top_distributors": [[a, round(v)] for a, v in top_dist]}
+        if errs:
+            c["errors"] = errs[:5]
+        out["chains"][chain] = c
+    return out
