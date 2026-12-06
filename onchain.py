@@ -56,46 +56,52 @@ def exchange_labels(chain):
     return out
 
 
+_CG = {}
+
+
+def _cg_list():
+    if "list" not in _CG:
+        _CG["list"] = _req("https://api.coingecko.com/api/v3/coins/list?include_platform=true", timeout=90)
+    return _CG["list"]
+
+
 def token_contracts(sym, price=None):
-    """CoinGecko: шукаємо монету за тикером (і ціною, якщо є), беремо адреси контрактів."""
-    s = _req("https://api.coingecko.com/api/v3/search?query=" + urllib.parse.quote(sym))
-    cands = [c for c in s.get("coins", []) if c.get("symbol", "").upper() == sym.upper()][:5]
-    best = None
-    for c in cands:
-        time.sleep(2)
+    """CoinGecko одним списком (без rate-limit): тикер -> кандидати -> вибір за ціною або капою."""
+    cands = [c for c in _cg_list() if c.get("symbol", "").lower() == sym.lower()
+             and any(k in RPCS and v for k, v in (c.get("platforms") or {}).items())]
+    if not cands:
+        return None
+    mk = {}
+    for _ in range(3):
         try:
-            d = _req("https://api.coingecko.com/api/v3/coins/" + c["id"] +
-                     "?localization=false&tickers=false&community_data=false&developer_data=false&sparkline=false")
-        except Exception:  # noqa: BLE001
-            continue
-        p = (d.get("market_data") or {}).get("current_price", {}).get("usd")
-        if price and p and abs(p / price - 1) > 0.15:
-            continue
-        plats = {k: v for k, v in (d.get("platforms") or {}).items() if v and k in RPCS}
-        dec = {k: (v or {}).get("decimal_place") for k, v in (d.get("detail_platforms") or {}).items()}
-        if plats:
-            best = {"id": c["id"], "price": p, "mcap": (d.get("market_data") or {}).get("market_cap", {}).get("usd"),
-                    "platforms": plats, "decimals": dec}
+            for m in _req("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=" + ",".join(c["id"] for c in cands[:50])):
+                mk[m["id"]] = m
             break
-    return best
+        except Exception:  # noqa: BLE001
+            time.sleep(20)
+    def good(c):
+        m = mk.get(c["id"]) or {}
+        p = m.get("current_price")
+        return (0 if (price and p and abs(p / price - 1) < 0.15) else 1, -(m.get("market_cap") or 0))
+    c = sorted(cands, key=good)[0]
+    m = mk.get(c["id"]) or {}
+    plats = {k: v.lower() for k, v in (c.get("platforms") or {}).items() if v and k in RPCS}
+    return {"id": c["id"], "price": m.get("current_price"), "mcap": m.get("market_cap"), "platforms": plats, "decimals": {}}
 
 
-ALCH = {"binance-smart-chain": "bnb-mainnet", "ethereum": "eth-mainnet", "base": "base-mainnet"}
+def token_decimals(url, addr):
+    try:
+        return int(rpc(url, "eth_call", [{"to": addr, "data": "0x313ce567"}, "latest"]), 16)
+    except Exception:  # noqa: BLE001
+        return 18
 
 
-DRPC = {"binance-smart-chain": "bsc", "ethereum": "ethereum", "base": "base"}
-
-
-def rpc_list(chain):
-    import os
-    lst = list(RPCS[chain])
-    k = os.environ.get("ALCHEMY_KEY")
-    if k and chain in ALCH:
-        lst.insert(0, "https://" + ALCH[chain] + ".g.alchemy.com/v2/" + k)
-    d = os.environ.get("DRPC_KEY")
-    if d and chain in DRPC:
-        lst.insert(0, "https://lb.drpc.org/ogrpc?network=" + DRPC[chain] + "&dkey=" + d)
-    return lst
+def pool_addresses(chain, token):
+    try:
+        d = _req("https://api.geckoterminal.com/api/v2/networks/" + GT_NET[chain] + "/tokens/" + token + "/pools?page=1")
+        return {p["attributes"]["address"].lower() for p in d.get("data", [])}
+    except Exception:  # noqa: BLE001
+        return set()
 
 
 def pick_rpc(chain):
@@ -177,8 +183,25 @@ def flow(sym, hours=24, price=None):
             continue
         start = head - int(hours * 3600 / bt)
         logs = get_logs(url, addr.lower(), start, head, errs)
-        dec = tok["decimals"].get(chain) or 18
+        dec = token_decimals(url, addr)
         labels = exchange_labels(chain)
+        pools = pool_addresses(chain, addr)
+        # біржові гаманці, яких немає у старому списку: «хаби», куди зносять монети багато різних адрес
+        fan_in, fan_out = {}, {}
+        for lg in logs:
+            if len(lg.get("topics", [])) < 3:
+                continue
+            fr = "0x" + lg["topics"][1][-40:]; to = "0x" + lg["topics"][2][-40:]
+            fan_in.setdefault(to, set()).add(fr); fan_out.setdefault(fr, set()).add(to)
+        zero = "0x" + "0" * 40
+        hubs = {}
+        for a_, snd in fan_in.items():
+            if a_ in labels or a_ in pools or a_ == zero:
+                continue
+            rcv = fan_out.get(a_, set())
+            if len(snd) >= 25 and len(rcv) >= 10 and not (snd & pools) and not (rcv & pools):
+                hubs[a_] = "CEX? hub " + a_[:8] + " (%d in/%d out)" % (len(snd), len(rcv))
+        labels = dict(labels); labels.update(hubs)
         hp = hourly_prices(chain, addr)
         by_ex, hourly, big, recv, send = {}, {}, [], {}, {}
         for lg in logs:
@@ -206,7 +229,7 @@ def flow(sym, hours=24, price=None):
         net = {a: recv.get(a, 0) - send.get(a, 0) for a in set(recv) | set(send)}
         top_acc = sorted(((a, v) for a, v in net.items() if a not in labels and a != "0x" + "0" * 40), key=lambda x: -x[1])[:10]
         top_dist = sorted(((a, v) for a, v in net.items() if a not in labels and a != "0x" + "0" * 40), key=lambda x: x[1])[:10]
-        c = {"rpc": url.split("/v2/")[0].split("&dkey=")[0], "price_hours": len(hp), "first_ts": int(ts_head - (head - min((int(l["blockNumber"], 16) for l in logs), default=head)) * bt), "blocks": [start, head], "block_time": round(bt, 3), "transfers": len(logs),
+        c = {"hubs": list(hubs.values())[:10], "pools": len(pools), "rpc": url.split("/v2/")[0].split("&dkey=")[0], "price_hours": len(hp), "first_ts": int(ts_head - (head - min((int(l["blockNumber"], 16) for l in logs), default=head)) * bt), "blocks": [start, head], "block_time": round(bt, 3), "transfers": len(logs),
              "labels_loaded": len(labels),
              "to_exch_usd": round(sum(v[0] for v in by_ex.values())), "from_exch_usd": round(sum(v[1] for v in by_ex.values())),
              "by_exchange": {k: [round(v[0]), round(v[1])] for k, v in sorted(by_ex.items(), key=lambda x: -(x[1][0] + x[1][1]))[:15]},
