@@ -128,8 +128,8 @@ def rpc_list(chain):
     elif "/" in d:                        # вставили адресу https://lb.drpc.live/<мережа>/<ключ>
         d = d.rstrip("/").rsplit("/", 1)[1]
     if d and chain in DRPC:
-        lst.insert(0, "https://lb.drpc.org/ogrpc?network=" + DRPC[chain] + "&dkey=" + d)
-        lst.insert(0, "https://lb.drpc.live/" + DRPC[chain] + "/" + d)
+        # dRPC безкоштовно: getLogs лише до 100 блоків і жорсткий rate limit — тому лише запасний варіант
+        lst.append("https://lb.drpc.live/" + DRPC[chain] + "/" + d)
     return lst
 
 
@@ -159,15 +159,16 @@ def block_time(url, n):
 
 def get_logs(url, token, start, end, errs, cap=150000):
     """Від свіжих блоків до старих; якщо логів забагато — обрізаємо найстаріші."""
-    logs, step, to = [], 5000, end
+    maxstep = 100 if "drpc" in url else 20000
+    logs, step, to = [], min(5000, maxstep), end
     while to >= start:
         frm = max(start, to - step + 1)
         try:
             part = rpc(url, "eth_getLogs", [{"address": token, "topics": [TRANSFER], "fromBlock": hex(frm), "toBlock": hex(to)}])
             logs += part
             to = frm - 1
-            if len(part) < 2000 and step < 20000:
-                step *= 2
+            if len(part) < 2000 and step < maxstep:
+                step = min(step * 2, maxstep)
         except Exception as e:  # noqa: BLE001
             if step > 200:
                 step //= 4
