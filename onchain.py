@@ -199,7 +199,7 @@ def hourly_prices(chain, token):
         return {}
 
 
-def flow(sym, hours=24, price=None):
+def flow(sym, hours=24, price=None, ago=0, cap=150000):
     out = {"symbol": sym, "hours": hours, "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     tok = token_contracts(sym, price)
     if not tok:
@@ -219,8 +219,9 @@ def flow(sym, hours=24, price=None):
         except Exception as e:  # noqa: BLE001
             out["chains"][chain] = {"error": "block time: " + str(e)[:100]}
             continue
-        start = head - int(hours * 3600 / bt)
-        logs = get_logs(url, addr.lower(), start, head, errs)
+        end = head - int(ago * 3600 / bt)
+        start = end - int(hours * 3600 / bt)
+        logs = get_logs(url, addr.lower(), start, end, errs, cap=cap)
         dec = token_decimals(url, addr)
         labels = exchange_labels(chain)
         pools = pool_addresses(chain, addr)
@@ -271,7 +272,8 @@ def flow(sym, hours=24, price=None):
              "labels_loaded": len(labels),
              "to_exch_usd": round(sum(v[0] for v in by_ex.values())), "from_exch_usd": round(sum(v[1] for v in by_ex.values())),
              "by_exchange": {k: [round(v[0]), round(v[1])] for k, v in sorted(by_ex.items(), key=lambda x: -(x[1][0] + x[1][1]))[:15]},
-             "hourly": {str(k): [round(v[0]), round(v[1])] for k, v in sorted(hourly.items())},
+             "hourly": {str(k): [round(v[0]), round(v[1]), hp.get(k)] for k, v in sorted(hourly.items())},
+             "price_h": {str(k): v for k, v in sorted(hp.items())},
              "big": big[:40], "top_accumulators": [[a, round(v)] for a, v in top_acc],
              "top_distributors": [[a, round(v)] for a, v in top_dist]}
         if errs:

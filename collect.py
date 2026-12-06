@@ -607,9 +607,10 @@ def main():
                 if l.startswith("FLOW "):
                     parts = l.split()
                     hrs = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 24
+                    ago = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
                     try:
                         import onchain
-                        write(os.path.join(DATA, "flow", parts[1] + ".json"), onchain.flow(parts[1], hrs))
+                        write(os.path.join(DATA, "flow", parts[1] + ".json"), onchain.flow(parts[1], hrs, ago=ago, cap=300000))
                         status["flow"] = "ok"
                     except Exception as e:  # noqa: BLE001
                         status["flow"] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
