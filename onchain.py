@@ -234,12 +234,21 @@ def flow(sym, hours=24, price=None, ago=0, cap=150000):
             fan_in.setdefault(to, set()).add(fr); fan_out.setdefault(fr, set()).add(to)
         zero = "0x" + "0" * 40
         hubs = {}
-        for a_, snd in fan_in.items():
+        # кандидати: багато різних відправників і отримувачів, не пул, не торгує з пулами напряму
+        cand = []
+        for a_ in set(fan_in) | set(fan_out):
             if a_ in labels or a_ in pools or a_ == zero:
                 continue
-            rcv = fan_out.get(a_, set())
-            if len(snd) >= 25 and len(rcv) >= 10 and not (snd & pools) and not (rcv & pools):
-                hubs[a_] = "CEX? hub " + a_[:8] + " (%d in/%d out)" % (len(snd), len(rcv))
+            snd, rcv = fan_in.get(a_, set()), fan_out.get(a_, set())
+            if len(snd) + len(rcv) >= 20 and len(snd) >= 4 and len(rcv) >= 4 and not (snd & pools) and not (rcv & pools):
+                cand.append((len(snd) + len(rcv), a_, len(snd), len(rcv)))
+        for _, a_, ns, nr in sorted(cand, reverse=True)[:15]:
+            try:   # біржові гарячі гаманці — звичайні адреси (EOA), а роутери/пули — контракти
+                if rpc(url, "eth_getCode", [a_, "latest"]) not in ("0x", "0x0"):
+                    continue
+            except Exception:  # noqa: BLE001
+                continue
+            hubs[a_] = "CEX? hub " + a_[:8] + " (%d in/%d out)" % (ns, nr)
         labels = dict(labels); labels.update(hubs)
         hp = hourly_prices(chain, addr)
         by_ex, hourly, big, recv, send = {}, {}, [], {}, {}
