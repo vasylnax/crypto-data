@@ -25,6 +25,7 @@ jobs:
       - name: Collect
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          ALCHEMY_KEY: ${{ secrets.ALCHEMY_KEY }}
         run: python collect.py
       - name: Commit data
         run: |
