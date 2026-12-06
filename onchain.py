@@ -2,6 +2,7 @@
 Без ключів: публічні RPC-вузли + відкриті мітки адрес бірж (brianleect/etherscan-labels)."""
 import json
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -30,7 +31,14 @@ def _req(url, body=None, timeout=20):
 
 
 def rpc(url, method, params):
-    d = _req(url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    try:
+        d = _req(url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode()[:160]
+        except Exception:  # noqa: BLE001
+            body = ""
+        raise RuntimeError("HTTP %s %s" % (e.code, body)) from None
     if "error" in d:
         raise RuntimeError(str(d["error"])[:160])
     return d["result"]
@@ -439,6 +447,7 @@ def wflow(symbols, hours=12):
                 continue
             tin += c["to_exch_usd"]; tout += c["from_exch_usd"]; n += c["transfers"]
             big += [[ch] + b for b in c.get("big", [])[:5]]
+            rpcs = res.setdefault("rpc_used", {}); rpcs[ch] = c.get("rpc")
             errs += c.get("errors", [])
         mcap = (f.get("token") or {}).get("mcap") or 0
         res["rows"].append({"sym": sym, "mcap": mcap, "to_exch": tin, "from_exch": tout, "net_in": tin - tout,
