@@ -159,8 +159,8 @@ def block_time(url, n):
 
 def get_logs(url, token, start, end, errs, cap=150000):
     """Від свіжих блоків до старих; якщо логів забагато — обрізаємо найстаріші."""
-    maxstep = 100 if "drpc" in url else 20000
-    logs, step, to = [], min(5000, maxstep), end
+    maxstep = 100 if "drpc" in url else 5000  # більші діапазони вузол інколи мовчки повертає порожніми
+    logs, step, to = [], min(2000, maxstep), end
     while to >= start:
         frm = max(start, to - step + 1)
         try:
