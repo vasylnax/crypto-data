@@ -104,6 +104,35 @@ def pool_addresses(chain, token):
         return set()
 
 
+ALCH = {"binance-smart-chain": "bnb-mainnet", "ethereum": "eth-mainnet", "base": "base-mainnet"}
+DRPC = {"binance-smart-chain": "bsc", "ethereum": "ethereum", "base": "base"}
+
+
+def rpc_list(chain):
+    import os
+    lst = list(RPCS[chain])
+    k = os.environ.get("ALCHEMY_KEY")
+    if k and chain in ALCH:
+        lst.insert(0, "https://" + ALCH[chain] + ".g.alchemy.com/v2/" + k)
+    d = (os.environ.get("DRPC_KEY") or "").strip()
+    if "dkey=" in d:                      # вставили цілу адресу старого формату
+        d = d.split("dkey=")[1].split("&")[0]
+    elif "/" in d:                        # вставили адресу https://lb.drpc.live/<мережа>/<ключ>
+        d = d.rstrip("/").rsplit("/", 1)[1]
+    if d and chain in DRPC:
+        lst.insert(0, "https://lb.drpc.org/ogrpc?network=" + DRPC[chain] + "&dkey=" + d)
+        lst.insert(0, "https://lb.drpc.live/" + DRPC[chain] + "/" + d)
+    return lst
+
+
+def _safe(url):
+    """Адреса вузла без ключа — для виводу в дані."""
+    for m in ("/v2/", "&dkey=", "drpc.live/"):
+        if m in url:
+            return url.split(m)[0] + m.rstrip("/=") + "/***"
+    return url
+
+
 def pick_rpc(chain):
     for u in rpc_list(chain):
         try:
@@ -229,7 +258,7 @@ def flow(sym, hours=24, price=None):
         net = {a: recv.get(a, 0) - send.get(a, 0) for a in set(recv) | set(send)}
         top_acc = sorted(((a, v) for a, v in net.items() if a not in labels and a != "0x" + "0" * 40), key=lambda x: -x[1])[:10]
         top_dist = sorted(((a, v) for a, v in net.items() if a not in labels and a != "0x" + "0" * 40), key=lambda x: x[1])[:10]
-        c = {"hubs": list(hubs.values())[:10], "pools": len(pools), "rpc": url.split("/v2/")[0].split("&dkey=")[0], "price_hours": len(hp), "first_ts": int(ts_head - (head - min((int(l["blockNumber"], 16) for l in logs), default=head)) * bt), "blocks": [start, head], "block_time": round(bt, 3), "transfers": len(logs),
+        c = {"hubs": list(hubs.values())[:10], "pools": len(pools), "rpc": _safe(url), "price_hours": len(hp), "first_ts": int(ts_head - (head - min((int(l["blockNumber"], 16) for l in logs), default=head)) * bt), "blocks": [start, head], "block_time": round(bt, 3), "transfers": len(logs),
              "labels_loaded": len(labels),
              "to_exch_usd": round(sum(v[0] for v in by_ex.values())), "from_exch_usd": round(sum(v[1] for v in by_ex.values())),
              "by_exchange": {k: [round(v[0]), round(v[1])] for k, v in sorted(by_ex.items(), key=lambda x: -(x[1][0] + x[1][1]))[:15]},
@@ -380,7 +409,7 @@ def xflow(hours=3, chains=("binance-smart-chain", "ethereum")):
                          "net_pct_mcap": round((din - dout) / cap * 100, 3) if cap else None,
                          "big": [[round(x[0] * k), x[1], x[2], x[3], x[4]] for x in big]})
         rows.sort(key=lambda r: -abs(r["net_in_usd"]))
-        res["chains"][chain] = {"rpc": url.split("/v2/")[0].split("&dkey=")[0], "blocks": [start, head], "labels": len(addrs), "tokens_uni": len(toks), "jobs": [done_jobs, len(jobs)],
+        res["chains"][chain] = {"rpc": _safe(url), "blocks": [start, head], "labels": len(addrs), "tokens_uni": len(toks), "jobs": [done_jobs, len(jobs)],
                                 "secs": round(time.time() - t0), "tokens_seen": len(agg),
                                 "rows": rows[:120], "errors": errs[:5]}
     return res
