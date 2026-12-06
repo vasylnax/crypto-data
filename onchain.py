@@ -213,8 +213,10 @@ def _pad(a):
 
 
 def _logs_topics(url, topics, start, end, errs, cap=120000, address=None):
-    logs, step, to = [], 4000, end
+    logs, step, to, fails = [], 4000, end, 0
     while to >= start:
+        if time.time() - T_START > BUDGET:
+            break
         frm = max(start, to - step + 1)
         try:
             q = {"topics": topics, "fromBlock": hex(frm), "toBlock": hex(to)}
@@ -226,11 +228,13 @@ def _logs_topics(url, topics, start, end, errs, cap=120000, address=None):
             if len(part) < 3000 and step < 16000:
                 step *= 2
         except Exception as e:  # noqa: BLE001
-            if step > 100:
+            fails += 1
+            if fails >= 4:          # вузол не приймає такий запит — кидаємо групу
+                errs.append(str(e)[:120])
+                break
+            if step > 500:
                 step //= 4
-                continue
-            errs.append(str(e)[:120])
-            to = frm - 1
+            continue
         if len(logs) > cap:
             errs.append("обрізано за обсягом")
             break
@@ -292,7 +296,7 @@ def xflow(hours=3, chains=("binance-smart-chain", "ethereum")):
         addrs = sorted(a for a, n in labels.items() if chain == "binance-smart-chain" or any(m in (n or "").lower() for m in MAJOR))
         agg = {}  # token -> [in_raw, out_raw, n_in, n_out, senders, receivers, big list]
         toks = uni.get(chain, [])
-        EG, TG = 200, 400
+        EG, TG = 40, 100
         jobs = [(addrs[i:i + EG], toks[j:j + TG]) for i in range(0, len(addrs), EG) for j in range(0, len(toks), TG)]
         t0, done_jobs = time.time(), 0
         for ex_grp, tok_grp in jobs:
