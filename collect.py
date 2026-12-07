@@ -617,6 +617,74 @@ def short_scan(n=30):
     return {"updated": now_iso(), "cands": cands, "fut": fut}
 
 
+def cand_scan():
+    """Кандидати за правилами, що витримали перевірку на історії (research/HYPOTHESES.md).
+    Шорт: S8 (фандинг повернувся до нуля після пампу), S1b (мінусовий фандинг + OI росте + ціна тримається), S5 (+20% за добу, OI падає).
+    Лонг: пробій 20-денного максимуму з бази (<40% від 90-денного дна) — тільки при BTC вище MA50."""
+    key = urllib.parse.quote(os.environ.get("BN_KEY") or "", safe="")
+    sc = get(BN_URL + "?k=" + key + "&scan=1", timeout=60)
+    if not isinstance(sc, dict) or "BTCUSDT" not in sc:
+        return {"error": "scan failed", "raw": str(sc)[:200]}
+    bd = [x[2] for x in sc["BTCUSDT"]["d"]]
+    btc_up = bd[-1] > sum(bd[-50:]) / 50
+    coins = {}
+    for sy, r in sc.items():
+        d = r.get("d") or []
+        if len(d) < 30 or sy in ("BTCUSDT", "ETHUSDT", "USDCUSDT", "BTCDOMUSDT"):
+            continue
+        px = r["px"]; lo90 = min(x[1] for x in d); hi20 = max(x[0] for x in d[-21:-1])
+        coins[sy] = {"px": px, "chg24": r["chg24"], "qv24": r["qv24"], "fund": round(r["fund"] * 100, 4),
+                     "from_lo90": round(px / lo90 - 1, 3), "r7": round(px / d[-8][2] - 1, 3), "hi20": hi20, "lo90": lo90,
+                     "brk20": px > hi20, "hi7": max(x[0] for x in d[-7:]), "lo7": min(x[1] for x in d[-7:]), "hi90": max(x[0] for x in d)}
+    pre = [s for s, c in coins.items() if c["r7"] >= 0.30 or c["chg24"] >= 20 or c["fund"] <= -0.05]
+    pre = sorted(pre, key=lambda s: -coins[s]["qv24"])[:60]
+    det = {}
+    for i in range(0, len(pre), 12):
+        part = [s[:-4] for s in pre[i:i + 12]]
+        try:
+            d = get(BN_URL + "?k=" + key + "&lite=" + ",".join(part), timeout=60)
+            if isinstance(d, dict):
+                det.update(d)
+        except Exception:  # noqa: BLE001
+            pass
+    shorts = []
+    for s in pre:
+        v = det.get(s[:-4]) or {}
+        c = coins[s]
+        k = v.get("klines_1h"); oi = v.get("oi_1h"); fh = v.get("funding_hist")
+        if not (isinstance(k, list) and isinstance(oi, list) and isinstance(fh, list)) or len(k) < 170 or len(oi) < 25 or not fh:
+            continue
+        cl = [float(x[4]) for x in k]
+        r24 = cl[-1] / cl[-25] - 1; r168 = cl[-1] / cl[-169] - 1
+        o = [float(x["sumOpenInterest"]) for x in oi]
+        oi24 = o[-1] / o[-25] - 1; oi6 = o[-1] / o[-7] - 1
+        now_ms = int(fh[-1]["fundingTime"])
+        f72 = [float(x["fundingRate"]) * 100 for x in fh if int(x["fundingTime"]) >= now_ms - 72 * 3600 * 1000]
+        f_last = float(fh[-1]["fundingRate"]) * 100
+        tp = [float(x["longShortRatio"]) for x in (v.get("top_pos_1h") or [])] if isinstance(v.get("top_pos_1h"), list) else []
+        tags = []
+        if min(f72) < -0.03 and f_last >= 0 and r168 >= 0.30:
+            tags.append("S8")
+        if f_last <= -0.05 and oi24 >= 0.15 and r24 >= 0:
+            tags.append("S1b")
+        if r24 >= 0.20 and oi6 <= -0.10:
+            tags.append("S5")
+        near = []
+        if r168 >= 0.30 and min(f72) < -0.03 and f_last < 0:
+            near.append("S8 чекає: фандинг ще мінус (%.3f)" % f_last)
+        row = dict(c, s=s, r24=round(r24, 3), r168=round(r168, 3), oi24=round(oi24, 3), oi6=round(oi6, 3), f_last=round(f_last, 4),
+                   f_min72=round(min(f72), 4), n_fund72=len(f72), tags=tags, near=near,
+                   toppos=round(tp[-1], 2) if tp else None, dtop24=round(tp[-1] - tp[-25], 2) if len(tp) > 25 else None,
+                   h72=max(float(x[2]) for x in k[-72:]), l72=min(float(x[3]) for x in k[-72:]), h24=max(float(x[2]) for x in k[-24:]),
+                   l24=min(float(x[3]) for x in k[-24:]))
+        if tags or near:
+            shorts.append(row)
+    longs = [dict(c, s=s) for s, c in coins.items() if c["brk20"] and c["from_lo90"] < 0.40 and c["r7"] < 0.30 and c["fund"] > -0.02]
+    longs.sort(key=lambda x: -x["qv24"])
+    return {"updated": now_iso(), "btc_up": btc_up, "btc": bd[-1], "btc_ma50": round(sum(bd[-50:]) / 50), "universe": len(coins), "prefiltered": len(pre),
+            "detailed": len(det), "shorts": shorts, "long_setups": longs[:40]}
+
+
 def funding_scan(symbols):
     now_ms = int(time.time() * 1000)
     d7, d30 = now_ms - 7 * 86400000, now_ms - 30 * 86400000
@@ -740,6 +808,12 @@ def main():
                         status["flow"] = "ok"
                     except Exception as e:  # noqa: BLE001
                         status["flow"] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
+                    continue
+                if l == "CAND":
+                    try:
+                        write(os.path.join(DATA, "cand_scan.json"), cand_scan())
+                    except Exception as e:  # noqa: BLE001
+                        status["cand"] = "crash: " + str(e)[:200]
                     continue
                 if l == "SHORTS":
                     try:
