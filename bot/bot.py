@@ -165,6 +165,9 @@ class LiveBroker:
     def market_close(self, sym, qty):
         self.a.post("/fapi/v1/order", symbol=sym, side="BUY", type="MARKET", quantity=qty, reduceOnly="true")
 
+    def market_sell(self, sym, qty):
+        self.a.post("/fapi/v1/order", symbol=sym, side="SELL", type="MARKET", quantity=qty)
+
     def net_usd(self, sym, since):
         inc = self.a.get("/fapi/v1/income", symbol=sym, startTime=since, limit=1000)
         return sum(float(x["income"]) for x in inc if x.get("asset", "USDT") == "USDT")
@@ -540,7 +543,56 @@ def git_update(tg, force=False):
     tg("♻️ Бот оновлено, перезапуск"); sys.exit(0)
 
 
+def selftest():
+    """Перевірка звʼязку. dry: один скан ринку. testnet/live: повний круг на мінімальній сумі (~$7):
+    лімітка далеко від ціни -> скасування; шорт по ринку -> стоп і тейк -> перевірка -> зняття -> закриття."""
+    api = Api(LIVE_URL)
+    sigs, regime = scan(api)
+    print("1. Скан ринку: ок. Сигналів зараз:", len(sigs), [g["s"] + ":" + "+".join(g["tags"]) for g in sigs], "| ринок:", regime)
+    if MODE == "dry":
+        print("Режим dry: ордери не перевіряються. ГОТОВО."); return
+    b = LiveBroker(Api(TEST_URL if MODE == "testnet" else LIVE_URL, E("BINANCE_KEY"), E("BINANCE_SECRET")))
+    b.check(); print("2. Ключ приймається, режим позицій One-way: ок")
+    print("3. Баланс USDT: %.2f, вільно %.2f" % b.balance())
+    held = b.positions(); print("4. Твої відкриті позиції (бот їх не чіпає):", sorted(held) or "немає")
+    info = {x["symbol"]: x for x in b.a.pub("/fapi/v1/exchangeInfo")["symbols"]}
+    sym = next(x for x in ("DOGEUSDT", "XRPUSDT", "ADAUSDT", "TRXUSDT", "XLMUSDT") if x in info and x not in held and x not in EXCLUDE)
+    f = {x["filterType"]: x for x in info[sym]["filters"]}
+    tick, step, mn = f["PRICE_FILTER"]["tickSize"], f["LOT_SIZE"]["stepSize"], float(f.get("MIN_NOTIONAL", {}).get("notional", 5))
+    px = float(b.a.pub("/fapi/v1/ticker/price", symbol=sym)["price"])
+    qty = rnd(max(mn * 1.4, 7) / px, step)
+    print("5. Тест на %s: %s шт. (~$%.2f)" % (sym, qty, float(qty) * px))
+    opened, ids = False, []
+    try:
+        b.prepare(sym); print("6. Ізольована маржа і плече %dx: ок" % LEV)
+        oid = b.limit_sell(sym, qty, rnd(px * 1.04, tick), "abtest%d" % (now() % 10 ** 9))
+        st = b.order(sym, oid)["status"]; b.cancel(sym, oid)
+        print("7. Лімітка на +4%% поставлена (%s) і скасована (%s): ок" % (st, b.order(sym, oid)["status"]))
+        b.market_sell(sym, qty); opened = True; time.sleep(1)
+        amt = b.positions().get(sym, 0.0); assert amt < 0, "позиція не зʼявилась"
+        print("8. Шорт по ринку відкрито:", amt)
+        ids.append(b.protect(sym, "STOP_MARKET", rnd(px * 1.08, tick), qty))
+        ids.append(b.protect(sym, "TAKE_PROFIT_MARKET", rnd(px * 0.88, tick), qty))
+        time.sleep(1); stt = b.protect_state(sym, ids); assert stt == "open", "захисні ордери не видно: " + stt
+        print("9. Стоп і тейк стоять на біржі: ок", ids)
+        b.cancel_protect(sym, ids); ids = []; time.sleep(1)
+        print("10. Стоп і тейк знято: ок")
+    finally:
+        if ids:
+            b.cancel_protect(sym, ids)
+        if opened:
+            b.market_close(sym, qty); time.sleep(1)
+            left = b.positions().get(sym, 0.0)
+            print("11. Позицію закрито по ринку. Залишок:", left)
+            assert left == 0, "ПОЗИЦІЯ НЕ ЗАКРИЛАСЬ — закрий %s вручну в застосунку" % sym
+    time.sleep(2)
+    print("12. Результат тесту: %+.4f$ (комісії)" % b.net_usd(sym, now() - 120_000))
+    print("ГОТОВО: усі перевірки пройдено.")
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "selftest":
+        return selftest()
     if MODE not in ("dry", "testnet", "live"):
         raise SystemExit("MODE має бути dry, testnet або live")
     os.makedirs(SDIR, exist_ok=True)
