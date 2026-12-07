@@ -12,19 +12,18 @@ if [ ! -d /opt/altbot/repo/.git ]; then
 fi
 mkdir -p /var/lib/altbot && chown altbot:altbot /var/lib/altbot
 if [ ! -f /etc/altbot.env ]; then
-  exec </dev/tty
   echo; echo "=== Налаштування бота ==="
   echo "Режим: dry (без ордерів), testnet (тестова мережа Binance) або live (реальні гроші)."
-  read -rp "MODE [dry]: " MODE; MODE=${MODE:-dry}
-  read -rp "CAPITAL — максимум сумарних позицій, \$ [200]: " CAPITAL; CAPITAL=${CAPITAL:-200}
-  read -rp "EXCLUDE — монети, якими торгуєш руками, через кому (напр. ZEC,INIT,STRK), Enter — немає: " EXCL
+  read -rp "MODE [dry]: " MODE </dev/tty; MODE=${MODE:-dry}
+  read -rp "CAPITAL — максимум сумарних позицій, \$ [200]: " CAPITAL </dev/tty; CAPITAL=${CAPITAL:-200}
+  read -rp "EXCLUDE — монети, якими торгуєш руками, через кому (напр. ZEC,INIT,STRK), Enter — немає: " EXCL </dev/tty
   KEY=""; SEC=""
   if [ "$MODE" != "dry" ]; then
-    read -rsp "BINANCE API key (не показується): " KEY; echo
-    read -rsp "BINANCE API secret (не показується): " SEC; echo
+    read -rsp "BINANCE API key (не показується): " KEY </dev/tty; echo
+    read -rsp "BINANCE API secret (не показується): " SEC </dev/tty; echo
   fi
-  read -rsp "Telegram bot token (Enter — пропустити): " TG; echo
-  read -rp "Telegram chat id (Enter — пропустити): " CHAT
+  read -rsp "Telegram bot token (Enter — пропустити): " TG </dev/tty; echo
+  read -rp "Telegram chat id (Enter — пропустити): " CHAT </dev/tty
   umask 077
   cat > /etc/altbot.env <<EOF
 MODE=$MODE
