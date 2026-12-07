@@ -535,3 +535,64 @@ def hubs_report(sym, hours=24, chain="binance-smart-chain"):
                      "bal_pct_mcap": round(bal / 10 ** dec * px / tok["mcap"] * 100, 2) if bal and tok.get("mcap") else None})
     return {"sym": sym, "chain": chain, "token": addr, "price": px, "mcap": tok.get("mcap"), "transfers": len(logs),
             "hours": hours, "rows": rows, "errors": errs[:3], "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+
+
+def trace(sym, address, hours=24, chain="ethereum"):
+    """Куди адреса розіслала токен і що з ним роблять отримувачі (лежить, стейк/контракт, біржа, далі)."""
+    tok = token_contracts(sym)
+    addr = tok["platforms"][chain]
+    url, head = pick_rpc(chain)
+    bt, ts_head = block_time(url, head)
+    start = head - int(hours * 3600 / bt)
+    dec = token_decimals(url, addr)
+    px = tok.get("price") or 0
+    labels = exchange_labels(chain)
+    errs = []
+    a_pad = "0x" + "0" * 24 + address.lower()[2:]
+    def logs_q(topics):
+        out, step, to = [], 2000, head
+        while to >= start:
+            frm = max(start, to - step + 1)
+            try:
+                out += rpc(url, "eth_getLogs", [{"address": addr, "topics": topics, "fromBlock": hex(frm), "toBlock": hex(to)}])
+                to = frm - 1
+            except Exception as e:  # noqa: BLE001
+                if step > 200:
+                    step //= 4
+                    continue
+                errs.append(str(e)[:100]); to = frm - 1
+        return out
+    outs = logs_q([TRANSFER, a_pad])
+    ins = logs_q([TRANSFER, None, a_pad])
+    amt = lambda lg: int(lg["data"], 16) / 10 ** dec * px
+    sent = {}
+    for lg in outs:
+        to = "0x" + lg["topics"][2][-40:]
+        sent[to] = sent.get(to, 0) + amt(lg)
+    recv = {}
+    for lg in ins:
+        fr = "0x" + lg["topics"][1][-40:]
+        recv[fr] = recv.get(fr, 0) + amt(lg)
+    rows = []
+    for r, usd in sorted(sent.items(), key=lambda x: -x[1])[:15]:
+        pad = "0x" + "0" * 24 + r[2:]
+        nxt = logs_q([TRANSFER, pad])
+        fwd = {}
+        for lg in nxt:
+            t2 = "0x" + lg["topics"][2][-40:]
+            fwd[t2] = fwd.get(t2, 0) + amt(lg)
+        try:
+            is_c = rpc(url, "eth_getCode", [r, "latest"]) not in ("0x", "0x0")
+        except Exception:  # noqa: BLE001
+            is_c = None
+        bal = _balance(url, addr, r)
+        rows.append({"to": r, "label": labels.get(r), "contract": is_c, "got_usd": round(usd),
+                     "bal_usd": round(bal / 10 ** dec * px) if bal is not None else None,
+                     "forwarded_usd": round(sum(fwd.values())),
+                     "forward_top": [[k, labels.get(k), round(v)] for k, v in sorted(fwd.items(), key=lambda x: -x[1])[:3]]})
+    bal_self = _balance(url, addr, address.lower())
+    return {"sym": sym, "address": address, "chain": chain, "hours": hours, "price": px,
+            "self_bal_usd": round(bal_self / 10 ** dec * px) if bal_self is not None else None,
+            "in_total": round(sum(recv.values())), "out_total": round(sum(sent.values())),
+            "in_from": [[k, labels.get(k), round(v)] for k, v in sorted(recv.items(), key=lambda x: -x[1])[:8]],
+            "rows": rows, "errors": errs[:3], "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}

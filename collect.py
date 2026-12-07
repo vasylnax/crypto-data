@@ -583,6 +583,18 @@ def main():
                 if l == "ACCUM30":
                     write(os.path.join(DATA, "accum30_scan.json"), accum30_scan())
                     continue
+                if l.startswith("TRACE "):
+                    parts = l.split()   # TRACE SYM 0xADDR [hours] [chain]
+                    try:
+                        import onchain
+                        hrs = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 24
+                        ch = parts[4].lower() if len(parts) > 4 else "ethereum"
+                        write(os.path.join(DATA, "trace", parts[1] + "_" + parts[2].lower()[:10] + ".json"),
+                              onchain.trace(parts[1], parts[2].lower(), hrs, ch))
+                        status["trace"] = "ok"
+                    except Exception as e:  # noqa: BLE001
+                        status["trace"] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
+                    continue
                 if l.startswith("HUBS "):
                     parts = l.split()
                     hrs = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 24
