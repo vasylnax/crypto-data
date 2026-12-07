@@ -583,6 +583,16 @@ def main():
                 if l == "ACCUM30":
                     write(os.path.join(DATA, "accum30_scan.json"), accum30_scan())
                     continue
+                if l.startswith("HUBS "):
+                    parts = l.split()
+                    hrs = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 24
+                    try:
+                        import onchain
+                        write(os.path.join(DATA, "hubs", parts[1] + ".json"), onchain.hubs_report(parts[1], hrs))
+                        status["hubs"] = "ok"
+                    except Exception as e:  # noqa: BLE001
+                        status["hubs"] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
+                    continue
                 if l.startswith("WFLOW"):
                     parts = l.split()
                     hrs = int(parts[-1]) if parts[-1].isdigit() else 12

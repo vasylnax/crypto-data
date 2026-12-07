@@ -467,3 +467,71 @@ def wflow(symbols, hours=12):
                             "big": sorted(big, key=lambda x: -x[2])[:5], "errors": errs[:3]})
     res["rows"].sort(key=lambda r: -(r["net_pct_mcap"] or 0))
     return res
+
+
+KNOWN_BSC = {  # відомі гарячі/холодні гаманці Binance (перевіряються балансом і поведінкою)
+    "0x8894e0a0c962cb723c1976a4421c95949be2d4e3": "Binance Hot Wallet 6?",
+    "0xf977814e90da44bfa03b6295a0616a897441acec": "Binance 8?",
+    "0x5a52e96bacdabb82fd05763e25335261b270efcb": "Binance 28?",
+    "0xe2fc31f816a9b94326492132018c3aecc4a93ae1": "Binance?",
+    "0x3c783c21a0383057d128bae431894a5c19f9cf06": "Binance?",
+    "0xdccf3b77da55107280bd850ea519df3705d1a75a": "Binance?",
+    "0x01c952174c24e1210d26961d456a77a39e1f0bb0": "Binance?",
+    "0x161ba15a5f335c9f06bb5bbb0a9ce14076fbb645": "Binance?",
+    "0x29bdfbf7d27462a2d115748ace2bd71a2646946c": "Binance?",
+    "0x73f5ebe90f27b46ea12e5795d16c4b408b19cc6f": "Binance?",
+    "0xa180fe01b906a1be37be6c534a3300785b20d947": "Binance?",
+}
+
+
+def _balance(url, token, addr):
+    try:
+        return int(rpc(url, "eth_call", [{"to": token, "data": "0x70a08231" + "0" * 24 + addr[2:]}, "latest"]), 16)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def hubs_report(sym, hours=24, chain="binance-smart-chain"):
+    """Хто головні вузли переказів токена: кількість контрагентів, потоки, баланс, контракт чи ні."""
+    tok = token_contracts(sym)
+    if not tok or chain not in tok["platforms"]:
+        return {"error": "немає контракту на " + chain}
+    addr = tok["platforms"][chain]
+    url, head = pick_rpc(chain)
+    bt, ts_head = block_time(url, head)
+    errs = []
+    logs = get_logs(url, addr, head - int(hours * 3600 / bt), head, errs)
+    dec = token_decimals(url, addr)
+    px = tok.get("price") or 0
+    pools = pool_addresses(chain, addr)
+    labels = exchange_labels(chain); labels.update(KNOWN_BSC if chain == "binance-smart-chain" else {})
+    st = {}
+    for lg in logs:
+        if len(lg.get("topics", [])) < 3 or lg.get("data") in (None, "0x"):
+            continue
+        fr = "0x" + lg["topics"][1][-40:]; to = "0x" + lg["topics"][2][-40:]
+        usd = int(lg["data"], 16) / 10 ** dec * px
+        a = st.setdefault(fr, {"in": 0, "out": 0, "n_in": 0, "n_out": 0, "cp": set()})
+        a["out"] += usd; a["n_out"] += 1; a["cp"].add(to)
+        b = st.setdefault(to, {"in": 0, "out": 0, "n_in": 0, "n_out": 0, "cp": set()})
+        b["in"] += usd; b["n_in"] += 1; b["cp"].add(fr)
+    zero = "0x" + "0" * 40
+    cands = sorted((a for a in st if a != zero), key=lambda a: -len(st[a]["cp"]))[:20]
+    for k in KNOWN_BSC if chain == "binance-smart-chain" else {}:
+        if k not in cands:
+            cands.append(k)
+    rows = []
+    for a in cands:
+        s = st.get(a, {"in": 0, "out": 0, "n_in": 0, "n_out": 0, "cp": set()})
+        bal = _balance(url, addr, a)
+        try:
+            code = rpc(url, "eth_getCode", [a, "latest"])
+            is_c = code not in ("0x", "0x0")
+        except Exception:  # noqa: BLE001
+            is_c = None
+        rows.append({"addr": a, "label": labels.get(a) or ("POOL" if a in pools else None), "contract": is_c,
+                     "cp": len(s["cp"]), "n_in": s["n_in"], "n_out": s["n_out"], "in_usd": round(s["in"]), "out_usd": round(s["out"]),
+                     "bal_usd": round(bal / 10 ** dec * px) if bal is not None else None,
+                     "bal_pct_mcap": round(bal / 10 ** dec * px / tok["mcap"] * 100, 2) if bal and tok.get("mcap") else None})
+    return {"sym": sym, "chain": chain, "token": addr, "price": px, "mcap": tok.get("mcap"), "transfers": len(logs),
+            "hours": hours, "rows": rows, "errors": errs[:3], "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
