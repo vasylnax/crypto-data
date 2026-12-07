@@ -1,0 +1,27 @@
+import pandas as pd, numpy as np
+X=pd.read_pickle('research/bt_X.pkl')
+X=X[(X.index%3)==0]   # кожен 3-й день — менше перекриття
+base=X.win.mean()
+print('N',len(X),'base win %.3f fret30 mean %.3f med %.3f'%(base,X.fret30.mean(),X.fret30.median()))
+def bucket(col,edges,labels=None):
+    b=pd.cut(X[col],edges,labels=labels)
+    g=X.groupby(b,observed=True).agg(n=('win','size'),win=('win','mean'),ret=('fret30','median'),mx=('fmax30','median'),mn=('fmin30','median'))
+    g['lift']=g.win/base
+    print('\n==',col); print(g.round(3).to_string())
+bucket('net30_vol',[-1,-0.05,-0.02,0,0.02,0.05,1])
+bucket('net14_vol',[-1,-0.05,0,0.05,1])
+bucket('pos14',[-1,5,7,9,11,14])
+bucket('rs14',[-5,-0.2,-0.05,0.05,0.2,10])
+bucket('rs30',[-5,-0.3,-0.1,0.1,0.3,10])
+bucket('crowd',[0,0.6,0.8,1.0,1.5,5])
+bucket('d_crowd7',[-5,-0.15,-0.05,0.05,0.15,5])
+bucket('toppos',[0,1,1.5,2.5,4,50])
+bucket('d_toppos7',[-50,-0.5,-0.1,0.1,0.5,50])
+bucket('d_oi7',[-1,-0.2,-0.05,0.05,0.2,10])
+bucket('oi_spotvol',[0,0.5,1,2,5,1000])
+bucket('fvol_spotvol',[0,2,4,8,16,1000])
+bucket('fund7',[-5,-0.02,-0.002,0.006,0.02,5])
+bucket('from_lo90',[-0.01,0.1,0.3,0.6,1,100])
+bucket('from_hi90',[-1,-0.7,-0.5,-0.3,-0.1,0.01])
+bucket('lower_highs',[-0.5,0.5,1.5]); bucket('higher_lows',[-0.5,0.5,1.5]); bucket('reclaim20',[-0.5,0.5,1.5])
+bucket('btc_ma50',[-0.5,0.5,1.5]); bucket('btc_ret30',[-1,-0.15,-0.05,0.05,0.15,1])
