@@ -1,2 +1,2 @@
-ID 70
-OPEN
+ID 71
+INIT
