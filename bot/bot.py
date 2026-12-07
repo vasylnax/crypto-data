@@ -6,7 +6,7 @@
 Вхід: лімітка на LIM вище ціни сигналу, чекає LIM_WAIT_H годин. Одразу після виконання — стоп і тейк на біржі (закривають усю позицію).
 Вихід по часу через HOLD_H годин. Пауза COOL_H годин на монету. Бот керує лише тими монетами, які відкрив сам.
 Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає."""
-import hashlib, hmac, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, hmac, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, ROUND_DOWN
 
@@ -36,8 +36,62 @@ def now():
     return int(time.time() * 1000)
 
 
+RECENT = []
+
+
 def log(*a):
-    print(time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), *a, flush=True)
+    line = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " " + " ".join(str(x) for x in a)
+    RECENT.append(line[:400]); del RECENT[:-120]
+    print(line, flush=True)
+
+
+class Publisher:
+    """Викладає журнал бота (без ключів) у гілку bot-log репозиторію, щоб його можна було аналізувати. Потрібен GH_TOKEN."""
+    def __init__(self):
+        self.tok, self.repo, self.branch = E("GH_TOKEN"), E("GH_REPO", "vasylnax/crypto-data"), "bot-log"
+        self.ready, self.sent = False, {}
+
+    def _gh(self, method, path, body=None):
+        req = urllib.request.Request("https://api.github.com/repos/" + self.repo + path, method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": "Bearer " + self.tok, "Accept": "application/vnd.github+json", "User-Agent": "altbot"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read().decode() or "{}")
+
+    def _put(self, name, text):
+        h = hashlib.sha1(text.encode()).hexdigest()
+        if self.sent.get(name) == h:
+            return
+        path = "/contents/botlog/" + name
+        try:
+            sha = self._gh("GET", path + "?ref=" + self.branch).get("sha")
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            sha = None
+        body = {"message": "bot log " + time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()), "branch": self.branch,
+                "content": base64.b64encode(text.encode()).decode()}
+        if sha:
+            body["sha"] = sha
+        self._gh("PUT", path, body); self.sent[name] = h
+
+    def push(self, files):
+        if not self.tok:
+            return
+        try:
+            if not self.ready:
+                try:
+                    self._gh("GET", "/git/ref/heads/" + self.branch)
+                except urllib.error.HTTPError as e:
+                    if e.code != 404:
+                        raise
+                    sha = self._gh("GET", "/git/ref/heads/main")["object"]["sha"]
+                    self._gh("POST", "/git/refs", {"ref": "refs/heads/" + self.branch, "sha": sha})
+                self.ready = True
+            for name, text in files.items():
+                self._put(name, text)
+        except Exception as e:  # noqa: BLE001
+            log("журнал не викладено:", type(e).__name__, getattr(e, "code", ""))
 
 
 class ApiError(Exception):
@@ -465,7 +519,7 @@ class Bot:
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                self.autodisable(); self.save()
+                self.autodisable(); self.save(); st["dirty"] = True
                 self.tg("%s %s закрито: %+.2f$ (%+.1f%%), %s. За добу %+.2f$" % ("🟢" if net > 0 else "⚪", p["s"], net, rec["net_pct"], rec["reason"], st["day_pnl"]))
             elif not p.get("protected") and not p.get("closing"):
                 self.protect(p); self.save()
@@ -483,6 +537,26 @@ class Bot:
             if len(r) >= 30 and sum(r) / len(r) < -0.5 and not self.st["off"].get(tag):
                 self.st["off"][tag] = True
                 self.tg("⛔ Сетап %s вимкнено: останні 30 угод у середньому %.2f%%" % (tag, sum(r) / len(r)))
+
+    def report(self):
+        """Знімок стану для аналізу: без ключів і токенів."""
+        st = self.st
+        try:
+            bal = self.b.balance()
+        except Exception:  # noqa: BLE001
+            bal = None
+        keep = ("s", "tags", "entry", "price", "stop", "tp", "qty", "usd", "t_sig", "t_open", "protected", "closing", "sig")
+        rep = {"updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "mode": MODE, "capital": CAPITAL, "trade_usd": TRADE_USD, "max_pos": MAX_POS,
+               "lev": LEV, "stop": STOP, "tp": TP, "lim": LIM, "fund_min": FUND_MIN, "exclude": sorted(EXCLUDE), "paused": st["paused"],
+               "day": st["day"], "day_pnl": round(st["day_pnl"], 4), "balance": bal, "regime": st.get("regime"), "off": st["off"],
+               "open": [{k: p.get(k) for k in keep if k in p} for p in st["open"]],
+               "pending": [{k: p.get(k) for k in keep if k in p} for p in st["pending"]],
+               "last_signals": st.get("last_sigs"), "log": RECENT[-100:]}
+        try:
+            trades = open(TRADES).read()
+        except Exception:  # noqa: BLE001
+            trades = ""
+        return {"status.json": json.dumps(rep, ensure_ascii=False, indent=1), "trades.jsonl": trades}
 
     def status(self):
         st = self.st; bal = ("%.2f / вільно %.2f" % self.b.balance()) if MODE != "dry" else "холостий режим"
@@ -609,6 +683,7 @@ def main():
             raise SystemExit("Немає BINANCE_KEY / BINANCE_SECRET у середовищі")
         broker = LiveBroker(Api(TEST_URL if MODE == "testnet" else LIVE_URL, key, sec))
     send, poll = make_tg()
+    pub = Publisher()
     bot = Bot(data_api, broker, st, send)
     broker.check()
     send("▶️ Бот запущено. " + bot.status())
@@ -630,8 +705,11 @@ def main():
                 st["last_scan"] = hour
                 sigs, regime = scan(data_api)
                 log("скан:", len(sigs), "сигналів", regime)
-                bot.on_signals(sigs, regime); bot.save()
+                st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "r24", "r168", "oi24", "oi6")} for g in sigs]
+                bot.on_signals(sigs, regime); bot.save(); st["dirty"] = True
             bot.tick()
+            if st.pop("dirty", None):
+                pub.push(bot.report())
             if time.time() - t_upd > 600:
                 t_upd = time.time()
                 if MODE != "dry":

@@ -3,6 +3,7 @@
 #   test      — перевірка звʼязку (у режимі live: повний круг ордерів на ~$7)
 #   telegram  — підключити сповіщення
 #   live      — ввести ключі Binance, перевірити й перемкнути на реальні гроші
+#   github    — токен, щоб бот викладав журнал угод у репозиторій (гілка bot-log)
 #   dry       — повернути холостий режим
 #   log       — останні рядки журналу
 set -euo pipefail
@@ -28,6 +29,11 @@ case "${1:-}" in
     systemctl stop altbot
     if runtest; then systemctl start altbot; echo; echo "Бот працює на реальних грошах: ліміт \$$CAP, до $MP позицій."
     else cp "$ENVF.bak" "$ENVF"; systemctl start altbot; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — бот повернуто в попередній режим. Скинь цей текст у чат."; exit 1; fi ;;
+  github)
+    read -rsp "GitHub token (не показується): " G </dev/tty; echo
+    R=$(curl -s -m 15 -H "Authorization: Bearer $G" -H "User-Agent: altbot" https://api.github.com/repos/vasylnax/crypto-data || true)
+    if echo "$R" | grep -q '"push": *true'; then setv GH_TOKEN "$G"; systemctl restart altbot; echo "Готово: токен працює, бот перезапущено. Журнал зʼявиться після найближчого скану."
+    else echo "Токен не дає запису в crypto-data. Перевір: Repository access = crypto-data, Contents = Read and write."; exit 1; fi ;;
   dry) setv MODE dry; systemctl restart altbot; echo "Холостий режим." ;;
-  *) echo "Команди: test | telegram | live | dry | log" ;;
+  *) echo "Команди: test | telegram | github | live | dry | log" ;;
 esac
