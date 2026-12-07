@@ -1,0 +1,557 @@
+#!/usr/bin/env python3
+"""Бот «багато малих шортів» для USDT-ф'ючерсів Binance. Правила — research/HYPOTHESES.md.
+
+Режими (MODE): dry — без реальних ордерів (типово); testnet — тестова мережа Binance; live — реальні гроші.
+Сетапи: S8 (фандинг повернувся до нуля після пампу), S1b (мінусовий фандинг + OI росте + ціна тримається), S5 (+20% за добу, OI падає).
+Вхід: лімітка на LIM вище ціни сигналу, чекає LIM_WAIT_H годин. Одразу після виконання — стоп і тейк на біржі (закривають усю позицію).
+Вихід по часу через HOLD_H годин. Пауза COOL_H годин на монету. Бот керує лише тими монетами, які відкрив сам.
+Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає."""
+import hashlib, hmac, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal, ROUND_DOWN
+
+E = os.environ.get
+MODE = E("MODE", "dry").lower()
+CAPITAL = float(E("CAPITAL", "200"))            # максимум сумарних позицій, $
+MAX_POS = int(E("MAX_POS", "12"))               # позицій і ліміток одночасно
+TRADE_USD = float(E("TRADE_USD", "0")) or round(CAPITAL / MAX_POS, 2)
+LEV = int(E("LEVERAGE", "2"))                   # плече ізольованої позиції (сума позицій усе одно <= CAPITAL)
+DAILY_LOSS = float(E("DAILY_LOSS", "0")) or round(CAPITAL * 0.05, 2)   # зупинка нових входів при такому збитку за добу (UTC), $
+STOP, TP, HOLD_H, COOL_H = float(E("STOP", "0.08")), float(E("TP", "0.12")), float(E("HOLD_H", "72")), float(E("COOL_H", "24"))
+LIM, LIM_WAIT_H = float(E("LIM", "0.02")), float(E("LIM_WAIT_H", "6"))
+FUND_MIN = float(E("FUND_MIN", "-0.15"))        # не шортити, якщо фандинг за інтервал нижчий (у %): з'їдає прибуток
+MIN_QV = float(E("MIN_QV", "3000000"))
+DIR = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(DIR)
+SDIR = E("BOT_STATE_DIR", os.path.join(DIR, "state"))
+STATE = os.path.join(SDIR, "state.json")
+TRADES = os.path.join(SDIR, "trades.jsonl")
+LIVE_URL, TEST_URL = "https://fapi.binance.com", "https://demo-fapi.binance.com"
+UA = {"User-Agent": "altbot/0.1"}
+SKIP = {"BTCUSDT", "ETHUSDT", "USDCUSDT", "BTCDOMUSDT"}
+
+
+def now():
+    return int(time.time() * 1000)
+
+
+def log(*a):
+    print(time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), *a, flush=True)
+
+
+class ApiError(Exception):
+    def __init__(self, code, msg):
+        super().__init__("%s %s" % (code, msg)); self.code = code; self.msg = msg
+
+
+class Api:
+    """Публічні й підписані запити. Підпис HMAC-SHA256; ключі лише зі змінних середовища."""
+    def __init__(self, base, key=None, secret=None):
+        self.base, self.key, self.secret, self.dt = base, key, (secret or "").encode(), 0
+
+    def _req(self, method, path, params=None, signed=False, timeout=15):
+        p = dict(params or {})
+        if signed:
+            p["timestamp"] = now() + self.dt; p["recvWindow"] = 10000
+        q = urllib.parse.urlencode(p)
+        if signed:
+            q += "&signature=" + hmac.new(self.secret, q.encode(), hashlib.sha256).hexdigest()
+        url = self.base + path + ("?" + q if q else "")
+        h = dict(UA)
+        if self.key:
+            h["X-MBX-APIKEY"] = self.key
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h, method=method), timeout=timeout) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            try:
+                b = json.loads(e.read().decode())
+                raise ApiError(b.get("code"), b.get("msg"))
+            except ApiError:
+                raise
+            except Exception:  # noqa: BLE001
+                raise ApiError(e.code, "http error")
+
+    def pub(self, path, **p):
+        return self._req("GET", path, p)
+
+    def get(self, path, **p):
+        return self._req("GET", path, p, True)
+
+    def post(self, path, **p):
+        return self._req("POST", path, p, True)
+
+    def delete(self, path, **p):
+        return self._req("DELETE", path, p, True)
+
+    def sync_time(self):
+        self.dt = int(self.pub("/fapi/v1/time")["serverTime"]) - now()
+
+
+class LiveBroker:
+    """Реальні ордери (testnet або live)."""
+    def __init__(self, api):
+        self.a = api
+
+    def check(self):
+        self.a.sync_time()
+        if self.a.get("/fapi/v1/positionSide/dual").get("dualSidePosition"):
+            raise SystemExit("На акаунті ввімкнено Hedge Mode. Бот працює лише в One-way Mode — перемкни в налаштуваннях ф'ючерсів.")
+
+    def prepare(self, sym):
+        try:
+            self.a.post("/fapi/v1/marginType", symbol=sym, marginType="ISOLATED")
+        except ApiError as e:
+            if e.code != -4046:
+                raise
+        self.a.post("/fapi/v1/leverage", symbol=sym, leverage=LEV)
+
+    def limit_sell(self, sym, qty, price, cid):
+        return self.a.post("/fapi/v1/order", symbol=sym, side="SELL", type="LIMIT", timeInForce="GTC", quantity=qty, price=price,
+                           newClientOrderId=cid)["orderId"]
+
+    def order(self, sym, oid):
+        o = self.a.get("/fapi/v1/order", symbol=sym, orderId=oid)
+        return {"status": o["status"], "filled": float(o["executedQty"]), "avg": float(o.get("avgPrice") or 0)}
+
+    def cancel(self, sym, oid):
+        try:
+            self.a.delete("/fapi/v1/order", symbol=sym, orderId=oid)
+        except ApiError as e:
+            if e.code != -2011:
+                raise
+
+    def position(self, sym):
+        for path in ("/fapi/v3/positionRisk", "/fapi/v2/positionRisk"):
+            try:
+                for p in self.a.get(path, symbol=sym):
+                    if p["symbol"] == sym and p.get("positionSide", "BOTH") == "BOTH":
+                        return float(p["positionAmt"]), float(p["entryPrice"])
+                return 0.0, 0.0
+            except ApiError as e:
+                if e.code not in (404, -5000):
+                    raise
+        return 0.0, 0.0
+
+    def protect(self, sym, kind, trigger):
+        """kind: STOP_MARKET або TAKE_PROFIT_MARKET; закриває всю позицію (BUY для шорта)."""
+        return self.a.post("/fapi/v1/algoOrder", algoType="CONDITIONAL", symbol=sym, side="BUY", type=kind, triggerPrice=trigger,
+                           closePosition="true", workingType="CONTRACT_PRICE")["algoId"]
+
+    def cancel_protect(self, sym):
+        try:
+            self.a.delete("/fapi/v1/algoOpenOrders", symbol=sym)
+        except ApiError as e:
+            log("cancel_protect", sym, e)
+
+    def market_close(self, sym, qty):
+        self.a.post("/fapi/v1/order", symbol=sym, side="BUY", type="MARKET", quantity=qty, reduceOnly="true")
+
+    def net_usd(self, sym, since):
+        inc = self.a.get("/fapi/v1/income", symbol=sym, startTime=since, limit=1000)
+        return sum(float(x["income"]) for x in inc if x.get("asset", "USDT") == "USDT")
+
+    def balance(self):
+        for b in self.a.get("/fapi/v3/balance"):
+            if b["asset"] == "USDT":
+                return float(b["balance"]), float(b["availableBalance"])
+        return 0.0, 0.0
+
+
+class DryBroker:
+    """Холостий режим: ордери не надсилаються, виконання моделюється за поточною ціною."""
+    def __init__(self, api, st):
+        self.a, self.st = api, st
+        st.setdefault("dry", {"orders": {}, "pos": {}, "seq": 0})
+
+    def check(self): pass
+    def prepare(self, sym): pass
+
+    def px(self, sym):
+        return float(self.a.pub("/fapi/v1/ticker/price", symbol=sym)["price"])
+
+    def limit_sell(self, sym, qty, price, cid):
+        d = self.st["dry"]; d["seq"] += 1
+        d["orders"][str(d["seq"])] = {"s": sym, "qty": float(qty), "price": float(price), "status": "NEW"}
+        return d["seq"]
+
+    def order(self, sym, oid):
+        o = self.st["dry"]["orders"][str(oid)]
+        if o["status"] == "NEW" and self.px(sym) >= o["price"]:
+            o["status"] = "FILLED"
+            self.st["dry"]["pos"][sym] = {"amt": -o["qty"], "entry": o["price"], "t": now(), "prot": {}}
+        return {"status": o["status"], "filled": o["qty"] if o["status"] == "FILLED" else 0.0, "avg": o["price"]}
+
+    def cancel(self, sym, oid):
+        o = self.st["dry"]["orders"].get(str(oid))
+        if o and o["status"] == "NEW":
+            o["status"] = "CANCELED"
+
+    def position(self, sym):
+        p = self.st["dry"]["pos"].get(sym)
+        if not p or p["amt"] == 0:
+            return 0.0, 0.0
+        px = self.px(sym); pr = p["prot"]
+        hit = pr.get("STOP_MARKET") if pr.get("STOP_MARKET") and px >= pr["STOP_MARKET"] else pr.get("TAKE_PROFIT_MARKET") if pr.get("TAKE_PROFIT_MARKET") and px <= pr["TAKE_PROFIT_MARKET"] else None
+        if hit:
+            self._close(sym, hit)
+            return 0.0, 0.0
+        return p["amt"], p["entry"]
+
+    def _close(self, sym, px):
+        p = self.st["dry"]["pos"][sym]
+        q = abs(p["amt"])
+        p["net"] = (p["entry"] - px) * q - q * (p["entry"] * 0.0002 + px * 0.0005)      # комісії: вхід ліміткою, вихід по ринку
+        p["amt"] = 0.0; p["exit"] = px
+
+    def protect(self, sym, kind, trigger):
+        px = self.px(sym); trigger = float(trigger)
+        if (kind == "STOP_MARKET" and px >= trigger) or (kind == "TAKE_PROFIT_MARKET" and px <= trigger):
+            raise ApiError(-2021, "Order would immediately trigger.")
+        self.st["dry"]["pos"][sym]["prot"][kind] = trigger
+        return 0
+
+    def cancel_protect(self, sym):
+        p = self.st["dry"]["pos"].get(sym)
+        if p:
+            p["prot"] = {}
+
+    def market_close(self, sym, qty):
+        self._close(sym, self.px(sym))
+
+    def net_usd(self, sym, since):
+        return self.st["dry"]["pos"].get(sym, {}).get("net", 0.0)
+
+    def balance(self):
+        return CAPITAL, CAPITAL
+
+
+def rnd(x, step):
+    step = Decimal(str(step))
+    return str((Decimal(str(x)) / step).to_integral_value(rounding=ROUND_DOWN) * step)
+
+
+def scan(api):
+    """Шукає сигнали на закритті години. Повертає (сигнали, режим). Логіка та сама, що в перевірці на історії."""
+    info = {}
+    for s in api.pub("/fapi/v1/exchangeInfo")["symbols"]:
+        if s.get("status") != "TRADING" or s.get("contractType") != "PERPETUAL" or s.get("quoteAsset") != "USDT":
+            continue
+        if s.get("underlyingType") not in (None, "COIN"):
+            continue
+        f = {x["filterType"]: x for x in s["filters"]}
+        info[s["symbol"]] = {"tick": f["PRICE_FILTER"]["tickSize"], "step": f["LOT_SIZE"]["stepSize"],
+                             "min_notional": float(f.get("MIN_NOTIONAL", {}).get("notional", 5))}
+    tick = {t["symbol"]: t for t in api.pub("/fapi/v1/ticker/24hr")}
+    syms = [s for s in info if s in tick and float(tick[s]["quoteVolume"]) >= MIN_QV and s not in SKIP]
+    def daily(s):
+        try:
+            return s, api.pub("/fapi/v1/klines", symbol=s, interval="1d", limit=91)
+        except Exception:  # noqa: BLE001
+            return s, []
+    with ThreadPoolExecutor(8) as ex:
+        dk = dict(ex.map(daily, syms + ["BTCUSDT"]))
+    bc = [float(x[4]) for x in dk.get("BTCUSDT", [])]
+    btc_up = len(bc) >= 50 and bc[-1] > sum(bc[-50:]) / 50
+    base_brk, n, pre = 0, 0, []
+    for s in syms:
+        d = dk.get(s) or []
+        if len(d) < 30:
+            continue
+        px = float(tick[s]["lastPrice"]); lo90 = min(float(x[3]) for x in d); hi20 = max(float(x[2]) for x in d[-21:-1])
+        n += 1; base_brk += px > hi20 and px / lo90 - 1 < 0.4
+        r7 = px / float(d[-8][4]) - 1
+        if r7 >= 0.25 or float(tick[s]["priceChangePercent"]) >= 15:
+            pre.append(s)
+    prem = {x["symbol"]: float(x.get("lastFundingRate") or 0) * 100 for x in api.pub("/fapi/v1/premiumIndex")}
+    pre = sorted(set(pre) | {s for s in syms if prem.get(s, 0) <= -0.04}, key=lambda s: -float(tick[s]["quoteVolume"]))[:80]
+    breadth = base_brk / n if n else 0.0
+    regime = {"btc_up": btc_up, "breadth": round(breadth, 3), "shorts_on": not (btc_up and breadth >= 0.10), "universe": n}
+    def detail(s):
+        try:
+            return s, (api.pub("/fapi/v1/klines", symbol=s, interval="1h", limit=200),
+                       api.pub("/futures/data/openInterestHist", symbol=s, period="1h", limit=30),
+                       api.pub("/fapi/v1/fundingRate", symbol=s, limit=30))
+        except Exception:  # noqa: BLE001
+            return s, None
+    sigs = []
+    with ThreadPoolExecutor(6) as ex:
+        for s, v in ex.map(detail, pre):
+            if not v:
+                continue
+            k, oi, fh = v
+            k = [x for x in k if int(x[6]) < now()]                      # лише закриті години
+            if len(k) < 170 or len(oi) < 25 or not fh:
+                continue
+            cl = [float(x[4]) for x in k]
+            r24, r168 = cl[-1] / cl[-25] - 1, cl[-1] / cl[-169] - 1
+            o = [float(x["sumOpenInterest"]) for x in oi]
+            oi24, oi6 = o[-1] / o[-25] - 1, o[-1] / o[-7] - 1
+            t_last = int(fh[-1]["fundingTime"])
+            f72 = [float(x["fundingRate"]) * 100 for x in fh if int(x["fundingTime"]) >= t_last - 72 * 3600_000]
+            f = float(fh[-1]["fundingRate"]) * 100
+            tags = []
+            if min(f72) < -0.03 and f >= 0 and r168 >= 0.30:
+                tags.append("S8")
+            if f <= -0.05 and oi24 >= 0.15 and r24 >= 0:
+                tags.append("S1b")
+            if r24 >= 0.20 and oi6 <= -0.10:
+                tags.append("S5")
+            if tags and f >= FUND_MIN:
+                sigs.append(dict(info[s], s=s, tags=tags, px=cl[-1], f=round(f, 4), r24=round(r24, 3), r168=round(r168, 3),
+                                 oi24=round(oi24, 3), oi6=round(oi6, 3)))
+    return sigs, regime
+
+
+class Bot:
+    def __init__(self, api, broker, st, tg=None):
+        self.api, self.b, self.st, self.tg = api, broker, st, tg or (lambda m: None)
+        for k, v in (("pending", []), ("open", []), ("closed_at", {}), ("paused", False), ("day", ""), ("day_pnl", 0.0), ("last_scan", 0), ("off", {})):
+            st.setdefault(k, v)
+
+    def save(self):
+        tmp = STATE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.st, f)
+        os.replace(tmp, STATE)
+
+    # ---- нові входи
+    def can_enter(self):
+        d = time.strftime("%Y-%m-%d", time.gmtime())
+        if self.st["day"] != d:
+            self.st["day"], self.st["day_pnl"] = d, 0.0
+        if self.st["paused"]:
+            return "пауза (команда /stop)"
+        if self.st["day_pnl"] <= -DAILY_LOSS:
+            return "денний ліміт збитку"
+        if len(self.st["pending"]) + len(self.st["open"]) >= MAX_POS:
+            return "максимум позицій"
+        used = sum(x["usd"] for x in self.st["pending"] + self.st["open"])
+        if used + TRADE_USD > CAPITAL + 1e-9:
+            return "ліміт капіталу"
+        return None
+
+    def on_signals(self, sigs, regime):
+        self.st["regime"] = regime
+        if not regime["shorts_on"]:
+            return
+        busy = {x["s"] for x in self.st["pending"] + self.st["open"]}
+        for g in sigs:
+            why = self.can_enter()
+            if why:
+                log("нових входів немає:", why); break
+            s = g["s"]
+            if s in busy or now() - self.st["closed_at"].get(s, 0) < COOL_H * 3600_000:
+                continue
+            if all(self.st["off"].get(t) for t in g["tags"]):
+                continue                                           # усі сетапи цього сигналу вимкнені
+            price = rnd(g["px"] * (1 + LIM), g["tick"]); qty = rnd(TRADE_USD / float(price), g["step"])
+            if float(qty) <= 0 or float(qty) * float(price) < g["min_notional"]:
+                continue
+            try:
+                amt, _ = self.b.position(s)
+                if amt != 0:
+                    continue                                       # на акаунті вже є чужа позиція в цій монеті — не чіпаємо
+                self.b.prepare(s)
+                oid = self.b.limit_sell(s, qty, price, "ab%d" % (now() % 10 ** 12))
+            except Exception as e:  # noqa: BLE001
+                log("вхід не поставлено", s, e); continue
+            self.st["pending"].append({"s": s, "oid": oid, "qty": float(qty), "price": float(price), "usd": round(float(qty) * float(price), 2),
+                                       "t_sig": now(), "tags": g["tags"], "tick": g["tick"], "step": g["step"], "sig": g})
+            busy.add(s); self.save()
+            self.tg("🟡 Лімітка на шорт %s %s по %s ($%.0f), сетап %s" % (s, qty, price, float(qty) * float(price), "+".join(g["tags"])))
+
+    # ---- супровід
+    def protect(self, p):
+        """Ставить стоп і тейк. Якщо якийсь спрацював би одразу — закриває по ринку."""
+        stop = rnd(p["entry"] * (1 + STOP) + float(p["tick"]), p["tick"]); tp = rnd(p["entry"] * (1 - TP), p["tick"])
+        try:
+            self.b.protect(p["s"], "STOP_MARKET", stop)
+            self.b.protect(p["s"], "TAKE_PROFIT_MARKET", tp)
+            p["stop"], p["tp"], p["protected"] = float(stop), float(tp), True
+        except Exception as e:  # noqa: BLE001
+            log("захист не поставлено", p["s"], e)
+            self.close(p, "захист не став: " + str(e)[:60])
+
+    def close(self, p, reason):
+        try:
+            self.b.cancel_protect(p["s"])
+            amt, _ = self.b.position(p["s"])
+            if amt < 0:
+                self.b.market_close(p["s"], rnd(abs(amt), p["step"]))
+            p["closing"] = reason
+        except Exception as e:  # noqa: BLE001
+            log("закриття не вдалось", p["s"], e); self.tg("⚠️ Не вдалось закрити %s: %s" % (p["s"], str(e)[:80]))
+
+    def tick(self):
+        st = self.st
+        for q in list(st["pending"]):
+            try:
+                o = self.b.order(q["s"], q["oid"])
+            except Exception as e:  # noqa: BLE001
+                log("order", q["s"], e); continue
+            expired = now() - q["t_sig"] > LIM_WAIT_H * 3600_000
+            if o["filled"] > 0 and (o["status"] == "FILLED" or expired):
+                if o["status"] != "FILLED":
+                    self.b.cancel(q["s"], q["oid"])
+                p = dict(q, t_open=now(), entry=o["avg"] or q["price"], qty=o["filled"], usd=round(o["filled"] * (o["avg"] or q["price"]), 2))
+                if p.pop("protected", None):
+                    self.b.cancel_protect(q["s"])                  # був частковий захист — ставимо заново від остаточної ціни входу
+                st["pending"].remove(q); st["open"].append(p)
+                self.protect(p); self.save()
+                self.tg("🔴 Шорт %s відкрито по %s, стоп %s, тейк %s" % (p["s"], p["entry"], p.get("stop"), p.get("tp")))
+            elif o["filled"] > 0 and not q.get("protected"):
+                q["entry"] = o["avg"] or q["price"]; self.protect(q); self.save()      # часткове виконання: захист одразу
+            elif o["status"] in ("CANCELED", "EXPIRED", "REJECTED") or expired:
+                if o["status"] == "NEW":
+                    self.b.cancel(q["s"], q["oid"])
+                st["pending"].remove(q); self.save()
+        for p in list(st["open"]):
+            try:
+                amt, _ = self.b.position(p["s"])
+            except Exception as e:  # noqa: BLE001
+                log("position", p["s"], e); continue
+            if amt == 0:
+                self.b.cancel_protect(p["s"])
+                try:
+                    net = self.b.net_usd(p["s"], p["t_open"] - 60_000)
+                except Exception:  # noqa: BLE001
+                    net = 0.0
+                st["open"].remove(p); st["closed_at"][p["s"]] = now(); st["day_pnl"] += net
+                rec = {"s": p["s"], "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
+                       "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE}
+                with open(TRADES, "a") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                self.autodisable(); self.save()
+                self.tg("%s %s закрито: %+.2f$ (%+.1f%%), %s. За добу %+.2f$" % ("🟢" if net > 0 else "⚪", p["s"], net, rec["net_pct"], rec["reason"], st["day_pnl"]))
+            elif not p.get("protected") and not p.get("closing"):
+                self.protect(p); self.save()
+            elif now() - p["t_open"] > HOLD_H * 3600_000 and not p.get("closing"):
+                self.close(p, "час"); self.save()
+
+    def autodisable(self):
+        """Вимикає сетап, якщо його останні 30 угод у середньому гірші за -0.5%."""
+        try:
+            rows = [json.loads(x) for x in open(TRADES)][-400:]
+        except Exception:  # noqa: BLE001
+            return
+        for tag in ("S8", "S1b", "S5"):
+            r = [x["net_pct"] for x in rows if tag in x["tags"] and x.get("mode") == MODE][-30:]
+            if len(r) >= 30 and sum(r) / len(r) < -0.5 and not self.st["off"].get(tag):
+                self.st["off"][tag] = True
+                self.tg("⛔ Сетап %s вимкнено: останні 30 угод у середньому %.2f%%" % (tag, sum(r) / len(r)))
+
+    def status(self):
+        st = self.st; bal = ("%.2f / вільно %.2f" % self.b.balance()) if MODE != "dry" else "холостий режим"
+        try:
+            rows = [json.loads(x) for x in open(TRADES) if x.strip()]
+        except Exception:  # noqa: BLE001
+            rows = []
+        rows = [x for x in rows if x.get("mode") == MODE]
+        tot = sum(x["net_usd"] for x in rows); win = sum(1 for x in rows if x["net_usd"] > 0)
+        lines = ["Режим: %s%s" % (MODE, " (ПАУЗА)" if st["paused"] else ""), "Баланс: " + bal,
+                 "Відкрито: %d, ліміток: %d, угода $%.0f, ліміт $%.0f" % (len(st["open"]), len(st["pending"]), TRADE_USD, CAPITAL),
+                 "Закрито угод: %d, у плюсі %d, разом %+.2f$, за добу %+.2f$" % (len(rows), win, tot, st["day_pnl"]),
+                 "Ринок: %s" % json.dumps(st.get("regime", {}), ensure_ascii=False)]
+        lines += ["  %s вхід %s стоп %s тейк %s" % (p["s"], p["entry"], p.get("stop"), p.get("tp")) for p in st["open"]]
+        return "\n".join(lines)
+
+
+def make_tg():
+    tok, chat = E("TG_TOKEN"), E("TG_CHAT")
+    if not tok or not chat:
+        return (lambda m: log("TG:", m)), (lambda: [])
+    base = "https://api.telegram.org/bot" + tok
+    off = {"v": 0}
+    def send(m):
+        log("TG:", m)
+        try:
+            urllib.request.urlopen(urllib.request.Request(base + "/sendMessage", data=urllib.parse.urlencode({"chat_id": chat, "text": m[:3900]}).encode()), timeout=10)
+        except Exception:  # noqa: BLE001
+            pass
+    def poll():
+        try:
+            with urllib.request.urlopen(base + "/getUpdates?timeout=0&offset=%d" % off["v"], timeout=10) as r:
+                ups = json.loads(r.read().decode()).get("result", [])
+        except Exception:  # noqa: BLE001
+            return []
+        out = []
+        for u in ups:
+            off["v"] = u["update_id"] + 1
+            m = u.get("message") or {}
+            if str((m.get("chat") or {}).get("id")) == str(chat) and m.get("text"):
+                out.append(m["text"].strip().lower())
+        return out
+    return send, poll
+
+
+def git_update(tg, force=False):
+    """dry/testnet оновлюються самі; live — тільки за командою /update з твого Telegram."""
+    try:
+        subprocess.run(["git", "-C", REPO, "fetch", "-q", "origin", "main"], timeout=60, check=True)
+        diff = subprocess.run(["git", "-C", REPO, "diff", "--name-only", "HEAD", "origin/main", "--", "bot/"], capture_output=True, text=True, timeout=30).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return False
+    if not diff:
+        return False
+    if MODE == "live" and not force:
+        return True
+    subprocess.run(["git", "-C", REPO, "merge", "-q", "--ff-only", "origin/main"], timeout=60)
+    tg("♻️ Бот оновлено, перезапуск"); sys.exit(0)
+
+
+def main():
+    if MODE not in ("dry", "testnet", "live"):
+        raise SystemExit("MODE має бути dry, testnet або live")
+    os.makedirs(SDIR, exist_ok=True)
+    try:
+        st = json.load(open(STATE))
+    except Exception:  # noqa: BLE001
+        st = {}
+    data_api = Api(LIVE_URL)                                          # сигнали завжди з реального ринку
+    if MODE == "dry":
+        broker = DryBroker(data_api, st)
+    else:
+        key, sec = E("BINANCE_KEY"), E("BINANCE_SECRET")
+        if not key or not sec:
+            raise SystemExit("Немає BINANCE_KEY / BINANCE_SECRET у середовищі")
+        broker = LiveBroker(Api(TEST_URL if MODE == "testnet" else LIVE_URL, key, sec))
+    send, poll = make_tg()
+    bot = Bot(data_api, broker, st, send)
+    broker.check()
+    send("▶️ Бот запущено. " + bot.status())
+    t_upd, told = 0, False
+    while True:
+        try:
+            for c in poll():
+                if c == "/stop":
+                    st["paused"] = True; send("⏸ Нових входів не буде. Відкриті позиції лишаються зі стопами й тейками.")
+                elif c == "/start":
+                    st["paused"] = False; send("▶️ Входи дозволено.")
+                elif c == "/status":
+                    send(bot.status())
+                elif c == "/update":
+                    git_update(send, force=True); send("Оновлень немає.")
+                bot.save()
+            hour = now() // 3600_000
+            if hour != st["last_scan"] and 1 <= time.gmtime().tm_min < 12:      # лише на початку години, поки ціна сигналу свіжа
+                st["last_scan"] = hour
+                sigs, regime = scan(data_api)
+                log("скан:", len(sigs), "сигналів", regime)
+                bot.on_signals(sigs, regime); bot.save()
+            bot.tick()
+            if time.time() - t_upd > 600:
+                t_upd = time.time()
+                if MODE != "dry":
+                    broker.a.sync_time()
+                if git_update(send) and not told:
+                    told = True; send("ℹ️ Є оновлення бота. Щоб поставити: /update")
+        except SystemExit:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log("помилка циклу:", type(e).__name__, str(e)[:200])
+        time.sleep(20 if MODE == "dry" else 5)
+
+
+if __name__ == "__main__":
+    main()
