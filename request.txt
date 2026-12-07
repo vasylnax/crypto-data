@@ -1,2 +1,2 @@
-ID 65
-HUBS OPEN 72 ethereum
+ID 66
+OPEN
