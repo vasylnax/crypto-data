@@ -54,7 +54,7 @@ class Publisher:
     def _gh(self, method, path, body=None):
         req = urllib.request.Request("https://api.github.com/repos/" + self.repo + path, method=method,
                                      data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Authorization": "Bearer " + self.tok, "Accept": "application/vnd.github+json", "User-Agent": "altbot"})
+                                     headers={"Authorization": "Bearer " + self.tok, "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "altbot"})
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.loads(r.read().decode() or "{}")
 
