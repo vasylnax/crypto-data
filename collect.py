@@ -588,7 +588,8 @@ def main():
                     hrs = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 24
                     try:
                         import onchain
-                        write(os.path.join(DATA, "hubs", parts[1] + ".json"), onchain.hubs_report(parts[1], hrs))
+                        ch = parts[3] if len(parts) > 3 else "binance-smart-chain"
+                        write(os.path.join(DATA, "hubs", parts[1] + "_" + ch[:3] + ".json"), onchain.hubs_report(parts[1], hrs, ch))
                         status["hubs"] = "ok"
                     except Exception as e:  # noqa: BLE001
                         status["hubs"] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
