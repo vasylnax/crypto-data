@@ -1,0 +1,33 @@
+name: backtest-hourly
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - bth_request.txt
+permissions:
+  contents: write
+concurrency:
+  group: bth
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q numpy
+      - name: Collect hourly history
+        run: python bth_collect.py $(head -1 bth_request.txt)
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/bth
+          git init -q -b bt-hourly
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "hourly backtest data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-hourly
