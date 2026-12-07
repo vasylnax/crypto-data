@@ -17,6 +17,7 @@ if [ ! -f /etc/altbot.env ]; then
   echo "Режим: dry (без ордерів), testnet (тестова мережа Binance) або live (реальні гроші)."
   read -rp "MODE [dry]: " MODE; MODE=${MODE:-dry}
   read -rp "CAPITAL — максимум сумарних позицій, \$ [200]: " CAPITAL; CAPITAL=${CAPITAL:-200}
+  read -rp "EXCLUDE — монети, якими торгуєш руками, через кому (напр. ZEC,INIT,STRK), Enter — немає: " EXCL
   KEY=""; SEC=""
   if [ "$MODE" != "dry" ]; then
     read -rsp "BINANCE API key (не показується): " KEY; echo
@@ -30,6 +31,7 @@ MODE=$MODE
 CAPITAL=$CAPITAL
 MAX_POS=12
 LEVERAGE=2
+EXCLUDE=$EXCL
 BOT_STATE_DIR=/var/lib/altbot
 BINANCE_KEY=$KEY
 BINANCE_SECRET=$SEC

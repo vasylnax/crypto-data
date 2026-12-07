@@ -21,6 +21,7 @@ STOP, TP, HOLD_H, COOL_H = float(E("STOP", "0.08")), float(E("TP", "0.12")), flo
 LIM, LIM_WAIT_H = float(E("LIM", "0.02")), float(E("LIM_WAIT_H", "6"))
 FUND_MIN = float(E("FUND_MIN", "-0.15"))        # не шортити, якщо фандинг за інтервал нижчий (у %): з'їдає прибуток
 MIN_QV = float(E("MIN_QV", "3000000"))
+EXCLUDE = {x.strip().upper() + ("" if x.strip().upper().endswith("USDT") else "USDT") for x in E("EXCLUDE", "").split(",") if x.strip()}   # монети, якими торгуєш руками
 DIR = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(DIR)
 SDIR = E("BOT_STATE_DIR", os.path.join(DIR, "state"))
@@ -121,28 +122,45 @@ class LiveBroker:
             if e.code != -2011:
                 raise
 
-    def position(self, sym):
+    def positions(self):
+        """Усі ненульові позиції акаунта одним запитом: {монета: кількість} (шорт — від'ємна)."""
         for path in ("/fapi/v3/positionRisk", "/fapi/v2/positionRisk"):
             try:
-                for p in self.a.get(path, symbol=sym):
-                    if p["symbol"] == sym and p.get("positionSide", "BOTH") == "BOTH":
-                        return float(p["positionAmt"]), float(p["entryPrice"])
-                return 0.0, 0.0
+                return {p["symbol"]: float(p["positionAmt"]) for p in self.a.get(path)
+                        if p.get("positionSide", "BOTH") == "BOTH" and float(p["positionAmt"]) != 0}
             except ApiError as e:
                 if e.code not in (404, -5000):
                     raise
-        return 0.0, 0.0
+        return {}
 
-    def protect(self, sym, kind, trigger):
-        """kind: STOP_MARKET або TAKE_PROFIT_MARKET; закриває всю позицію (BUY для шорта)."""
+    def protect(self, sym, kind, trigger, qty):
+        """kind: STOP_MARKET або TAKE_PROFIT_MARKET. Закриває ТІЛЬКИ кількість бота (reduceOnly), а не всю позицію по монеті."""
         return self.a.post("/fapi/v1/algoOrder", algoType="CONDITIONAL", symbol=sym, side="BUY", type=kind, triggerPrice=trigger,
-                           closePosition="true", workingType="CONTRACT_PRICE")["algoId"]
+                           quantity=qty, reduceOnly="true", workingType="CONTRACT_PRICE")["algoId"]
 
-    def cancel_protect(self, sym):
-        try:
-            self.a.delete("/fapi/v1/algoOpenOrders", symbol=sym)
-        except ApiError as e:
-            log("cancel_protect", sym, e)
+    def protect_state(self, sym, ids):
+        """'open' — обидва захисні ордери стоять; 'done' — один спрацював (позицію бота закрито); 'lost' — ордер зник (скасували вручну)."""
+        if not ids:
+            return "lost"
+        live = {o["algoId"] for o in self.a.get("/fapi/v1/openAlgoOrders", symbol=sym)}
+        if all(i in live for i in ids):
+            return "open"
+        for i in ids:
+            if i not in live:
+                try:
+                    if self.a.get("/fapi/v1/algoOrder", algoId=i).get("algoStatus") in ("TRIGGERED", "FINISHED"):
+                        return "done"
+                except ApiError:
+                    pass
+        return "lost"
+
+    def cancel_protect(self, sym, ids):
+        """Скасовує лише власні захисні ордери бота (за їхніми номерами)."""
+        for i in ids or []:
+            try:
+                self.a.delete("/fapi/v1/algoOrder", algoId=i)
+            except ApiError:
+                pass
 
     def market_close(self, sym, qty):
         self.a.post("/fapi/v1/order", symbol=sym, side="BUY", type="MARKET", quantity=qty, reduceOnly="true")
@@ -187,16 +205,21 @@ class DryBroker:
         if o and o["status"] == "NEW":
             o["status"] = "CANCELED"
 
-    def position(self, sym):
-        p = self.st["dry"]["pos"].get(sym)
-        if not p or p["amt"] == 0:
-            return 0.0, 0.0
-        px = self.px(sym); pr = p["prot"]
-        hit = pr.get("STOP_MARKET") if pr.get("STOP_MARKET") and px >= pr["STOP_MARKET"] else pr.get("TAKE_PROFIT_MARKET") if pr.get("TAKE_PROFIT_MARKET") and px <= pr["TAKE_PROFIT_MARKET"] else None
-        if hit:
-            self._close(sym, hit)
-            return 0.0, 0.0
-        return p["amt"], p["entry"]
+    def positions(self):
+        out = {}
+        for sym, p in self.st["dry"]["pos"].items():
+            if p["amt"] == 0:
+                continue
+            px = self.px(sym); pr = p["prot"]
+            hit = pr.get("STOP_MARKET") if pr.get("STOP_MARKET") and px >= pr["STOP_MARKET"] else pr.get("TAKE_PROFIT_MARKET") if pr.get("TAKE_PROFIT_MARKET") and px <= pr["TAKE_PROFIT_MARKET"] else None
+            if hit:
+                self._close(sym, hit)
+            else:
+                out[sym] = p["amt"]
+        return out
+
+    def protect_state(self, sym, ids):
+        return "open"
 
     def _close(self, sym, px):
         p = self.st["dry"]["pos"][sym]
@@ -204,14 +227,14 @@ class DryBroker:
         p["net"] = (p["entry"] - px) * q - q * (p["entry"] * 0.0002 + px * 0.0005)      # комісії: вхід ліміткою, вихід по ринку
         p["amt"] = 0.0; p["exit"] = px
 
-    def protect(self, sym, kind, trigger):
+    def protect(self, sym, kind, trigger, qty):
         px = self.px(sym); trigger = float(trigger)
         if (kind == "STOP_MARKET" and px >= trigger) or (kind == "TAKE_PROFIT_MARKET" and px <= trigger):
             raise ApiError(-2021, "Order would immediately trigger.")
         self.st["dry"]["pos"][sym]["prot"][kind] = trigger
         return 0
 
-    def cancel_protect(self, sym):
+    def cancel_protect(self, sym, ids):
         p = self.st["dry"]["pos"].get(sym)
         if p:
             p["prot"] = {}
@@ -243,7 +266,7 @@ def scan(api):
         info[s["symbol"]] = {"tick": f["PRICE_FILTER"]["tickSize"], "step": f["LOT_SIZE"]["stepSize"],
                              "min_notional": float(f.get("MIN_NOTIONAL", {}).get("notional", 5))}
     tick = {t["symbol"]: t for t in api.pub("/fapi/v1/ticker/24hr")}
-    syms = [s for s in info if s in tick and float(tick[s]["quoteVolume"]) >= MIN_QV and s not in SKIP]
+    syms = [s for s in info if s in tick and float(tick[s]["quoteVolume"]) >= MIN_QV and s not in SKIP and s not in EXCLUDE]
     def daily(s):
         try:
             return s, api.pub("/fapi/v1/klines", symbol=s, interval="1d", limit=91)
@@ -336,6 +359,10 @@ class Bot:
         if not regime["shorts_on"]:
             return
         busy = {x["s"] for x in self.st["pending"] + self.st["open"]}
+        try:
+            held = self.b.positions()
+        except Exception as e:  # noqa: BLE001
+            log("positions", e); return
         for g in sigs:
             why = self.can_enter()
             if why:
@@ -348,10 +375,9 @@ class Bot:
             price = rnd(g["px"] * (1 + LIM), g["tick"]); qty = rnd(TRADE_USD / float(price), g["step"])
             if float(qty) <= 0 or float(qty) * float(price) < g["min_notional"]:
                 continue
+            if s in held or s in EXCLUDE:
+                continue                                           # на акаунті вже є позиція в цій монеті (твоя) — не чіпаємо
             try:
-                amt, _ = self.b.position(s)
-                if amt != 0:
-                    continue                                       # на акаунті вже є чужа позиція в цій монеті — не чіпаємо
                 self.b.prepare(s)
                 oid = self.b.limit_sell(s, qty, price, "ab%d" % (now() % 10 ** 12))
             except Exception as e:  # noqa: BLE001
@@ -365,21 +391,23 @@ class Bot:
     def protect(self, p):
         """Ставить стоп і тейк. Якщо якийсь спрацював би одразу — закриває по ринку."""
         stop = rnd(p["entry"] * (1 + STOP) + float(p["tick"]), p["tick"]); tp = rnd(p["entry"] * (1 - TP), p["tick"])
+        qty = rnd(p["qty"], p["step"]); p["algo"] = []
         try:
-            self.b.protect(p["s"], "STOP_MARKET", stop)
-            self.b.protect(p["s"], "TAKE_PROFIT_MARKET", tp)
+            p["algo"].append(self.b.protect(p["s"], "STOP_MARKET", stop, qty))
+            p["algo"].append(self.b.protect(p["s"], "TAKE_PROFIT_MARKET", tp, qty))
             p["stop"], p["tp"], p["protected"] = float(stop), float(tp), True
         except Exception as e:  # noqa: BLE001
             log("захист не поставлено", p["s"], e)
             self.close(p, "захист не став: " + str(e)[:60])
 
     def close(self, p, reason):
+        """Закриває по ринку тільки кількість бота (reduceOnly) і знімає тільки його захисні ордери."""
         try:
-            self.b.cancel_protect(p["s"])
-            amt, _ = self.b.position(p["s"])
+            self.b.cancel_protect(p["s"], p.get("algo")); p["protected"] = False
+            amt = self.b.positions().get(p["s"], 0.0)
             if amt < 0:
-                self.b.market_close(p["s"], rnd(abs(amt), p["step"]))
-            p["closing"] = reason
+                self.b.market_close(p["s"], rnd(min(abs(amt), p["qty"]), p["step"]))
+            p["closing"] = reason; p["gone"] = True
         except Exception as e:  # noqa: BLE001
             log("закриття не вдалось", p["s"], e); self.tg("⚠️ Не вдалось закрити %s: %s" % (p["s"], str(e)[:80]))
 
@@ -396,23 +424,35 @@ class Bot:
                     self.b.cancel(q["s"], q["oid"])
                 p = dict(q, t_open=now(), entry=o["avg"] or q["price"], qty=o["filled"], usd=round(o["filled"] * (o["avg"] or q["price"]), 2))
                 if p.pop("protected", None):
-                    self.b.cancel_protect(q["s"])                  # був частковий захист — ставимо заново від остаточної ціни входу
+                    self.b.cancel_protect(q["s"], q.get("algo"))   # був частковий захист — ставимо заново на повну кількість
                 st["pending"].remove(q); st["open"].append(p)
                 self.protect(p); self.save()
                 self.tg("🔴 Шорт %s відкрито по %s, стоп %s, тейк %s" % (p["s"], p["entry"], p.get("stop"), p.get("tp")))
             elif o["filled"] > 0 and not q.get("protected"):
-                q["entry"] = o["avg"] or q["price"]; self.protect(q); self.save()      # часткове виконання: захист одразу
+                part = dict(q, entry=o["avg"] or q["price"], qty=o["filled"])          # часткове виконання: захист одразу на виконану частину
+                self.protect(part); q["protected"], q["algo"] = part.get("protected", False), part.get("algo", []); self.save()
             elif o["status"] in ("CANCELED", "EXPIRED", "REJECTED") or expired:
                 if o["status"] == "NEW":
                     self.b.cancel(q["s"], q["oid"])
                 st["pending"].remove(q); self.save()
+        if not st["open"]:
+            return
+        try:
+            held = self.b.positions()
+        except Exception as e:  # noqa: BLE001
+            log("positions", e); return
         for p in list(st["open"]):
-            try:
-                amt, _ = self.b.position(p["s"])
-            except Exception as e:  # noqa: BLE001
-                log("position", p["s"], e); continue
-            if amt == 0:
-                self.b.cancel_protect(p["s"])
+            amt = held.get(p["s"], 0.0)
+            ps = "open"
+            if amt != 0 and p.get("protected"):
+                try:
+                    ps = self.b.protect_state(p["s"], p.get("algo"))
+                except Exception as e:  # noqa: BLE001
+                    log("protect_state", p["s"], e); continue
+                if ps == "lost":
+                    self.b.cancel_protect(p["s"], p.get("algo")); p["protected"] = False     # захист зник — нижче поставимо заново
+            if amt == 0 or ps == "done" or p.get("gone"):
+                self.b.cancel_protect(p["s"], p.get("algo"))
                 try:
                     net = self.b.net_usd(p["s"], p["t_open"] - 60_000)
                 except Exception:  # noqa: BLE001

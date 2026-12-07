@@ -4,28 +4,38 @@ os.environ["BOT_STATE_DIR"] = tempfile.mkdtemp(); os.environ["CAPITAL"] = "200";
 import bot as B
 
 class Fake:
-    def __init__(self): self.px = {}; self.orders = {}; self.pos = {}; self.prot = {}; self.net = {}; self.n = 0; self.fail_protect = False; self.log = []
+    def __init__(self): self.px = {}; self.orders = {}; self.pos = {}; self.prot = {}; self.net = {}; self.n = 0; self.fail_protect = False; self.log = []; self.done = set()
     def check(self): pass
     def prepare(self, s): self.log.append(("prepare", s))
     def limit_sell(self, s, qty, price, cid): self.n += 1; self.orders[self.n] = dict(s=s, qty=float(qty), price=float(price), status="NEW", filled=0.0); return self.n
     def order(self, s, oid):
         o = self.orders[oid]
         if o["status"] == "NEW" and self.px[s] >= o["price"]:
-            o["status"] = "FILLED"; o["filled"] = o["qty"]; self.pos[s] = (-o["qty"], o["price"])
+            o["status"] = "FILLED"; o["filled"] = o["qty"]; self.pos[s] = (self.pos.get(s, (0.0, 0.0))[0] - o["qty"], o["price"])
         return {"status": o["status"], "filled": o["filled"], "avg": o["price"]}
     def cancel(self, s, oid): self.orders[oid]["status"] = "CANCELED"
-    def position(self, s):
-        amt, e = self.pos.get(s, (0.0, 0.0))
-        if amt and s in self.prot:
-            st, tp = self.prot[s].get("STOP_MARKET"), self.prot[s].get("TAKE_PROFIT_MARKET")
-            hit = st if st and self.px[s] >= st else tp if tp and self.px[s] <= tp else None
-            if hit: self.net[s] = (e - hit) * abs(amt); self.pos[s] = (0.0, 0.0); return 0.0, 0.0
-        return amt, e
-    def protect(self, s, kind, trig):
+    def positions(self):
+        out = {}
+        for s, (amt, e) in list(self.pos.items()):
+            pr = self.prot.get(s, {})
+            for kind, (trig, qty, aid) in list(pr.items()):
+                if (kind == "STOP_MARKET" and self.px[s] >= trig) or (kind == "TAKE_PROFIT_MARKET" and self.px[s] <= trig):
+                    q = min(qty, abs(amt)); self.net[s] = self.net.get(s, 0) + (e - trig) * q; amt += q; self.pos[s] = (amt, e)
+                    self.done.add(aid); del pr[kind]; break
+            if amt: out[s] = amt
+        return out
+    def protect(self, s, kind, trig, qty):
         if self.fail_protect: raise B.ApiError(-2021, "Order would immediately trigger.")
-        self.prot.setdefault(s, {})[kind] = float(trig)
-    def cancel_protect(self, s): self.prot.pop(s, None)
-    def market_close(self, s, qty): amt, e = self.pos[s]; self.net[s] = (e - self.px[s]) * abs(amt); self.pos[s] = (0.0, 0.0)
+        self.n += 1; self.prot.setdefault(s, {})[kind] = (float(trig), float(qty), self.n); return self.n
+    def protect_state(self, s, ids):
+        live = {v[2] for v in self.prot.get(s, {}).values()}
+        if all(i in live for i in ids): return "open"
+        return "done" if any(i in self.done for i in ids) else "lost"
+    def cancel_protect(self, s, ids):
+        pr = self.prot.get(s, {})
+        for k in [k for k, v in pr.items() if v[2] in (ids or [])]: del pr[k]
+    def market_close(self, s, qty):
+        amt, e = self.pos[s]; q = min(float(qty), abs(amt)); self.net[s] = self.net.get(s, 0) + (e - self.px[s]) * q; self.pos[s] = (amt + q, e)
     def net_usd(self, s, since): return self.net.get(s, 0.0)
     def balance(self): return 200.0, 200.0
 
@@ -43,7 +53,7 @@ b.tick(); assert st["pending"] and not st["open"]                      # цін�
 f.px["AAAUSDT"] = 1.03; b.tick(); p = st["open"][0]
 assert p["protected"] and abs(p["stop"] - (1.02 * 1.08 + 0.0001)) < 2e-4 and abs(p["tp"] - 1.02 * 0.88) < 2e-4, p
 f.px["AAAUSDT"] = 0.89; b.tick()
-assert not st["open"] and st["day_pnl"] > 0 and "AAAUSDT" not in f.prot
+assert not st["open"] and st["day_pnl"] > 0 and not f.prot.get("AAAUSDT")
 rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert rec["net_pct"] > 11, rec
 # пауза 24 години на монету
 b.on_signals([sig("AAAUSDT", 0.9)], REG); assert not st["pending"]
@@ -65,6 +75,16 @@ assert json.loads(open(B.TRADES).read().strip().splitlines()[-1])["reason"] == "
 f, st, b = mk(); f.px["GGGUSDT"] = 1.0; f.fail_protect = True
 b.on_signals([sig("GGGUSDT", 1.0)], REG); f.px["GGGUSDT"] = 1.03; b.tick(); assert f.pos["GGGUSDT"][0] == 0.0
 b.tick(); assert not st["open"]
+# 5б) спільний акаунт: ти вручну додав шорт у ту саму монету — бот закриває тільки свою кількість і знімає тільки свої ордери
+f, st, b = mk(); f.px["MIXUSDT"] = 1.0
+b.on_signals([sig("MIXUSDT", 1.0)], REG); f.px["MIXUSDT"] = 1.03; b.tick(); own = st["open"][0]["qty"]
+f.pos["MIXUSDT"] = (f.pos["MIXUSDT"][0] - 100, 1.02); f.prot["MIXUSDT"]["MANUAL"] = (5.0, 100.0, 999)   # твої 100 монет і твій ордер
+f.px["MIXUSDT"] = 0.89; b.tick()
+assert not st["open"] and f.pos["MIXUSDT"][0] == -100 and "MANUAL" in f.prot["MIXUSDT"] and len(f.prot["MIXUSDT"]) == 1, (f.pos, f.prot)
+# 5в) захисний ордер бота скасували вручну — бот ставить захист заново
+f, st, b = mk(); f.px["LOSTUSDT"] = 1.0
+b.on_signals([sig("LOSTUSDT", 1.0)], REG); f.px["LOSTUSDT"] = 1.03; b.tick(); del f.prot["LOSTUSDT"]["STOP_MARKET"]; b.tick()
+assert st["open"] and set(f.prot["LOSTUSDT"]) == {"STOP_MARKET", "TAKE_PROFIT_MARKET"}, f.prot
 # 6) ліміти: не більше MAX_POS і не більше CAPITAL; чужа позиція не чіпається; режим «шорти вимкнено»
 f, st, b = mk()
 for i in range(8): f.px["X%dUSDT" % i] = 1.0
