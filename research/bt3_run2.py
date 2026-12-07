@@ -1,0 +1,38 @@
+import sys, pickle; sys.path.insert(0,'research')
+import bt3_lib as L, pandas as pd, numpy as np
+X,P=pickle.load(open('research/bt3.pkl','rb'))
+X=X[(X.ret30.abs()<20)&(X.from_lo90<50)&(X.qv30>2e6)]
+R=lambda n,m,s,**k: L.rep(X,P,n,m,s,**k)
+UP=X.btc_ma50==1; DN=X.btc_ma50==0; BR=X.reclaim20==1
+print('=== Пробій із бази: стійкість ===')
+for th in (0.2,0.3,0.4,0.5,0.7,1.0):
+    R(f'ЛОНГ пробій20 & від дна<{int(th*100)}% BTC>MA50',BR&(X.from_lo90<th)&UP,'L')
+R('ЛОНГ пробій20 & від дна>60% BTC>MA50',BR&(X.from_lo90>0.6)&UP,'L')
+R('ЛОНГ пробій20 & від дна<40% BTC<MA50',BR&(X.from_lo90<0.4)&DN,'L')
+R('ЛОНГ пробій20 & від дна<40% будь-який BTC',BR&(X.from_lo90<0.4),'L')
+R('ЛОНГ пробій20 & <40% & BTC30д>0',BR&(X.from_lo90<0.4)&(X.btc_ret30>0),'L')
+R('ЛОНГ пробій20 & <40% & BTC30д<0',BR&(X.from_lo90<0.4)&(X.btc_ret30<0),'L')
+R('ЛОНГ НЕ пробій & від дна<40% BTC>MA50 (контроль)',(~BR)&(X.from_lo90<0.4)&UP,'L')
+for st,tp in ((0.10,0.15),(0.10,0.20),(0.15,0.30),(0.20,0.30)):
+    R(f'  те саме <40% BTC>MA50 стоп{int(st*100)}/тейк{int(tp*100)}',BR&(X.from_lo90<0.4)&UP,'L',stop=st,tp=tp)
+t=L.sim(X,P,BR&(X.from_lo90<0.4)&UP,'L')
+t['ym']=(pd.Timestamp('1970-01-01')+pd.to_timedelta(t.day,unit='D')).dt.strftime('%Y-%m')
+g=t.groupby('ym').net.agg(['size','mean']); print((g.assign(mean=(g['mean']*100).round(1))).T.to_string())
+print('внесок топ-3 місяців у суму:',round(t.groupby('ym').net.sum().sort_values().tail(3).sum()/t.net.sum(),2),'| без них сер:',round(t[~t.ym.isin(t.groupby('ym').net.sum().sort_values().tail(3).index)].net.mean()*100,2))
+print('по монетах: монет',t.sym.nunique(),'частка монет у плюсі',round((t.groupby('sym').net.sum()>0).mean(),2))
+print('\n=== Шорт після пампу: варіанти ===')
+PU=X.ret30>0.5
+R('ШОРТ памп30>50% & ret7<-10% (розворот)',PU&(X.ret7<-0.1),'S')
+R('ШОРТ памп30>50% & ret3<-10%',PU&(X.ret3<-0.1),'S')
+R('ШОРТ памп30>50% & від хаю90 <-25%',PU&(X.from_hi90<-0.25),'S')
+R('ШОРТ памп7>30% стоп30/тейк30',X.ret7>0.3,'S',stop=0.3,tp=0.3)
+R('ШОРТ памп7>50% стоп40/тейк40',X.ret7>0.5,'S',stop=0.4,tp=0.4)
+R('ШОРТ памп7>50% стоп50/без тейка',X.ret7>0.5,'S',stop=0.5,tp=0.95)
+R('ШОРТ памп30>100% стоп50/без тейка',X.ret30>1.0,'S',stop=0.5,tp=0.95)
+R('ШОРТ памп7>30% & фанд>=0',(X.ret7>0.3)&(X.fund7>=0),'S')
+R('ШОРТ памп7>30% & фанд<-0.02',(X.ret7>0.3)&(X.fund7<-0.02),'S')
+print('\n=== Базовий дрейф альтів ===')
+R('ШОРТ усі, стоп30/без тейка, 30д',X.fret30.notna(),'S',stop=0.3,tp=0.95)
+R('ШОРТ відскок>60%, стоп30/без тейка',X.from_lo90>0.6,'S',stop=0.3,tp=0.95)
+R('ШОРТ фанд<-0.02 стоп30/без тейка',X.fund7<-0.02,'S',stop=0.3,tp=0.95)
+R('ШОРТ фанд -0.02..0 & відскок>60%',(X.fund7>-0.02)&(X.from_lo90>0.6),'S')
