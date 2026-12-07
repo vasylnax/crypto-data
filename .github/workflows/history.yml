@@ -23,6 +23,7 @@ jobs:
       - name: Snapshot
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          BN_KEY: ${{ secrets.BN_KEY }}
         run: python history.py
       - name: Commit
         run: |

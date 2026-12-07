@@ -115,8 +115,27 @@ def netflow_from_klines(kl):
     return out
 
 
+BN_URL = "https://crypto-data-blond.vercel.app/api/bn"
+
+
+def binance_fut(base):
+    """Ф'ючерси Binance через нашу функцію Vercel у Франкфурті (ключ BN_KEY у секретах)."""
+    key = os.environ.get("BN_KEY")
+    if not key:
+        return None, "no BN_KEY"
+    try:
+        d = get(BN_URL + "?k=" + urllib.parse.quote(key, safe="") + "&s=" + urllib.parse.quote(base, safe=""), timeout=60)
+        return (d.get(base) if isinstance(d, dict) else d), None
+    except Exception as e:  # noqa: BLE001
+        return None, str(e)[:160]
+
+
 def watch_symbol(sym):
     res = {"symbol": sym, "updated": now_iso()}
+    bf, bf_err = binance_fut(sym[:-4] if sym.endswith("USDT") else sym)
+    res["binance_fut"] = bf
+    if bf_err:
+        res["binance_fut_err"] = bf_err
     p = "symbol=" + sym + "&period=5m&limit=96"
     endpoints = {
         "oi": "/futures/data/openInterestHist?" + p,
