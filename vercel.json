@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["fra1"],
+  "functions": { "api/bn.py": { "maxDuration": 60 } },
+  "ignoreCommand": "git diff HEAD^ HEAD --quiet -- api/ vercel.json"
+}
