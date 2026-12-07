@@ -542,6 +542,37 @@ def squeeze_scan():
     return {"updated": now_iso(), "count": len(rows), "skipped": skipped, "rows": rows}
 
 
+def smart_scan(n=30):
+    """Кандидати з ACCUM30 (спот-накопичення за місяць) + ф'ючерси Binance через Vercel."""
+    try:
+        with open(os.path.join(DATA, "accum30_scan.json"), encoding="utf-8") as f:
+            acc = json.load(f)
+    except Exception as e:  # noqa: BLE001
+        return {"error": "no accum30: " + str(e)}
+    cands = []
+    for r in acc.get("rows", []):
+        ds = r.get("days") or []
+        if len(ds) < 25 or not r.get("mcap"):
+            continue
+        net30 = sum(x["net"] for x in ds)
+        cands.append((net30 / r["mcap"], r["s"]))
+    cands.sort(reverse=True)
+    syms = [s for _, s in cands[:n]]
+    key = os.environ.get("BN_KEY")
+    out = {"updated": now_iso(), "accum_updated": acc.get("updated"), "symbols": syms, "fut": {}, "errors": {}}
+    for i in range(0, len(syms), 3):
+        part = [x[:-4] for x in syms[i:i + 3]]
+        try:
+            d = get(BN_URL + "?k=" + urllib.parse.quote(key or "", safe="") + "&s=" + ",".join(part), timeout=60)
+            for b in part:
+                v = d.get(b) if isinstance(d, dict) else None
+                if v:
+                    out["fut"][b] = {k: v.get(k) for k in ("premium", "funding_hist", "oi_1h", "crowd_1h", "top_acc_1h", "top_pos_1h", "taker_1h")}
+        except Exception as e:  # noqa: BLE001
+            out["errors"][",".join(part)] = str(e)[:120]
+    return out
+
+
 def funding_scan(symbols):
     now_ms = int(time.time() * 1000)
     d7, d30 = now_ms - 7 * 86400000, now_ms - 30 * 86400000
@@ -656,6 +687,12 @@ def main():
                         status["flow"] = "ok"
                     except Exception as e:  # noqa: BLE001
                         status["flow"] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
+                    continue
+                if l == "SMART":
+                    try:
+                        write(os.path.join(DATA, "smart_scan.json"), smart_scan())
+                    except Exception as e:  # noqa: BLE001
+                        status["smart"] = "crash: " + str(e)[:200]
                     continue
                 if l == "SQUEEZE":
                     try:
