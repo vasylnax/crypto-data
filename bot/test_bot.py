@@ -105,24 +105,29 @@ class FakeApi:
         if path == "/fapi/v1/exchangeInfo":
             mk = lambda s, u="COIN": {"symbol": s, "status": "TRADING", "contractType": "PERPETUAL", "quoteAsset": "USDT", "underlyingType": u,
                                       "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.0001"}, {"filterType": "LOT_SIZE", "stepSize": "1"}, {"filterType": "MIN_NOTIONAL", "notional": "5"}]}
-            return {"symbols": [mk("BTCUSDT"), mk("PUMPUSDT"), mk("FLATUSDT"), mk("STOCKUSDT", "TRADFI")]}
+            return {"symbols": [mk("BTCUSDT"), mk("PUMPUSDT"), mk("FLATUSDT"), mk("ROCKUSDT"), mk("STOCKUSDT", "TRADFI")]}
         if path == "/fapi/v1/ticker/24hr":
-            return [{"symbol": s, "quoteVolume": "9000000", "lastPrice": px, "priceChangePercent": ch} for s, px, ch in (("BTCUSDT", "100", "0"), ("PUMPUSDT", "1.5", "3"), ("FLATUSDT", "1", "0"), ("STOCKUSDT", "5", "40"))]
+            return [{"symbol": s, "quoteVolume": "9000000", "lastPrice": px, "priceChangePercent": ch} for s, px, ch in (("BTCUSDT", "100", "0"), ("PUMPUSDT", "1.5", "3"), ("FLATUSDT", "1", "0"), ("ROCKUSDT", "3", "2"), ("STOCKUSDT", "5", "40"))]
         if path == "/fapi/v1/premiumIndex":
             return [{"symbol": "PUMPUSDT", "lastFundingRate": "0.00001"}, {"symbol": "FLATUSDT", "lastFundingRate": "0.0001"}]
         if path == "/fapi/v1/klines" and p["interval"] == "1d":
-            base = {"BTCUSDT": 100, "PUMPUSDT": 1.0, "FLATUSDT": 1.0}[p["symbol"]]
+            base = {"BTCUSDT": 100, "PUMPUSDT": 1.0, "FLATUSDT": 1.0, "ROCKUSDT": 3.0}[p["symbol"]]
             rows = [[t - (91 - i) * 24 * H, base, base * 1.01, base * 0.99, base, 0, t - (90 - i) * 24 * H - 1] for i in range(91)]
             if p["symbol"] == "PUMPUSDT": rows[-1][4] = 1.5; rows[-1][2] = 1.6
+            if p["symbol"] == "ROCKUSDT": rows[5][3] = 1.0
             return rows
         if path == "/fapi/v1/klines":
             return [[t - (200 - i) * H, 1, 1, 1, (1.0 if i < 150 else 1.5), 0, t - (199 - i) * H - 1] for i in range(200)]
         if path == "/futures/data/openInterestHist":
-            return [{"sumOpenInterest": "1000"} for _ in range(30)]
+            return [{"sumOpenInterest": str(1000 + (i * 10 if p["symbol"] == "ROCKUSDT" else 0))} for i in range(80)]
         if path == "/fapi/v1/fundingRate":
             return [{"fundingTime": t - (30 - i) * 4 * H, "fundingRate": ("-0.0008" if i == 25 else "0.00002")} for i in range(30)]
         raise AssertionError(path)
+B.spot_set = lambda: {"FLAT", "PUMP"}
 sigs, regime = B.scan(FakeApi())
 assert [g["s"] for g in sigs] == ["PUMPUSDT"] and sigs[0]["tags"] == ["S8"] and abs(sigs[0]["px"] - 1.5) < 1e-9, sigs
-assert regime["shorts_on"] and regime["universe"] == 2, regime
+assert regime["shorts_on"] and regime["universe"] == 3, regime
+assert [w["s"] for w in B.WATCH] == ["ROCKUSDT"] and B.WATCH[0]["kind"] == "A" and B.WATCH[0]["nospot"], B.WATCH
+f, st, b = mk(); b.on_watch(); assert "ROCK" in msgs[-1] and st["watch"]; n0 = len(msgs); b.on_watch(); assert len(msgs) == n0   # повторно не пише
+print(msgs[-1])
 print("скан на підставних даних: ок", sigs[0]["tags"], regime)

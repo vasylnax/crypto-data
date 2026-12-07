@@ -37,6 +37,7 @@ def now():
 
 
 RECENT = []
+WATCH = []          # останній список спостереження зі скану
 
 
 def log(*a):
@@ -311,6 +312,30 @@ def rnd(x, step):
     return str((Decimal(str(x)) / step).to_integral_value(rounding=ROUND_DOWN) * step)
 
 
+_SPOT = {"t": 0, "set": None}
+
+
+def spot_set():
+    """Монети, що мають спот на Binance (оновлюється раз на добу). None, якщо список недоступний."""
+    if time.time() - _SPOT["t"] > 86400:
+        _SPOT["t"] = time.time()
+        try:
+            with urllib.request.urlopen(urllib.request.Request("https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT", headers=UA), timeout=30) as r:
+                d = json.loads(r.read().decode())
+            _SPOT["set"] = {x["baseAsset"] for x in d["symbols"] if x.get("quoteAsset") == "USDT" and x.get("status") == "TRADING"}
+        except Exception as e:  # noqa: BLE001
+            log("список споту недоступний:", type(e).__name__)
+    return _SPOT["set"]
+
+
+def has_spot(sym, spots):
+    b = sym[:-4]
+    for pre in ("1000000", "1000", "1M"):
+        if b.startswith(pre):
+            b = b[len(pre):]
+    return b in spots
+
+
 def scan(api):
     """Шукає сигнали на закритті години. Повертає (сигнали, режим). Логіка та сама, що в перевірці на історії."""
     info = {}
@@ -333,7 +358,7 @@ def scan(api):
         dk = dict(ex.map(daily, syms + ["BTCUSDT"]))
     bc = [float(x[4]) for x in dk.get("BTCUSDT", [])]
     btc_up = len(bc) >= 50 and bc[-1] > sum(bc[-50:]) / 50
-    base_brk, n, pre = 0, 0, []
+    base_brk, n, pre, wl = 0, 0, [], {}
     for s in syms:
         d = dk.get(s) or []
         if len(d) < 30:
@@ -343,23 +368,41 @@ def scan(api):
         r7 = px / float(d[-8][4]) - 1
         if r7 >= 0.25 or float(tick[s]["priceChangePercent"]) >= 15:
             pre.append(s)
+        rng3 = max(float(x[2]) for x in d[-3:]) / min(float(x[3]) for x in d[-3:]) - 1
+        if px / lo90 - 1 > 1.0 or rng3 > 0.4:
+            wl[s] = (round(px / lo90 - 1, 2), round(rng3, 2))
     prem = {x["symbol"]: float(x.get("lastFundingRate") or 0) * 100 for x in api.pub("/fapi/v1/premiumIndex")}
     pre = sorted(set(pre) | {s for s in syms if prem.get(s, 0) <= -0.04}, key=lambda s: -float(tick[s]["quoteVolume"]))[:80]
+    wpre = [s for s in sorted(wl, key=lambda s: -float(tick[s]["quoteVolume"])) if s not in pre][:40]
+    spots = spot_set(); watch = []
     breadth = base_brk / n if n else 0.0
     regime = {"btc_up": btc_up, "breadth": round(breadth, 3), "shorts_on": not (btc_up and breadth >= 0.10), "universe": n}
     def detail(s):
         try:
             return s, (api.pub("/fapi/v1/klines", symbol=s, interval="1h", limit=200),
-                       api.pub("/futures/data/openInterestHist", symbol=s, period="1h", limit=30),
+                       api.pub("/futures/data/openInterestHist", symbol=s, period="1h", limit=80),
                        api.pub("/fapi/v1/fundingRate", symbol=s, limit=30))
         except Exception:  # noqa: BLE001
             return s, None
     sigs = []
     with ThreadPoolExecutor(6) as ex:
-        for s, v in ex.map(detail, pre):
+        for s, v in ex.map(detail, pre + wpre):
             if not v:
                 continue
             k, oi, fh = v
+            try:                                                          # список спостереження: «кандидати на ракету» (не сигнал)
+                oo = [float(x["sumOpenInterest"]) for x in oi]
+                if s in wl and len(oo) >= 73 and oo[-73] > 0:
+                    oi72 = oo[-1] / oo[-73] - 1; fl, rg = wl[s]
+                    nospot = spots is not None and not has_spot(s, spots)
+                    kind = "A" if (nospot and oi72 >= 0.30 and fl > 1.0) else "B" if (oi72 >= 0.30 and rg > 0.4) else None
+                    if kind:
+                        watch.append({"s": s, "kind": kind, "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
+                                      "nospot": nospot, "f": round(prem.get(s, 0), 4)})
+            except Exception:  # noqa: BLE001
+                pass
+            if s not in pre:
+                continue
             k = [x for x in k if int(x[6]) < now()]                      # лише закриті години
             if len(k) < 170 or len(oi) < 25 or not fh:
                 continue
@@ -380,6 +423,7 @@ def scan(api):
             if tags and f >= FUND_MIN:
                 sigs.append(dict(info[s], s=s, tags=tags, px=cl[-1], f=round(f, 4), r24=round(r24, 3), r168=round(r168, 3),
                                  oi24=round(oi24, 3), oi6=round(oi6, 3)))
+    WATCH[:] = watch
     return sigs, regime
 
 
@@ -538,6 +582,30 @@ class Bot:
                 self.st["off"][tag] = True
                 self.tg("⛔ Сетап %s вимкнено: останні 30 угод у середньому %.2f%%" % (tag, sum(r) / len(r)))
 
+    def watch_text(self, items):
+        if not items:
+            return "Кандидатів на ракету зараз немає."
+        L = ["👀 Кандидати на ракету (це НЕ сигнал: у ~95% випадків ракети не буде):"]
+        for w in sorted(items, key=lambda x: (x["kind"], -x["oi72"])):
+            L.append("%s %s ціна %s | OI за 3 доби %+.0f%% | від дна %+.0f%% | розмах 3 діб %.0f%% | %s | фандинг %+.3f%%" % (
+                "🅰" if w["kind"] == "A" else "🅱", w["s"][:-4], w["px"], w["oi72"] * 100, w["from_lo"] * 100, w["rng3"] * 100,
+                "без споту" if w["nospot"] else "є спот", w["f"]))
+        L.append("🅰 без споту + OI росте + далеко від дна (ракета +100% за 3 доби в ~5% випадків). 🅱 гойдає + OI росте (~2.5%).")
+        return "\n".join(L)
+
+    def on_watch(self):
+        """Після скану: зберегти список і написати про нових кандидатів (не частіше ніж раз на добу на монету)."""
+        try:
+            st = self.st; seen = st.setdefault("watch_seen", {})
+            st["watch"] = list(WATCH)
+            new = [w for w in WATCH if now() - seen.get(w["s"], 0) > 24 * 3600_000]
+            for w in new:
+                seen[w["s"]] = now()
+            if new:
+                self.tg(self.watch_text(new))
+        except Exception as e:  # noqa: BLE001
+            log("watch:", type(e).__name__, str(e)[:100])
+
     def report(self):
         """Знімок стану для аналізу: без ключів і токенів."""
         st = self.st
@@ -551,7 +619,7 @@ class Bot:
                "day": st["day"], "day_pnl": round(st["day_pnl"], 4), "balance": bal, "regime": st.get("regime"), "off": st["off"],
                "open": [{k: p.get(k) for k in keep if k in p} for p in st["open"]],
                "pending": [{k: p.get(k) for k in keep if k in p} for p in st["pending"]],
-               "last_signals": st.get("last_sigs"), "log": RECENT[-100:]}
+               "last_signals": st.get("last_sigs"), "watch": st.get("watch"), "log": RECENT[-100:]}
         try:
             trades = open(TRADES).read()
         except Exception:  # noqa: BLE001
@@ -697,6 +765,8 @@ def main():
                     st["paused"] = False; send("▶️ Входи дозволено.")
                 elif c == "/status":
                     send(bot.status())
+                elif c == "/watch":
+                    send(bot.watch_text(st.get("watch") or []))
                 elif c == "/update":
                     git_update(send, force=True); send("Оновлень немає.")
                 bot.save()
@@ -706,7 +776,7 @@ def main():
                 sigs, regime = scan(data_api)
                 log("скан:", len(sigs), "сигналів", regime)
                 st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "r24", "r168", "oi24", "oi6")} for g in sigs]
-                bot.on_signals(sigs, regime); bot.save(); st["dirty"] = True
+                bot.on_signals(sigs, regime); bot.on_watch(); bot.save(); st["dirty"] = True
             bot.tick()
             if st.pop("dirty", None):
                 pub.push(bot.report())
