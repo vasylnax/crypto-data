@@ -1,0 +1,35 @@
+name: paper-trading
+on:
+  schedule:
+    - cron: "22 * * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - paper.py
+permissions:
+  contents: write
+concurrency:
+  group: paper
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan and track paper trades
+        env:
+          BN_KEY: ${{ secrets.BN_KEY }}
+        run: python paper.py
+      - name: Commit
+        run: |
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/paper data/cand_scan.json
+          if git diff --cached --quiet; then echo "no changes"; else
+            git commit -q -m "paper $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
+            for i in 1 2 3 4; do git pull --rebase -X theirs origin main && git push && break; sleep 7; done
+          fi
