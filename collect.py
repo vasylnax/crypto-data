@@ -454,7 +454,7 @@ def cg_mcaps():
     return cg
 
 
-def accum30_scan():
+def accum30_scan(ndays=31):
     """30 днів: стабільні спот-покупки (і великі угоди) без великого пампу."""
     vis = "https://data-api.binance.vision/api/v3"
     spot, err = safe(vis + "/ticker/24hr")
@@ -479,9 +479,9 @@ def accum30_scan():
                 mc = c.get("market_cap") or 0
         if not mc or mc < 20e6 or mc > 400e6:
             continue
-        kl, _ = safe(vis + "/klines?symbol=" + s + "&interval=1d&limit=31")
+        kl, _ = safe(vis + "/klines?symbol=" + s + "&interval=1d&limit=" + str(ndays))
         time.sleep(0.1)
-        if not kl or len(kl) < 25:
+        if not kl or len(kl) < min(25, ndays - 6):
             continue
         days = []
         for k in kl:
@@ -542,10 +542,10 @@ def squeeze_scan():
     return {"updated": now_iso(), "count": len(rows), "skipped": skipped, "rows": rows}
 
 
-def smart_scan(n=30):
+def smart_scan(n=30, src="accum30_scan.json"):
     """Кандидати з ACCUM30 (спот-накопичення за місяць) + ф'ючерси Binance через Vercel."""
     try:
-        with open(os.path.join(DATA, "accum30_scan.json"), encoding="utf-8") as f:
+        with open(os.path.join(DATA, src), encoding="utf-8") as f:
             acc = json.load(f)
     except Exception as e:  # noqa: BLE001
         return {"error": "no accum30: " + str(e)}
@@ -553,6 +553,10 @@ def smart_scan(n=30):
     for r in acc.get("rows", []):
         ds = r.get("days") or []
         if len(ds) < 25 or not r.get("mcap"):
+            continue
+        hi, px = max(x["h"] for x in ds), ds[-1]["c"]
+        lo = min(x["l"] for x in ds)
+        if px / lo > 2.2:      # вже злетіла більш ніж удвічі від мінімуму періоду — не наш сетап
             continue
         net30 = sum(x["net"] for x in ds)
         cands.append((net30 / r["mcap"], r["s"]))
@@ -629,6 +633,15 @@ def main():
                                   {"w": [[k[0], float(k[1]), float(k[2]), float(k[3]), float(k[4]), round(float(k[7]))] for k in wk],
                                    "d": [[k[0], float(k[1]), float(k[2]), float(k[3]), float(k[4]), round(float(k[7])), round(2 * float(k[10]) - float(k[7]))] for k in (dk or [])]})
                         time.sleep(0.2)
+                    continue
+                if l == "ACCUM90":
+                    write(os.path.join(DATA, "accum90_scan.json"), accum30_scan(91))
+                    continue
+                if l == "SMART90":
+                    try:
+                        write(os.path.join(DATA, "smart90_scan.json"), smart_scan(30, "accum90_scan.json"))
+                    except Exception as e:  # noqa: BLE001
+                        status["smart"] = "crash: " + str(e)[:200]
                     continue
                 if l == "ACCUM30":
                     write(os.path.join(DATA, "accum30_scan.json"), accum30_scan())
