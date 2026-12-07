@@ -577,6 +577,46 @@ def smart_scan(n=30, src="accum30_scan.json"):
     return out
 
 
+def short_scan(n=30):
+    """Кандидати на шорт за перевіркою на історії: монета сильно відскочила/злетіла (від 90д дна >40% або 30д >+20%),
+    далі — ф'ючерси Binance (чи виходять топи, фандинг, OI)."""
+    vis = "https://data-api.binance.vision/api/v3"
+    spot, err = safe(vis + "/ticker/24hr")
+    if not spot:
+        return {"error": err}
+    skip = ("USDCUSDT", "FDUSDUSDT", "TUSDUSDT", "USD1USDT", "USDEUSDT", "PAXGUSDT", "XAUTUSDT", "EURUSDT", "BTCUSDT", "ETHUSDT")
+    cands = []
+    for t in spot:
+        sname = t["symbol"]
+        if not sname.endswith("USDT") or sname in skip or float(t["quoteVolume"]) < 1_500_000:
+            continue
+        kl, _ = safe(vis + "/klines?symbol=" + sname + "&interval=1d&limit=91")
+        time.sleep(0.05)
+        if not isinstance(kl, list) or len(kl) < 35:
+            continue
+        c = [float(k[4]) for k in kl]; lo = min(float(k[3]) for k in kl)
+        px = c[-1]; r30 = px / c[-31] - 1; r7 = px / c[-8] - 1
+        net7 = sum(2 * float(k[10]) - float(k[7]) for k in kl[-7:]); qv7 = sum(float(k[7]) for k in kl[-7:])
+        if px / lo - 1 > 0.4 or r30 > 0.2:
+            cands.append({"s": sname, "px": px, "from_lo90": round(px / lo - 1, 3), "ret30": round(r30, 3), "ret7": round(r7, 3),
+                          "spot_net7_pct": round(net7 / qv7 * 100, 1) if qv7 else 0, "qv24": round(float(t["quoteVolume"]))})
+    cands.sort(key=lambda x: -max(x["from_lo90"], x["ret30"] * 2))
+    cands = cands[:n]
+    key = os.environ.get("BN_KEY")
+    fut = {}
+    for i in range(0, len(cands), 3):
+        part = [x["s"][:-4] for x in cands[i:i + 3]]
+        try:
+            d = get(BN_URL + "?k=" + urllib.parse.quote(key or "", safe="") + "&s=" + ",".join(part), timeout=60)
+            for b in part:
+                v = d.get(b) if isinstance(d, dict) else None
+                if v and isinstance(v.get("top_pos_1h"), list):
+                    fut[b] = {k: v.get(k) for k in ("premium", "funding_hist", "oi_1h", "crowd_1h", "top_acc_1h", "top_pos_1h", "taker_1h")}
+        except Exception as e:  # noqa: BLE001
+            pass
+    return {"updated": now_iso(), "cands": cands, "fut": fut}
+
+
 def funding_scan(symbols):
     now_ms = int(time.time() * 1000)
     d7, d30 = now_ms - 7 * 86400000, now_ms - 30 * 86400000
@@ -700,6 +740,12 @@ def main():
                         status["flow"] = "ok"
                     except Exception as e:  # noqa: BLE001
                         status["flow"] = "crash: " + type(e).__name__ + ": " + str(e)[:200]
+                    continue
+                if l == "SHORTS":
+                    try:
+                        write(os.path.join(DATA, "short_scan.json"), short_scan())
+                    except Exception as e:  # noqa: BLE001
+                        status["shorts"] = "crash: " + str(e)[:200]
                     continue
                 if l == "SMART":
                     try:
