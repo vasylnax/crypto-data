@@ -29,11 +29,21 @@ case "${1:-}" in
     systemctl stop altbot
     if runtest; then systemctl start altbot; echo; echo "Бот працює на реальних грошах: ліміт \$$CAP, до $MP позицій."
     else cp "$ENVF.bak" "$ENVF"; systemctl start altbot; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — бот повернуто в попередній режим. Скинь цей текст у чат."; exit 1; fi ;;
+  budget)
+    CUR=$(grep -E '^(CAPITAL|MAX_POS)=' "$ENVF" | tr '\n' ' ')
+    echo "Зараз: $CUR"
+    read -rp "CAPITAL — максимум сумарних позицій, \$: " CAP </dev/tty
+    read -rp "MAX_POS — скільки позицій одночасно: " MP </dev/tty
+    case "$CAP$MP" in ''|*[!0-9]*) echo "Потрібні два цілі числа. Нічого не змінено."; exit 1 ;; esac
+    cp "$ENVF" "$ENVF.bak"; chmod 600 "$ENVF.bak"
+    setv CAPITAL "$CAP"; setv MAX_POS "$MP"; systemctl restart altbot
+    echo "Готово: ліміт \$$CAP, до $MP позицій, угода \$$((CAP / MP)), денний ліміт втрат \$$((CAP / 20)). Відкриті позиції не змінюються; новий розмір — для нових угод."
+    echo "На ф'ючерсному гаманці субакаунта має бути не менше \$$((CAP / 2 + CAP / 10)) (плече 2x + запас)." ;;
   github)
     read -rsp "GitHub token (не показується): " G </dev/tty; echo
     R=$(curl -s -m 15 -H "Authorization: Bearer $G" -H "User-Agent: altbot" https://api.github.com/repos/vasylnax/crypto-data || true)
     if echo "$R" | grep -q '"push": *true'; then setv GH_TOKEN "$G"; systemctl restart altbot; echo "Готово: токен працює, бот перезапущено. Журнал зʼявиться після найближчого скану."
     else echo "Токен не дає запису в crypto-data. Перевір: Repository access = crypto-data, Contents = Read and write."; exit 1; fi ;;
   dry) setv MODE dry; systemctl restart altbot; echo "Холостий режим." ;;
-  *) echo "Команди: test | telegram | github | live | dry | log" ;;
+  *) echo "Команди: test | telegram | github | live | budget | dry | log" ;;
 esac
