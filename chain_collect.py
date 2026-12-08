@@ -81,13 +81,13 @@ def logs(u, tok, b0, b1, span, cap=300_000):
         for x in lg:
             if len(x.get("topics", [])) >= 3:
                 out.append([int(x["blockNumber"], 16), x["topics"][1][-40:], x["topics"][2][-40:], int(x["data"][:66], 16) if len(x["data"]) > 2 else 0])
-        a = b + 1; time.sleep(0.12)
+        a = b + 1; time.sleep(0.05)
     return out
 
 
 def run():
-    toks = json.load(open("research/chain_tokens.json")); t_end = time.time() + 105 * 60; log = {}
-    cfg = {"bsc": ("https://bsc-rpc.publicnode.com", 10000), "base": ("https://base-rpc.publicnode.com", 20000), "eth": ("https://ethereum-rpc.publicnode.com", 5000)}
+    toks = json.load(open("research/chain_tokens.json")); t_end = time.time() + 160 * 60; log = {}
+    cfg = {"bsc": ("https://bsc-mainnet.nodereal.io/v1/64a9df0874fb4a93b9d0a3849de012d3", 5000), "base": ("https://base-rpc.publicnode.com", 20000), "eth": ("https://ethereum-rpc.publicnode.com", 5000)}
     heads = {}
     for net, (u, _) in cfg.items():
         try:
@@ -109,14 +109,14 @@ def run():
     order = sorted(toks.items(), key=lambda kv: -max(kv[1]["events"]))
     for s, v in order:
         net = v["net"]
-        if net not in heads or time.time() > t_end:
+        if net != "bsc" or net not in heads or time.time() > t_end:
             log[s] = "skip"; continue
         u, span = cfg[net]; h, ht, fb, ft = heads[net]; evs = sorted(v["events"]); wins = []
         for t in evs:
             ts = t * 3600
-            if ts - 96 * 3600 > ft + 3600:
-                wins.append(("ev", t, ts - 96 * 3600, min(ts + 24 * 3600, ht - 60)))
-            c1 = ts - 12 * 86400; c0 = c1 - 120 * 3600
+            if ts - 72 * 3600 > ft + 3600:
+                wins.append(("ev", t, ts - 72 * 3600, min(ts + 6 * 3600, ht - 60)))
+            c1 = ts - 12 * 86400; c0 = c1 - 72 * 3600
             if c0 > ft + 3600 and all(abs(c1 - 24 * 3600 - e * 3600) > 5 * 86400 for e in evs):
                 wins.append(("ctl", t, c0, c1))
         res = []
