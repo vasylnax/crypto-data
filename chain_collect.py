@@ -45,5 +45,97 @@ def probe():
     json.dump(res, open(OUT + "/_probe.json", "w"), indent=1)
 
 
+def block_at(u, ts, lo, hi):
+    """Найменший блок із часом >= ts (двійковий пошук)."""
+    while lo < hi:
+        m = (lo + hi) // 2
+        if int(call(u, "eth_getBlockByNumber", [hex(m), False])["timestamp"], 16) < ts:
+            lo = m + 1
+        else:
+            hi = m
+    return lo
+
+
+def call(u, method, params, tries=5):
+    for k in range(tries):
+        try:
+            return rpc(u, method, params, 60)
+        except Exception as e:  # noqa: BLE001
+            msg = str(e)
+            if "403" in msg or "range" in msg or "limit" in msg or "exceed" in msg or "too large" in msg.lower():
+                raise
+            time.sleep(1.5 * (k + 1))
+    raise RuntimeError("rpc failed: " + method)
+
+
+def logs(u, tok, b0, b1, span, cap=300_000):
+    out = []; a = b0
+    while a <= b1 and len(out) < cap:
+        b = min(a + span - 1, b1)
+        try:
+            lg = call(u, "eth_getLogs", [{"address": tok, "topics": [TRANSFER], "fromBlock": hex(a), "toBlock": hex(b)}])
+        except Exception as e:  # noqa: BLE001
+            if span > 200 and "403" not in str(e):
+                span //= 2; continue
+            raise
+        for x in lg:
+            if len(x.get("topics", [])) >= 3:
+                out.append([int(x["blockNumber"], 16), x["topics"][1][-40:], x["topics"][2][-40:], int(x["data"][:66], 16) if len(x["data"]) > 2 else 0])
+        a = b + 1; time.sleep(0.12)
+    return out
+
+
+def run():
+    toks = json.load(open("research/chain_tokens.json")); t_end = time.time() + 105 * 60; log = {}
+    cfg = {"bsc": ("https://bsc-rpc.publicnode.com", 10000), "base": ("https://base-rpc.publicnode.com", 20000), "eth": ("https://ethereum-rpc.publicnode.com", 5000)}
+    heads = {}
+    for net, (u, _) in cfg.items():
+        try:
+            h = int(call(u, "eth_blockNumber", []), 16); ht = int(call(u, "eth_getBlockByNumber", [hex(h), False])["timestamp"], 16)
+            lo, hi = 1, h                                         # найстаріший блок, з якого вузол ще віддає журнали
+            probe_tok = next(v["token"] for v in toks.values() if v["net"] == net)
+            while hi - lo > 200_000:
+                m = (lo + hi) // 2
+                try:
+                    rpc(u, "eth_getLogs", [{"address": probe_tok, "topics": [TRANSFER], "fromBlock": hex(m), "toBlock": hex(m + 100)}], 60); hi = m
+                except Exception:  # noqa: BLE001
+                    lo = m
+                time.sleep(0.2)
+            ft = int(call(u, "eth_getBlockByNumber", [hex(hi), False])["timestamp"], 16)
+            heads[net] = (h, ht, hi, ft); log["_" + net] = {"head": h, "first_block": hi, "days_back": round((ht - ft) / 86400, 1)}
+        except Exception as e:  # noqa: BLE001
+            log["_" + net] = {"err": str(e)[:200]}
+        print(net, log["_" + net], flush=True)
+    order = sorted(toks.items(), key=lambda kv: -max(kv[1]["events"]))
+    for s, v in order:
+        net = v["net"]
+        if net not in heads or time.time() > t_end:
+            log[s] = "skip"; continue
+        u, span = cfg[net]; h, ht, fb, ft = heads[net]; evs = sorted(v["events"]); wins = []
+        for t in evs:
+            ts = t * 3600
+            if ts - 96 * 3600 > ft + 3600:
+                wins.append(("ev", t, ts - 96 * 3600, min(ts + 24 * 3600, ht - 60)))
+            c1 = ts - 12 * 86400; c0 = c1 - 120 * 3600
+            if c0 > ft + 3600 and all(abs(c1 - 24 * 3600 - e * 3600) > 5 * 86400 for e in evs):
+                wins.append(("ctl", t, c0, c1))
+        res = []
+        for kind, t, a, b in wins:
+            if time.time() > t_end:
+                break
+            try:
+                ba = block_at(u, a, fb, h); bb = block_at(u, b, ba, h)
+                lg = logs(u, v["token"], ba, bb, span)
+                res.append({"kind": kind, "t": t, "ts0": a, "ts1": b, "b0": ba, "b1": bb, "n": len(lg), "logs": lg})
+                print(s, kind, t, "blocks", bb - ba, "logs", len(lg), flush=True)
+            except Exception as e:  # noqa: BLE001
+                res.append({"kind": kind, "t": t, "err": str(e)[:160]}); print(s, kind, t, "ERR", str(e)[:160], flush=True)
+        log[s] = [(r["kind"], r["t"], r.get("n", r.get("err"))) for r in res]
+        if res:
+            with gzip.open("%s/%s.json.gz" % (OUT, s), "wt") as f:
+                json.dump({"s": s, "net": net, "token": v["token"], "wins": res}, f, separators=(",", ":"))
+    json.dump({"finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "log": log}, open(OUT + "/_log.json", "w"), indent=1)
+
+
 if __name__ == "__main__":
-    {"probe": probe}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
