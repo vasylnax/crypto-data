@@ -41,9 +41,15 @@ case "${1:-}" in
     echo "Готово: ліміт \$$CAP, до $MP позицій, угода \$$((CAP / MP)), денний ліміт втрат \$$((CAP / 20)). Відкриті позиції не змінюються; новий розмір — для нових угод."
     echo "На ф'ючерсному гаманці субакаунта має бути не менше \$$((CAP / 2 + CAP / 10)) (плече 2x + запас)." ;;
   agent)
-    read -rsp "Claude API key з platform.claude.com (не показується): " K </dev/tty; echo
+    CURK=$(grep -E '^CLAUDE_KEY=' "$ENVF" | cut -d= -f2- || true)
+    if [ -n "$CURK" ]; then read -rsp "Claude API key: Enter — лишити збережений, або встав новий (не показується): " K </dev/tty; echo; K=${K:-$CURK}
+    else read -rsp "Claude API key з platform.claude.com (не показується): " K </dev/tty; echo; fi
     if [ -z "$K" ]; then echo "Порожній ключ. Нічого не змінено."; exit 1; fi
-    cp "$ENVF" "$ENVF.bak"; chmod 600 "$ENVF.bak"; setv CLAUDE_KEY "$K"
+    CURB=$(grep -E '^AGENT_USD_DAY=' "$ENVF" | cut -d= -f2- || true); CURB=${CURB:-8}
+    read -rp "Денна межа витрат на Claude API, \$ [$CURB]: " B </dev/tty; B=${B:-$CURB}
+    case "$B" in *[!0-9.]*|'') echo "Межа має бути числом. Нічого не змінено."; exit 1 ;; esac
+    cp "$ENVF" "$ENVF.bak"; chmod 600 "$ENVF.bak"; setv CLAUDE_KEY "$K"; setv AGENT_USD_DAY "$B"
+    echo "Перевіряю ключ, моделі й дані, потім пробний розбір однієї монети — усе разом 1–3 хвилини…"
     if ( set -a; . "$ENVF"; set +a; cd /opt/altbot/repo/agent; sudo -E -u altbot python3 -u agent.py check ); then
       cat > /etc/systemd/system/altagent.service <<'EOF'
 [Unit]
@@ -63,9 +69,9 @@ ProtectSystem=full
 WantedBy=multi-user.target
 EOF
       systemctl daemon-reload && systemctl enable -q altagent && systemctl restart altagent
-      echo; echo "Агент працює в паперовому режимі: грошей не чіпає, рішення пише в Telegram. Журнал: bash $DIRB/config.sh agentlog"
-    else cp "$ENVF.bak" "$ENVF"; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — ключ не збережено. Скинь цей текст у чат (ключа в ньому немає)."; exit 1; fi ;;
-  agentlog) journalctl -u altagent -n 40 --no-pager ;;
+      echo; echo "Агент працює в паперовому режимі (межа \$$B на добу): грошей не чіпає, рішення пише в Telegram. Журнал: bash $DIRB/config.sh agentlog"
+    else cp "$ENVF.bak" "$ENVF"; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — налаштування не змінено. Скинь цей текст у чат (ключа в ньому немає)."; exit 1; fi ;;
+  agentlog) journalctl -u altagent -n 60 --no-pager ;;
   agentstop) systemctl disable -q --now altagent; echo "Агента зупинено." ;;
   github)
     read -rsp "GitHub token (не показується): " G </dev/tty; echo
