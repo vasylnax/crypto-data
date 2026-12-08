@@ -52,7 +52,7 @@ def day_hours(sym, d):
         return None
     if df.empty:
         return None
-    df["h"] = (pd.to_datetime(df.timestamp).astype("int64") // 3_600_000_000_000).astype("int64")
+    df["h"] = (pd.to_datetime(df.timestamp).values.astype("datetime64[s]").astype("int64") // 3600)
     g = df.groupby(["h", "percentage"]).notional.mean().unstack()
     g = g.reindex(columns=LEVELS)
     return g
