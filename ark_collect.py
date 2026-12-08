@@ -1,0 +1,75 @@
+"""Arkham API: перекази токенів перед ракетами. Ключ лише зі змінної оточення ARKHAM_KEY (секрет GitHub), у журнал не друкується.
+Режими: probe — дешева розвідка формату (типи сутностей, мережі, один токен); run — збір за планом research/ark_plan.json.
+Вихід: /tmp/ark (гілка bt-ark). Лічильник кредитів пишеться в _log.json."""
+import gzip, json, os, sys, time, urllib.parse, urllib.request
+
+OUT = "/tmp/ark"; os.makedirs(OUT, exist_ok=True)
+KEY = os.environ.get("ARKHAM_KEY", ""); BASE = "https://api.arkm.com"
+SPENT = {"calls": 0, "rows": 0, "credits": 0}; LAST = [0.0]
+BUDGET = int(os.environ.get("ARK_BUDGET", "150000"))          # стеля кредитів на один запуск
+COST = {"/transfers/histogram": ("call", 4), "/transfers": ("row", 2), "/token/top_flow": ("call", 10), "/token/holders": ("call", 30),
+        "/token/volume": ("call", 3), "/flow": ("call", 3), "/intelligence": ("call", 1), "/chains": ("call", 0), "/tag": ("call", 1)}
+
+
+def get(path, heavy=True, **q):
+    if SPENT["credits"] >= BUDGET:
+        raise RuntimeError("budget")
+    if heavy:                                                    # важкі адреси: 1 запит на секунду
+        time.sleep(max(0.0, 1.1 - (time.time() - LAST[0]))); LAST[0] = time.time()
+    url = BASE + path + ("?" + urllib.parse.urlencode({k: v for k, v in q.items() if v is not None}) if q else "")
+    req = urllib.request.Request(url, headers={"API-Key": KEY, "User-Agent": "crypto-data research"})
+    for k in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = json.loads(r.read().decode()); break
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503) and k < 3:
+                time.sleep(3 * (k + 1)); continue
+            raise RuntimeError("HTTP %d %s" % (e.code, e.read()[:200].decode("utf-8", "replace")))
+    kind, c = next((v for p, v in sorted(COST.items(), key=lambda kv: -len(kv[0])) if path.startswith(p)), ("call", 1))
+    rows = len(d.get("transfers", d) if isinstance(d, dict) else d) if kind == "row" else 1
+    SPENT["calls"] += 1; SPENT["rows"] += rows if kind == "row" else 0; SPENT["credits"] += c * rows
+    return d
+
+
+def save(name, obj):
+    with gzip.open("%s/%s.json.gz" % (OUT, name), "wt") as f:
+        json.dump(obj, f, separators=(",", ":"))
+
+
+def shape(x, depth=0):
+    """Форма відповіді без значень — щоб побачити формат, не витрачаючи журнал."""
+    if isinstance(x, dict):
+        return {k: shape(v, depth + 1) for k, v in list(x.items())[:25]} if depth < 4 else "dict"
+    if isinstance(x, list):
+        return [shape(x[0], depth + 1), "… %d" % len(x)] if x else []
+    return type(x).__name__ + ":" + str(x)[:40]
+
+
+def probe():
+    toks = json.load(open("research/chain_tokens.json")); res = {}
+    def t(name, f):
+        try:
+            res[name] = shape(f())
+        except Exception as e:  # noqa: BLE001
+            res[name] = "ERR " + str(e)[:200]
+        print(name, json.dumps(res[name], ensure_ascii=False)[:1500], flush=True)
+    t("chains", lambda: get("/chains", heavy=False))
+    t("entity_types", lambda: get("/intelligence/entity_types", heavy=False))
+    s, v = next((s, v) for s, v in toks.items() if s == "AGTUSDT")
+    chain = {"bsc": "bsc", "eth": "ethereum", "base": "base"}[v["net"]]; tok = v["token"]; ev = max(v["events"]) * 3600 * 1000
+    t("token_intel", lambda: get("/intelligence/token/%s/%s" % (chain, tok), heavy=False))
+    t("top_flow", lambda: get("/token/top_flow/%s/%s" % (chain, tok), timeLast="7d"))
+    t("volume", lambda: get("/token/volume/%s/%s" % (chain, tok), timeLast="30d"))
+    for name, q in (("hist_to_cex", {"to": "type:cex"}), ("hist_from_cex", {"from": "type:cex"}), ("hist_all", {})):
+        t(name, lambda q=q: get("/transfers/histogram", tokens=tok, chains=chain, timeGte=ev - 14 * 86400_000, timeLte=ev + 86400_000, **q))
+    t("transfers_to_cex", lambda: get("/transfers", tokens=tok, chains=chain, to="type:cex", timeGte=ev - 3 * 86400_000, timeLte=ev, limit=20, sortKey="usd", sortDir="desc"))
+    t("transfers_old", lambda: get("/transfers", tokens=tok, chains=chain, timeGte=ev - 150 * 86400_000, timeLte=ev - 149 * 86400_000, limit=5))
+    json.dump({"spent": SPENT, "res": res}, open(OUT + "/_probe.json", "w"), ensure_ascii=False, indent=1)
+
+
+if __name__ == "__main__":
+    if not KEY:
+        print("ARKHAM_KEY не задано: додайте секрет у GitHub → Settings → Secrets → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
+    {"probe": probe}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    json.dump({"finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "spent": SPENT}, open(OUT + "/_log.json", "w"))

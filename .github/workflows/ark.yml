@@ -1,0 +1,34 @@
+name: arkham
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ark_request.txt
+permissions:
+  contents: write
+concurrency:
+  group: ark
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Arkham
+        env:
+          ARKHAM_KEY: ${{ secrets.ARKHAM_KEY }}
+        run: python ark_collect.py $(head -1 ark_request.txt)
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/ark
+          git init -q -b bt-ark
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "chain $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-ark
