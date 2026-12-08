@@ -1053,7 +1053,7 @@ def check():
         raise SystemExit("Немає CLAUDE_KEY")
     print("Трейдери: %s | сортування: %s | межа витрат $%.0f на добу | пошукових запитів на рішення: до %d" % (", ".join(TRADERS), TRIAGE, BUDGET, WEB_USES))
     try:
-        ids = [m.get("id") for m in http_json(API + "/v1/models", headers={"x-api-key": KEY, "anthropic-version": API_VER}, timeout=30).get("data", [])]
+        ids = [m.get("id") for m in http_json(API + "/v1/models", {"limit": 100}, headers={"x-api-key": KEY, "anthropic-version": API_VER}, timeout=30).get("data", [])]
         for m in TRADERS + [TRIAGE]:
             if m not in ids:
                 print("УВАГА: моделі %s немає у списку доступних (%s)." % (m, ", ".join(str(i) for i in ids[:12])))
