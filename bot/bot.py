@@ -795,7 +795,11 @@ class Bot:
             sgn = "".join(open(SIGNALS).readlines()[-3000:])
         except Exception:  # noqa: BLE001
             sgn = ""
-        return {"status.json": json.dumps(rep, ensure_ascii=False, indent=1), "trades.jsonl": trades, "paper.jsonl": paper, "signals.jsonl": sgn}
+        try:
+            agj = "".join(open(os.path.join(SDIR, "agent.jsonl")).readlines()[-2000:])       # журнал агента (окремий сервіс altagent)
+        except Exception:  # noqa: BLE001
+            agj = ""
+        return {"status.json": json.dumps(rep, ensure_ascii=False, indent=1), "trades.jsonl": trades, "paper.jsonl": paper, "signals.jsonl": sgn, "agent.jsonl": agj}
 
     def status(self):
         st = self.st; bal = ("%.2f / вільно %.2f" % self.b.balance()) if MODE != "dry" else "холостий режим"

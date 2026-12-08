@@ -6,6 +6,7 @@
 #   github    — токен, щоб бот викладав журнал угод у репозиторій (гілка bot-log)
 #   dry       — повернути холостий режим
 #   log       — останні рядки журналу
+#   agent     — ввести ключ Claude API й запустити агента (паперовий режим); agentlog — його журнал; agentstop — зупинити
 set -euo pipefail
 ENVF=/etc/altbot.env; DIRB=/opt/altbot/repo/bot
 setv() { if grep -q "^$1=" "$ENVF"; then sed -i "s|^$1=.*|$1=$2|" "$ENVF"; else echo "$1=$2" >> "$ENVF"; fi; }
@@ -39,11 +40,38 @@ case "${1:-}" in
     setv CAPITAL "$CAP"; setv MAX_POS "$MP"; systemctl restart altbot
     echo "Готово: ліміт \$$CAP, до $MP позицій, угода \$$((CAP / MP)), денний ліміт втрат \$$((CAP / 20)). Відкриті позиції не змінюються; новий розмір — для нових угод."
     echo "На ф'ючерсному гаманці субакаунта має бути не менше \$$((CAP / 2 + CAP / 10)) (плече 2x + запас)." ;;
+  agent)
+    read -rsp "Claude API key з platform.claude.com (не показується): " K </dev/tty; echo
+    if [ -z "$K" ]; then echo "Порожній ключ. Нічого не змінено."; exit 1; fi
+    cp "$ENVF" "$ENVF.bak"; chmod 600 "$ENVF.bak"; setv CLAUDE_KEY "$K"
+    if ( set -a; . "$ENVF"; set +a; cd /opt/altbot/repo/agent; sudo -E -u altbot python3 -u agent.py check ); then
+      cat > /etc/systemd/system/altagent.service <<'EOF'
+[Unit]
+Description=altagent (Claude decision agent, paper mode)
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=altbot
+EnvironmentFile=/etc/altbot.env
+WorkingDirectory=/opt/altbot/repo/agent
+ExecStart=/usr/bin/python3 -u /opt/altbot/repo/agent/agent.py
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+ProtectSystem=full
+[Install]
+WantedBy=multi-user.target
+EOF
+      systemctl daemon-reload && systemctl enable -q altagent && systemctl restart altagent
+      echo; echo "Агент працює в паперовому режимі: грошей не чіпає, рішення пише в Telegram. Журнал: bash $DIRB/config.sh agentlog"
+    else cp "$ENVF.bak" "$ENVF"; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — ключ не збережено. Скинь цей текст у чат (ключа в ньому немає)."; exit 1; fi ;;
+  agentlog) journalctl -u altagent -n 40 --no-pager ;;
+  agentstop) systemctl disable -q --now altagent; echo "Агента зупинено." ;;
   github)
     read -rsp "GitHub token (не показується): " G </dev/tty; echo
     R=$(curl -s -m 15 -H "Authorization: Bearer $G" -H "User-Agent: altbot" https://api.github.com/repos/vasylnax/crypto-data || true)
     if echo "$R" | grep -q '"push": *true'; then setv GH_TOKEN "$G"; systemctl restart altbot; echo "Готово: токен працює, бот перезапущено. Журнал зʼявиться після найближчого скану."
     else echo "Токен не дає запису в crypto-data. Перевір: Repository access = crypto-data, Contents = Read and write."; exit 1; fi ;;
   dry) setv MODE dry; systemctl restart altbot; echo "Холостий режим." ;;
-  *) echo "Команди: test | telegram | github | live | budget | dry | log" ;;
+  *) echo "Команди: test | telegram | github | live | budget | agent | agentlog | agentstop | dry | log" ;;
 esac
