@@ -70,6 +70,11 @@ WantedBy=multi-user.target
 EOF
       systemctl daemon-reload && systemctl enable -q altagent && systemctl restart altagent
       echo; echo "Агент працює в паперовому режимі (межа \$$B на добу): грошей не чіпає, рішення пише в Telegram. Журнал: bash $DIRB/config.sh agentlog"
+      BOT_T=$(date -d "$(systemctl show altbot -p ActiveEnterTimestamp --value 2>/dev/null)" +%s 2>/dev/null || echo 0)
+      if systemctl is-active -q altbot && [ "$(stat -c %Y "$DIRB/bot.py" 2>/dev/null || echo 0)" -gt "$BOT_T" ]; then
+        read -rp "Код бота на диску новіший за запущений (без перезапуску журнал агента не викладається). Перезапустити бота зараз? Позиції й лімітки він підхопить сам. [Y/n]: " R </dev/tty
+        case "${R:-y}" in y|Y|т|Т|д|Д) systemctl restart altbot; echo "Бота перезапущено." ;; *) echo "Бота не чіпав. Перезапустити пізніше: systemctl restart altbot" ;; esac
+      fi
     else cp "$ENVF.bak" "$ENVF"; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — налаштування не змінено. Скинь цей текст у чат (ключа в ньому немає)."; exit 1; fi ;;
   agentlog) journalctl -u altagent -n 60 --no-pager ;;
   agentstop) systemctl disable -q --now altagent; echo "Агента зупинено." ;;

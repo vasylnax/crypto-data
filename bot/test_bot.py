@@ -206,3 +206,23 @@ r = B.paper_step(it, mkc([(1.09, 0.95, 1.0)]), B.now()); assert r and r["reason"
 it = dict(rule="NL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
 r = B.paper_step(it, mkc([(1.05, 0.95, 0.97)] * 80), B.now()); assert r and r["reason"] == "час", r
 print("паперовий облік нового лістингу: ок")
+
+# ---- оновлення: код, стягнутий вручну (файл новіший за процес), теж вважається оновленням
+import subprocess as _sp, os as _os, types as _types
+_real_run, _real_mt, _said = _sp.run, _os.path.getmtime, []
+_diff = {"v": ""}
+_sp.run = lambda cmd, **k: _types.SimpleNamespace(stdout=_diff["v"], returncode=0)
+def _upd(force, mode="live"):
+    B.MODE = mode; del _said[:]
+    try:
+        return B.git_update(_said.append, force=force)
+    except SystemExit:
+        return "restart"
+_os.path.getmtime = lambda p: B.BORN - 100
+assert _upd(False) is False and _upd(True) is False and not _said                          # нічого нового
+_os.path.getmtime = lambda p: B.BORN + 100
+assert _upd(False) is True and not _said and _upd(True) == "restart" and "перезапуск" in _said[0]   # код уже на диску: live чекає /update, /update перезапускає
+_os.path.getmtime = lambda p: B.BORN - 100; _diff["v"] = "bot/bot.py\n"
+assert _upd(False) is True and _upd(True) == "restart" and _upd(False, "dry") == "restart"   # звичайне оновлення з репозиторію
+_sp.run, _os.path.getmtime = _real_run, _real_mt; B.MODE = "dry"
+print("оновлення бота: ок")

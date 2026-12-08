@@ -865,18 +865,27 @@ def make_tg():
     return send, poll
 
 
+BORN = time.time()                   # момент запуску процесу
+
+
 def git_update(tg, force=False):
-    """dry/testnet оновлюються самі; live — тільки за командою /update з твого Telegram."""
+    """dry/testnet оновлюються самі; live — тільки за командою /update з твого Telegram.
+    Оновленням вважається і випадок, коли код уже стягнули вручну (git pull): файл на диску новіший за запущений процес."""
     try:
         subprocess.run(["git", "-C", REPO, "fetch", "-q", "origin", "main"], timeout=60, check=True)
         diff = subprocess.run(["git", "-C", REPO, "diff", "--name-only", "HEAD", "origin/main", "--", "bot/"], capture_output=True, text=True, timeout=30).stdout.strip()
     except Exception:  # noqa: BLE001
         return False
-    if not diff:
+    try:
+        stale = os.path.getmtime(os.path.abspath(__file__)) > BORN
+    except OSError:
+        stale = False
+    if not diff and not stale:
         return False
     if MODE == "live" and not force:
         return True
-    subprocess.run(["git", "-C", REPO, "merge", "-q", "--ff-only", "origin/main"], timeout=60)
+    if diff:
+        subprocess.run(["git", "-C", REPO, "merge", "-q", "--ff-only", "origin/main"], timeout=60)
     tg("♻️ Бот оновлено, перезапуск"); sys.exit(0)
 
 
