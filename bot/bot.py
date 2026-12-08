@@ -447,6 +447,7 @@ def scan(api):
             t_last = int(fh[-1]["fundingTime"])
             f72 = [float(x["fundingRate"]) * 100 for x in fh if int(x["fundingTime"]) >= t_last - 72 * 3600_000]
             f = float(fh[-1]["fundingRate"]) * 100
+            fint = round((int(fh[-1]["fundingTime"]) - int(fh[-2]["fundingTime"])) / 3600_000) if len(fh) > 1 else None   # годин між виплатами
             tags = []
             if min(f72) < -0.03 and f >= 0 and r168 >= 0.30:
                 tags.append("S8")
@@ -456,7 +457,7 @@ def scan(api):
                 tags.append("S5")
             if tags and f >= FUND_MIN:
                 sigs.append(dict(info[s], s=s, tags=tags, px=cl[-1], f=round(f, 4), r24=round(r24, 3), r168=round(r168, 3),
-                                 oi24=round(oi24, 3), oi6=round(oi6, 3), **book(api, s, float(tick[s]["quoteVolume"]))))
+                                 oi24=round(oi24, 3), oi6=round(oi6, 3), fint=fint, **book(api, s, float(tick[s]["quoteVolume"]))))
     WATCH[:] = watch
     return sigs, regime
 
@@ -612,6 +613,17 @@ class Bot:
             busy.add(s); self.save()
             self.tg("🟡 Лімітка на шорт %s %s по %s ($%.0f), сетап %s" % (s, qty, price, float(qty) * float(price), "+".join(g["tags"])))
 
+    def dip_note(self, p):
+        """Запис для журналу: наскільки ціна впала після сигналу, перш ніж дійти до лімітки. На угоду не впливає."""
+        try:
+            k = self.api.pub("/fapi/v1/klines", symbol=p["s"], interval="5m", startTime=p["t_sig"], limit=100)
+            px = float((p.get("sig") or {}).get("px") or 0)
+            if k and px > 0:
+                p["dip"] = round(min(float(x[3]) for x in k) / px - 1, 4)
+            p["fill_h"] = round((p["t_open"] - p["t_sig"]) / 3600_000, 2)
+        except Exception:  # noqa: BLE001
+            pass
+
     # ---- супровід
     def protect(self, p):
         """Ставить стоп і тейк. Якщо якийсь спрацював би одразу — закриває по ринку."""
@@ -651,7 +663,7 @@ class Bot:
                 if p.pop("protected", None):
                     self.b.cancel_protect(q["s"], q.get("algo"))   # був частковий захист — ставимо заново на повну кількість
                 st["pending"].remove(q); st["open"].append(p)
-                self.protect(p); self.save()
+                self.protect(p); self.dip_note(p); self.save()
                 self.tg("🔴 Шорт %s відкрито по %s, стоп %s, тейк %s" % (p["s"], p["entry"], p.get("stop"), p.get("tp")))
             elif o["filled"] > 0 and not q.get("protected"):
                 part = dict(q, entry=o["avg"] or q["price"], qty=o["filled"])          # часткове виконання: захист одразу на виконану частину
@@ -685,7 +697,8 @@ class Bot:
                 st["open"].remove(p); st["closed_at"][p["s"]] = now(); st["day_pnl"] += net
                 rec = {"s": p["s"], "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
-                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5")}}
+                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5")},
+                       "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 self.autodisable(); self.save(); st["dirty"] = True
@@ -778,7 +791,7 @@ def make_tg():
     if not tok or not chat:
         return (lambda m: log("TG:", m)), (lambda: [])
     base = "https://api.telegram.org/bot" + tok
-    off = {"v": 0}
+    off = {"v": 0}; born = time.time() - 3
     def send(m):
         log("TG:", m)
         try:
@@ -795,6 +808,8 @@ def make_tg():
         for u in ups:
             off["v"] = u["update_id"] + 1
             m = u.get("message") or {}
+            if m.get("date", born) < born:
+                continue                                           # команда, надіслана до запуску (зокрема /update, що нас перезапустив)
             if str((m.get("chat") or {}).get("id")) == str(chat) and m.get("text"):
                 out.append(m["text"].strip().lower())
         return out
@@ -906,7 +921,7 @@ def main():
                 st["last_scan"] = hour
                 sigs, regime = scan(data_api)
                 log("скан:", len(sigs), "сигналів", regime)
-                st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v")} for g in sigs]
+                st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v")} for g in sigs]
                 bot.on_signals(sigs, regime); bot.on_watch(); paper_run(data_api, st, bot.tg); bot.save(); st["dirty"] = True
             bot.tick()
             if st.pop("dirty", None):

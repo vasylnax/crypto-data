@@ -145,6 +145,7 @@ assert B.WATCH[0]["serial"] == 30, B.WATCH; f, st, b = mk(); assert "🔁🅰 RO
 SERIAL.clear(); B.scan(FakeApi()); assert B.WATCH == [], B.WATCH                                         # несерійна: у список не потрапляє
 SERIAL.append(1); B.scan(FakeApi())
 DELIST.append(1); B.scan(FakeApi()); assert B.WATCH[0]["delist"] and "ДЕЛІСТИНГ" in b.watch_text(B.WATCH); DELIST.clear(); B.scan(FakeApi()); assert not B.WATCH[0]["delist"]
+assert "fint" in sigs[0]
 print("скан на підставних даних: ок", sigs[0]["tags"], regime)
 
 # ---- паперовий облік
@@ -175,3 +176,10 @@ class KApi:
 pm = []; B.paper_run(KApi(), st, pm.append); assert len(st["paper"]["items"]) == 4 and not pm, (st["paper"], pm)
 json.loads(json.dumps(st))                                                                                      # стан серіалізується
 print("паперовий облік: ок")
+
+class DApi:
+    def pub(self, path, **p): return [[0, "1", "1.01", "0.96", "1.0"], [0, "1", "1.02", "0.99", "1.02"]]
+f, st, b = mk(); b.api = DApi(); p = {"s": "X", "t_sig": B.now() - 2 * 3600_000, "t_open": B.now(), "sig": {"px": 1.0}}
+b.dip_note(p); assert p["dip"] == -0.04 and abs(p["fill_h"] - 2.0) < 0.01, p
+b.api = None; p2 = {"s": "X", "t_sig": 0, "t_open": 1, "sig": {}}; b.dip_note(p2); assert "dip" not in p2        # без даних не падає
+print("запис провалу перед входом: ок")
