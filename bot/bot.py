@@ -423,6 +423,8 @@ def scan(api):
                     bk = book(api, s, float(tick[s]["quoteVolume"])) if kind else {}
                     if kind and (bk.get("a5v") or 0) > THICK and (bk.get("b5v") or 0) > THICK:
                         kind = None                                       # товстий стакан: ракети в 6 разів рідші за норму
+                    if kind and not serial.get(s):
+                        kind = None                                       # у списку лише серійні (рішення користувача 08.12.2026)
                     if kind:
                         watch.append({"s": s, "kind": kind, "a5v": bk.get("a5v"), "b5v": bk.get("b5v"), "serial": serial.get(s), "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
                                       "nospot": nospot, "f": round(prem.get(s, 0), 4)})
