@@ -10,8 +10,10 @@ from concurrent.futures import ThreadPoolExecutor
 E = os.environ.get
 DATA = E("COLLECT_DIR", "/var/lib/altbot/data")
 API = "https://fapi.binance.com"
-WS_URLS = ["wss://fstream.binance.com/ws/!forceOrder@arr", "wss://fstream.binance.com/market/ws/!forceOrder@arr",
-           "wss://fstream.binance.com/public/ws/!forceOrder@arr"]
+# З 23.04.2026 Binance віддає ринкові потоки ф'ючерсів лише під /market; старий /ws приймає з'єднання, але мовчить.
+WS_URLS = ["wss://fstream.binance.com/market/ws/!forceOrder@arr", "wss://fstream.binance.com/market/stream?streams=!forceOrder@arr",
+           "wss://fstream.binance.com/ws/!forceOrder@arr"]
+WS_SILENCE = 1200                    # якщо стільки секунд немає жодної ліквідації — перепідключитись до наступної адреси
 MIN_QV = float(E("MIN_QV", "3000000"))
 EVERY = 300; OFFSET = 180            # раунди о xx:03, xx:08, ... (не збігаються зі сканом бота)
 KEEP_DAYS = 45
@@ -101,16 +103,19 @@ async def liq_loop():
         try:
             async with websockets.connect(url, ping_interval=20, ping_timeout=20, close_timeout=5) as ws:
                 ST["ws"] = url; log("ліквідації: підключено", url); t0 = time.time(); n = 0
-                async for msg in ws:
+                while True:
+                    try:
+                        msg = await asyncio.wait_for(ws.recv(), timeout=WS_SILENCE)
+                    except asyncio.TimeoutError:
+                        err("ws мовчить %d с: %s" % (WS_SILENCE, url.split("fstream.binance.com")[1])); i += 1; break
                     o = json.loads(msg)
                     for ev in (o if isinstance(o, list) else [o]):
+                        ev = ev.get("data") or ev                      # комбінований потік загортає подію в {stream, data}
                         x = ev.get("o") or {}
                         if not x.get("s"):
                             continue
                         ap = float(x.get("ap") or x.get("p") or 0); q = float(x.get("z") or x.get("q") or 0)
                         append("liq", [[x.get("T") or ev.get("E"), x["s"], x.get("S"), q, ap, round(ap * q, 1)]]); ST["liq_rows"] += 1; n += 1
-                if time.time() - t0 < 60 and n == 0:
-                    i += 1
         except Exception as e:  # noqa: BLE001
             err("ws %s: %s %s" % (url.split("/")[3], type(e).__name__, str(e)[:80])); i += 1
         ST["ws"] = None
