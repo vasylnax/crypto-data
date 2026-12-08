@@ -194,3 +194,15 @@ assert "v2" in B.rules_text(st) and "v1" in B.rules_text({})
 f, st, b = mk(); b.on_signals([sig("V8USDT", 1.0, ("S8",))], REG); assert len(st["pending"]) == 1          # без команди — як раніше (v1)
 json.loads(json.dumps(st))
 print("правила v2: ок")
+
+# ---- паперовий облік: новий лістинг (+24 год), шорт зі стопом 8 і тейком 12
+st = {"paper": {"items": [], "seen": {}, "dl_init": True}}; B.DELIST[:] = []; B.WATCH[:] = []
+B.NEWL[:] = [("NEWAUSDT", 2.0, B.now() - 25 * 3600_000), ("NEWBUSDT", 1.0, B.now() - 5 * 3600_000), ("NEWCUSDT", 1.0, B.now() - 40 * 3600_000)]
+new = B.paper_signals(st); assert [(x["rule"], x["s"], x["state"]) for x in new] == [("NL", "NEWAUSDT", "open")], new
+it = dict(rule="NL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.05, 0.95, 1.0), (1.02, 0.87, 0.9)]), B.now()); assert r and r["reason"] == "тейк" and abs(r["pnl_pct"] - 11.9) < 1e-6, r
+it = dict(rule="NL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.09, 0.95, 1.0)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 8.1) < 1e-6, r
+it = dict(rule="NL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.05, 0.95, 0.97)] * 80), B.now()); assert r and r["reason"] == "час", r
+print("паперовий облік нового лістингу: ок")

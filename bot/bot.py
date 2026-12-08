@@ -39,6 +39,7 @@ def now():
 RECENT = []
 WATCH = []          # останній список спостереження зі скану
 DELIST = []         # монети з оголошеним делістингом ф'ючерсу: (символ, ціна, час закриття)
+NEWL = []           # нові ф'ючерси: (символ, ціна, час початку торгів)
 PAPER = os.path.join(SDIR, "paper.jsonl")   # паперові угоди (без грошей)
 SIGNALS = os.path.join(SDIR, "signals.jsonl")   # усі сигнали сканів: і взяті, і пропущені (з причиною)
 V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмикаються лише командою /v2 (див. research/HYPOTHESES.md, 09.12.2026)
@@ -372,10 +373,12 @@ def scan(api):
         info[s["symbol"]] = {"tick": f["PRICE_FILTER"]["tickSize"], "step": f["LOT_SIZE"]["stepSize"],
                              "delist": int(s.get("deliveryDate") or 4133404800000) < now() + 365 * 86400_000,   # оголошено делістинг
                              "dd": int(s.get("deliveryDate") or 4133404800000),
+                             "onboard": int(s.get("onboardDate") or 0),
                              "min_notional": float(f.get("MIN_NOTIONAL", {}).get("notional", 5))}
     tick = {t["symbol"]: t for t in api.pub("/fapi/v1/ticker/24hr")}
     syms = [s for s in info if s in tick and float(tick[s]["quoteVolume"]) >= MIN_QV and s not in SKIP and s not in EXCLUDE]
     DELIST[:] = [(s, float(tick[s]["lastPrice"]), info[s]["dd"]) for s in info if info[s]["delist"] and s in tick and float(tick[s]["lastPrice"]) > 0]
+    NEWL[:] = [(s, float(tick[s]["lastPrice"]), info[s]["onboard"]) for s in info if info[s]["onboard"] > now() - 48 * 3600_000 and s in tick and float(tick[s]["lastPrice"]) > 0]
     def daily(s):
         try:
             return s, api.pub("/fapi/v1/klines", symbol=s, interval="1d", limit=91)
@@ -468,6 +471,7 @@ def scan(api):
 # ---- паперовий облік (без грошей): перевірка ідей на живих цінах. Правила зафіксовані 08.12.2026, див. research/HYPOTHESES.md
 PAPER_RULES = {
     "DL": {"side": -1, "stop": 0.30, "trail": 0, "hold": 10 ** 6, "fee": 0.002},      # шорт після оголошення делістингу, до кінця торгів
+    "NL": {"side": -1, "stop": 0.08, "tp": 0.12, "trail": 0, "hold": 72, "fee": 0.001},  # новий ф'ючерс: шорт через 24 год після початку торгів
     "SD": {"side": 1, "stop": 0.10, "trail": 0.25, "hold": 168, "fee": 0.001},         # серійна: лімітка -5% від ціни сигналу, чекати 24 год
     "SB": {"side": 1, "stop": 0.15, "trail": 0.30, "hold": 168, "fee": 0.001},         # серійна: пробій максимуму 72 год +1%, чекати 24 год
 }
@@ -486,6 +490,9 @@ def paper_signals(st):
             if "DL:" + s not in pp["seen"]:
                 add("DL", s, state="open", entry=px, t_open=t, peak=px, end=dd, late=not pp["dl_init"])
     pp["dl_init"] = True
+    for s, px, ob in NEWL:
+        if 24 * 3600_000 <= t - ob < 30 * 3600_000:
+            add("NL", s, state="open", entry=px, t_open=t, peak=px)
     for w in WATCH:
         if w.get("delist") or not w.get("serial"):
             continue
@@ -521,6 +528,8 @@ def paper_step(it, candles, t_now):
             it["peak"] = max(it["peak"], h)
         elif h >= e * (1 + R["stop"]):
             return done(e * (1 + R["stop"]), "стоп", t)
+        elif R.get("tp") and l <= e * (1 - R["tp"]):
+            return done(e * (1 - R["tp"]), "тейк", t)
         if (t - it["t_open"]) >= R["hold"] * 3600_000:
             return done(c, "час", t)
     if it["state"] == "open" and it.get("end") and t_now >= it["end"] - 3600_000 and it.get("last_px"):
@@ -545,10 +554,10 @@ def paper_run(api, st, tg):
                     tg("📝 Папір %s %s закрито: %+.1f%% (%s)" % (rec["rule"], rec["s"], rec["pnl_pct"], rec["reason"]))
             if it["state"] in ("closed", "expired"):
                 pp["items"].remove(it)
-        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій"}
+        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій", "NL": "шорт нового лістингу (+24 год)"}
         for it in new:
             if it["state"] == "open":
-                tg("📝 Папір (без грошей): %s %s по %s, стоп 30%%" % (names[it["rule"]], it["s"], it["entry"]))
+                tg("📝 Папір (без грошей): %s %s по %s, стоп %d%%" % (names[it["rule"]], it["s"], it["entry"], PAPER_RULES[it["rule"]]["stop"] * 100))
             else:
                 tg("📝 Папір (без грошей): %s %s, рівень входу %.6g, діє 24 год" % (names[it["rule"]], it["s"], it["level"]))
     except Exception as e:  # noqa: BLE001
