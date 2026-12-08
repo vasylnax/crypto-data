@@ -137,5 +137,30 @@ def run():
     json.dump({"finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "log": log}, open(OUT + "/_log.json", "w"), indent=1)
 
 
+def depth():
+    """Скільки журналів вузли віддають на різній глибині (порожня відповідь = обрізано)."""
+    toks = json.load(open("research/chain_tokens.json")); res = {}
+    urls = {"bsc": ["https://bsc-rpc.publicnode.com", "https://bsc.publicnode.com", "https://bsc-mainnet.public.blastapi.io", "https://bsc.rpc.blxrbdn.com", "https://bnb.api.onfinality.io/public",
+                    "https://bsc-pokt.nodies.app", "https://rpc-bsc.48.club", "https://koge-rpc-bsc.48.club", "https://bsc.therpc.io", "https://public-bsc.nownodes.io", "https://bsc-mainnet.nodereal.io/v1/64a9df0874fb4a93b9d0a3849de012d3"]}
+    pick = [(s, v["token"]) for s, v in toks.items() if v["net"] == "bsc" and s in ("BULLAUSDT", "RIVERUSDT", "AGTUSDT")]
+    for u in urls["bsc"]:
+        r = {}
+        try:
+            head = int(rpc(u, "eth_blockNumber", []), 16)
+        except Exception as e:  # noqa: BLE001
+            res[u] = {"err": str(e)[:120]}; print(u, res[u], flush=True); continue
+        for s, tok in pick[:2]:
+            for back in (0, 50_000, 200_000, 500_000, 1_000_000, 2_000_000, 4_000_000, 8_000_000):
+                for span in (2000, 500):
+                    try:
+                        lg = rpc(u, "eth_getLogs", [{"address": tok, "topics": [TRANSFER], "fromBlock": hex(head - back - span), "toBlock": hex(head - back)}], 60)
+                        r["%s back%d" % (s, back)] = len(lg); break
+                    except Exception as e:  # noqa: BLE001
+                        r["%s back%d" % (s, back)] = "ERR " + str(e)[:90]
+                time.sleep(0.3)
+        res[u] = r; print(u, r, flush=True)
+    json.dump(res, open(OUT + "/_depth.json", "w"), indent=1)
+
+
 if __name__ == "__main__":
-    {"probe": probe, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "run": run, "depth": depth}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
