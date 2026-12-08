@@ -10,7 +10,9 @@ def sim(df,mask,side,stop=0.08,tp=0.12,hold=72,cool=24,lim=0.0,limwait=6):
             e=c[i]*(1+lim); s0=None
             for j in range(i+1,i+limwait+1):
                 if h[j]>=e: s0=j; break
-            if s0 is None: continue
+            if s0 is None:
+                free=i+limwait-1 if os.environ.get('HONEST','1')=='1' else free      # чесна модель: одна лімітка, потім нова спроба
+                continue
         pnl=None; j=s0
         for j in range(s0+1,s0+hold+1):
             up=h[j]/e-1; dn=l[j]/e-1

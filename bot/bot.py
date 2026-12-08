@@ -40,6 +40,8 @@ RECENT = []
 WATCH = []          # останній список спостереження зі скану
 DELIST = []         # монети з оголошеним делістингом ф'ючерсу: (символ, ціна, час закриття)
 PAPER = os.path.join(SDIR, "paper.jsonl")   # паперові угоди (без грошей)
+SIGNALS = os.path.join(SDIR, "signals.jsonl")   # усі сигнали сканів: і взяті, і пропущені (з причиною)
+V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмикаються лише командою /v2 (див. research/HYPOTHESES.md, 09.12.2026)
 
 
 def log(*a):
@@ -444,6 +446,7 @@ def scan(api):
             r24, r168 = cl[-1] / cl[-25] - 1, cl[-1] / cl[-169] - 1
             o = [float(x["sumOpenInterest"]) for x in oi]
             oi24, oi6 = o[-1] / o[-25] - 1, o[-1] / o[-7] - 1
+            oiusd = float(oi[-1].get("sumOpenInterestValue") or 0) or o[-1] * cl[-1]
             t_last = int(fh[-1]["fundingTime"])
             f72 = [float(x["fundingRate"]) * 100 for x in fh if int(x["fundingTime"]) >= t_last - 72 * 3600_000]
             f = float(fh[-1]["fundingRate"]) * 100
@@ -457,7 +460,7 @@ def scan(api):
                 tags.append("S5")
             if tags and f >= FUND_MIN:
                 sigs.append(dict(info[s], s=s, tags=tags, px=cl[-1], f=round(f, 4), r24=round(r24, 3), r168=round(r168, 3),
-                                 oi24=round(oi24, 3), oi6=round(oi6, 3), fint=fint, **book(api, s, float(tick[s]["quoteVolume"]))))
+                                 oi24=round(oi24, 3), oi6=round(oi6, 3), oiusd=round(oiusd), fint=fint, **book(api, s, float(tick[s]["quoteVolume"]))))
     WATCH[:] = watch
     return sigs, regime
 
@@ -583,35 +586,46 @@ class Bot:
     def on_signals(self, sigs, regime):
         self.st["regime"] = regime
         if not regime["shorts_on"]:
+            for g in sigs:
+                g["skip"] = "шорти вимкнено режимом"
             return
         busy = {x["s"] for x in self.st["pending"] + self.st["open"]}
         try:
             held = self.b.positions()
         except Exception as e:  # noqa: BLE001
             log("positions", e); return
+        cfg = self.st.get("cfg") or {}
         for g in sigs:
             why = self.can_enter()
             if why:
-                log("нових входів немає:", why); break
+                log("нових входів немає:", why); g["skip"] = why; break
             s = g["s"]
-            if s in busy or now() - self.st["closed_at"].get(s, 0) < COOL_H * 3600_000:
-                continue
-            if all(self.st["off"].get(t) for t in g["tags"]):
-                continue                                           # усі сетапи цього сигналу вимкнені
+            if s in busy:
+                g["skip"] = "уже в роботі"; continue
+            if now() - self.st["closed_at"].get(s, 0) < COOL_H * 3600_000:
+                g["skip"] = "перерва після угоди"; continue
+            tags = [t for t in g["tags"] if not cfg.get("setups") or t in cfg["setups"]]
+            if not tags:
+                g["skip"] = "сетап не в правилах v2"; continue
+            if cfg.get("max_oi") and (g.get("oiusd") or 0) >= cfg["max_oi"]:
+                g["skip"] = "OI понад ліміт v2"; continue
+            if all(self.st["off"].get(t) for t in tags):
+                g["skip"] = "сетап вимкнено"; continue             # усі сетапи цього сигналу вимкнені
             price = rnd(g["px"] * (1 + LIM), g["tick"]); qty = rnd(TRADE_USD / float(price), g["step"])
             if float(qty) <= 0 or float(qty) * float(price) < g["min_notional"]:
-                continue
+                g["skip"] = "замала сума"; continue
             if s in held or s in EXCLUDE:
-                continue                                           # на акаунті вже є позиція в цій монеті (твоя) — не чіпаємо
+                g["skip"] = "позиція користувача"; continue        # на акаунті вже є позиція в цій монеті (твоя) — не чіпаємо
             try:
                 self.b.prepare(s)
                 oid = self.b.limit_sell(s, qty, price, "ab%d" % (now() % 10 ** 12))
             except Exception as e:  # noqa: BLE001
-                log("вхід не поставлено", s, e); continue
+                log("вхід не поставлено", s, e); g["skip"] = "помилка заявки"; continue
+            g["taken"] = True
             self.st["pending"].append({"s": s, "oid": oid, "qty": float(qty), "price": float(price), "usd": round(float(qty) * float(price), 2),
-                                       "t_sig": now(), "tags": g["tags"], "tick": g["tick"], "step": g["step"], "sig": g})
+                                       "t_sig": now(), "tags": tags, "tick": g["tick"], "step": g["step"], "sig": dict(g)})
             busy.add(s); self.save()
-            self.tg("🟡 Лімітка на шорт %s %s по %s ($%.0f), сетап %s" % (s, qty, price, float(qty) * float(price), "+".join(g["tags"])))
+            self.tg("🟡 Лімітка на шорт %s %s по %s ($%.0f), сетап %s" % (s, qty, price, float(qty) * float(price), "+".join(tags)))
 
     def dip_note(self, p):
         """Запис для журналу: наскільки ціна впала після сигналу, перш ніж дійти до лімітки. На угоду не впливає."""
@@ -759,7 +773,7 @@ class Bot:
                "day": st["day"], "day_pnl": round(st["day_pnl"], 4), "balance": bal, "regime": st.get("regime"), "off": st["off"],
                "open": [{k: p.get(k) for k in keep if k in p} for p in st["open"]],
                "pending": [{k: p.get(k) for k in keep if k in p} for p in st["pending"]],
-               "last_signals": st.get("last_sigs"), "watch": st.get("watch"), "paper": (st.get("paper") or {}).get("items"), "log": RECENT[-100:]}
+               "last_signals": st.get("last_sigs"), "rules": st.get("cfg") or {}, "watch": st.get("watch"), "paper": (st.get("paper") or {}).get("items"), "log": RECENT[-100:]}
         try:
             trades = open(TRADES).read()
         except Exception:  # noqa: BLE001
@@ -768,7 +782,11 @@ class Bot:
             paper = open(PAPER).read()
         except Exception:  # noqa: BLE001
             paper = ""
-        return {"status.json": json.dumps(rep, ensure_ascii=False, indent=1), "trades.jsonl": trades, "paper.jsonl": paper}
+        try:
+            sgn = "".join(open(SIGNALS).readlines()[-3000:])
+        except Exception:  # noqa: BLE001
+            sgn = ""
+        return {"status.json": json.dumps(rep, ensure_ascii=False, indent=1), "trades.jsonl": trades, "paper.jsonl": paper, "signals.jsonl": sgn}
 
     def status(self):
         st = self.st; bal = ("%.2f / вільно %.2f" % self.b.balance()) if MODE != "dry" else "холостий режим"
@@ -781,9 +799,27 @@ class Bot:
         lines = ["Режим: %s%s" % (MODE, " (ПАУЗА)" if st["paused"] else ""), "Баланс: " + bal,
                  "Відкрито: %d, ліміток: %d, угода $%.0f, ліміт $%.0f" % (len(st["open"]), len(st["pending"]), TRADE_USD, CAPITAL),
                  "Закрито угод: %d, у плюсі %d, разом %+.2f$, за добу %+.2f$" % (len(rows), win, tot, st["day_pnl"]),
-                 "Ринок: %s" % json.dumps(st.get("regime", {}), ensure_ascii=False)]
+                 "Ринок: %s" % json.dumps(st.get("regime", {}), ensure_ascii=False), rules_text(st)]
         lines += ["  %s вхід %s стоп %s тейк %s" % (p["s"], p["entry"], p.get("stop"), p.get("tp")) for p in st["open"]]
         return "\n".join(lines)
+
+
+def sig_journal(rows):
+    """Дописує всі сигнали скану (взяті й пропущені) у журнал для подальшого аналізу."""
+    try:
+        t = now()
+        with open(SIGNALS, "a") as f:
+            for r in rows:
+                f.write(json.dumps(dict(r, t=t, mode=MODE), ensure_ascii=False) + "\n")
+    except Exception as e:  # noqa: BLE001
+        log("signals:", e)
+
+
+def rules_text(st):
+    cfg = st.get("cfg") or {}
+    if not cfg.get("setups") and not cfg.get("max_oi"):
+        return "Правила: v1 (S8 + S1b + S5, будь-який OI)"
+    return "Правила: v2 (сетапи %s, OI монети < $%.0f млн)" % ("+".join(cfg.get("setups") or ["усі"]), (cfg.get("max_oi") or 0) / 1e6)
 
 
 def make_tg():
@@ -909,6 +945,10 @@ def main():
                     st["paused"] = True; send("⏸ Нових входів не буде. Відкриті позиції лишаються зі стопами й тейками.")
                 elif c == "/start":
                     st["paused"] = False; send("▶️ Входи дозволено.")
+                elif c == "/v2":
+                    st["cfg"] = dict(V2); send("✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції й виставлені лімітки не змінюються. Назад: /v1")
+                elif c == "/v1":
+                    st["cfg"] = {}; send("↩️ " + rules_text(st) + ".")
                 elif c == "/status":
                     send(bot.status())
                 elif c == "/watch":
@@ -921,8 +961,10 @@ def main():
                 st["last_scan"] = hour
                 sigs, regime = scan(data_api)
                 log("скан:", len(sigs), "сигналів", regime)
-                st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v")} for g in sigs]
-                bot.on_signals(sigs, regime); bot.on_watch(); paper_run(data_api, st, bot.tg); bot.save(); st["dirty"] = True
+                bot.on_signals(sigs, regime)
+                st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "oiusd", "imb2", "a5v", "b5v", "taken", "skip")} for g in sigs]
+                sig_journal(st["last_sigs"])
+                bot.on_watch(); paper_run(data_api, st, bot.tg); bot.save(); st["dirty"] = True
             bot.tick()
             if st.pop("dirty", None):
                 pub.push(bot.report())

@@ -183,3 +183,14 @@ f, st, b = mk(); b.api = DApi(); p = {"s": "X", "t_sig": B.now() - 2 * 3600_000,
 b.dip_note(p); assert p["dip"] == -0.04 and abs(p["fill_h"] - 2.0) < 0.01, p
 b.api = None; p2 = {"s": "X", "t_sig": 0, "t_open": 1, "sig": {}}; b.dip_note(p2); assert "dip" not in p2        # без даних не падає
 print("запис провалу перед входом: ок")
+
+# ---- правила v2: лише S1b і лише монети з OI < $11 млн; вмикаються командою
+f, st, b = mk(); st["cfg"] = dict(B.V2); f.px.update(V8USDT=1.0, V1BIG=1.0, V1OKUSDT=1.0)
+g8 = sig("V8USDT", 1.0, ("S8",)); gbig = dict(sig("V1BIGUSDT", 1.0, ("S1b",)), oiusd=20e6); gok = dict(sig("V1OKUSDT", 1.0, ("S1b", "S8")), oiusd=5e6)
+b.on_signals([g8, gbig, gok], REG)
+assert [q["s"] for q in st["pending"]] == ["V1OKUSDT"] and st["pending"][0]["tags"] == ["S1b"], st["pending"]
+assert g8["skip"] == "сетап не в правилах v2" and gbig["skip"] == "OI понад ліміт v2" and gok.get("taken") and "skip" not in gok
+assert "v2" in B.rules_text(st) and "v1" in B.rules_text({})
+f, st, b = mk(); b.on_signals([sig("V8USDT", 1.0, ("S8",))], REG); assert len(st["pending"]) == 1          # без команди — як раніше (v1)
+json.loads(json.dumps(st))
+print("правила v2: ок")

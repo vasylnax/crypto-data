@@ -11,12 +11,14 @@ def sim(df,idx,stop,trail,hold,entry='mkt',brk=None,cool=72):
             if not np.isfinite(e) or e<=c[i]: continue
             for j in range(i+1,i+25):
                 if h[j]>=e: s0=j;break
-            if s0 is None: continue
+            if s0 is None:
+                free=i+int(os.environ.get('BLOCK','71')); continue       # чесна модель: як паперовий облік у боті (72 год на монету)
         elif entry=='dip':                    # лімітка -5% від ціни сигналу, чекаємо 24 год
             e=c[i]*0.95;s0=None
             for j in range(i+1,i+25):
                 if l[j]<=e: s0=j;break
-            if s0 is None: continue
+            if s0 is None:
+                free=i+int(os.environ.get('BLOCK','71')); continue
         pk=e;pnl=None;j=s0
         for j in range(s0+1,s0+hold+1):
             if l[j]<=e*(1-stop): pnl=-stop;break
