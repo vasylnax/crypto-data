@@ -21,3 +21,9 @@
 
 Критерії G1–G4 записано в research/HYPOTHESES.md до першого рішення; змінювати їх не можна.
 Змінювати можна: PLAYBOOK.md (кожна правка з датою; результати до і після рахуються окремо), пороги сенсора, бюджет, склад трейдерів.
+
+## Тренажер (повтор на історичних досьє)
+Запускає користувач: `bash /opt/altbot/repo/bot/config.sh replay` (набір s1b або collapse, межа витрат). Результат агент сам викладає в гілку bot-log: `botlog/replay_<набір>.jsonl`.
+Оцінка: `git fetch origin '+refs/heads/bot-log:refs/remotes/origin/bot-log' && python3 research/replay_api_score.py s1b` (для collapse потрібні хвилинні дані в /tmp, шлях у /tmp/m1dir.txt і /tmp/m5dir.txt; якщо їх немає — розпакувати гілки bt-m1, bt-m5).
+Критерії T1–T4 — у research/HYPOTHESES.md. Набір s1b одноразовий: правки підказок після нього перевіряти на новому наборі.
+Сліпий повтор «у чаті» 09.12.2026 (16 угод, -0.62% ± 2.61): research/replay/, результат у HYPOTHESES.md.

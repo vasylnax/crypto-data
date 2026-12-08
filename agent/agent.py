@@ -19,8 +19,10 @@ AGENT_USD_DAY (межа витрат на API за добу UTC, $), AGENT_EFFOR
 AGENT_WEB_USES (пошукових запитів на рішення, 0 = без пошуку), AGENT_MAX_OPEN, AGENT_USD, AGENT_FAST3, AGENT_FAST10,
 AGENT_MIN_QV, AGENT_LIQ_USD, TG_TOKEN, TG_CHAT, BOT_STATE_DIR, COLLECT_DIR.
 Запуск: python3 agent.py | перевірка ключа, моделей і даних: python3 agent.py check | досьє монети: python3 agent.py show BTCUSDT
+Тренажер (повтор на історичних досьє з agent/sets, без біржі й без пошуку): python3 agent.py replay s1b|collapse [скільки подій];
+межа витрат AGENT_REPLAY_USD, моделі AGENT_REPLAY_MODELS; результат — replay_<набір>.jsonl у BOT_STATE_DIR і в гілці bot-log.
 """
-import collections, concurrent.futures as cf, json, math, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, collections, concurrent.futures as cf, gzip, json, math, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 E = os.environ.get
 
@@ -45,6 +47,8 @@ MAX_OPEN = int(num("AGENT_MAX_OPEN", 8))           # паперових пози
 FAST3, FAST10 = num("AGENT_FAST3", 4) / 100, num("AGENT_FAST10", 8) / 100     # різкий рух: за 3 хв і за 10 хв
 MIN_QV = num("AGENT_MIN_QV", 5e6)                  # мінімальний обсяг монети за добу, $
 LIQ_USD = num("AGENT_LIQ_USD", 150000)             # сплеск ліквідацій за 5 хв, що будить агента (і не менше 0.4% обсягу за добу)
+REPLAY_MODELS = [m.strip() for m in (E("AGENT_REPLAY_MODELS") or ",".join(TRADERS)).split(",") if m.strip()]
+REPLAY_USD = num("AGENT_REPLAY_USD", 25)           # межа витрат на один прогін тренажера, $
 COST, STOP_SLIP = 0.0025, 0.003                    # витрати на угоду (комісії + прослизання) і додаткове прослизання на стопі
 STOP_RANGE, TP_RANGE, HOLD_RANGE = (1.0, 25.0), (1.0, 60.0), (5, 10080)
 PRICE = {"claude-fable-5-2": (8, 40, 0.20), "claude-opus-5-5": (4, 20, 0.20), "claude-sonnet-5-5": (2, 10, 0.10),
@@ -115,6 +119,27 @@ ROUTE = {"name": "route", "description": "Вирішити, чи передав�
          "input_schema": {"type": "object", "additionalProperties": False, "properties": {
              "escalate": {"type": "boolean"}, "reason": {"type": "string", "description": "одне речення: що саме зацікавило або чому ні"}},
              "required": ["escalate", "reason"]}}
+
+
+JUDGE = {"name": "judge", "description": "Рішення по сигналу бота: брати його чи пропустити.",
+         "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+             "take": {"type": "boolean", "description": "true — брати сигнал (бот відкриє шорт за своїми правилами), false — пропустити"},
+             "confidence": {"type": "number", "description": "від 0 до 1: ймовірність, що ця угода бота закриється в плюс"},
+             "reason": {"type": "string", "description": "1–3 речення: які факти з досьє роблять цей сигнал кращим або гіршим за звичайний"}},
+             "required": ["take", "confidence", "reason"]}}
+
+REPLAY_S1B = """Це повтор на історичних даних: перевіряємо, чи ти вмієш відсіювати сигнали торгового бота. Назву монети й дату приховано, ціни подано в індексі (100 = поточна ціна), веб-пошуку немає.
+
+Бот торгує одним сетапом: від'ємний фандинг і зростання OI в малій монеті → шорт. Він ставить лімітку на шорт на 2% вище ціни сигналу й чекає до 6 годин; після входу стоп 8% і тейк 12% від ціни входу; тримає до 72 годин. За три роки такі сигнали давали в середньому близько +0.8% на угоду після витрат, приблизно половина закривалась у плюс.
+
+Твоє рішення по кожному сигналу: take=true — брати, take=false — пропустити. Правила входу й виходу бота змінити не можна. Якщо конкретної причини відмовитись не бачиш — бери: відмова має спиратись на факти з досьє, а не на загальну обережність. confidence — твоя чесна ймовірність, що саме ця угода закриється в плюс; за нею потім перевіряють, чи твоя оцінка щось означає. reason — 1–3 речення українською: що в даних робить цей сигнал кращим або гіршим за звичайний.
+
+Нижче — пам'ятка з перевірених фактів про цей ринок.
+
+"""
+
+REPLAY_NOTE = ("ПОВТОР НА ІСТОРИЧНИХ ДАНИХ: назву монети й дату приховано, ціни подано в індексі (100 = поточна ціна). Веб-пошуку, стакана, ліквідацій і новин немає. "
+               "Повторної перевірки не буде: рішення одне й остаточне.\n\n")
 
 
 class ApiError(RuntimeError):
@@ -1093,6 +1118,92 @@ def check():
     print("OK")
 
 
+def gh_put(name, raw):
+    """Викласти файл у гілку bot-log (той самий токен GH_TOKEN, що в бота). Без токена — тихо нічого."""
+    if not E("GH_TOKEN"):
+        return False
+    def gh(method, path, body=None):
+        req = urllib.request.Request("https://api.github.com/repos/" + E("GH_REPO", "vasylnax/crypto-data") + path, method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": "Bearer " + E("GH_TOKEN", ""), "Accept": "application/vnd.github+json",
+                                              "Content-Type": "application/json", "User-Agent": "altagent"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode() or "{}")
+    path = "/contents/botlog/" + name
+    try:
+        sha = gh("GET", path + "?ref=bot-log").get("sha")
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        sha = None
+    body = {"message": "agent " + name, "branch": "bot-log", "content": base64.b64encode(raw).decode()}
+    if sha:
+        body["sha"] = sha
+    gh("PUT", path, body); return True
+
+
+def replay(name, limit=None):
+    """Тренажер: моделі приймають рішення по анонімних історичних досьє з agent/sets/<набір>.jsonl.gz. Результати рахуються окремо, за ключем.
+    Можна перервати й запустити знову — продовжить з місця зупинки. Веб-пошук вимкнено: він підказав би майбутнє."""
+    if not KEY:
+        raise SystemExit("Немає CLAUDE_KEY")
+    items = [json.loads(x) for x in gzip.open(os.path.join(HERE, "sets", name + ".jsonl.gz"), "rt", encoding="utf-8")][:limit]
+    out = os.path.join(SDIR, "replay_%s.jsonl" % name); done = set(); st = {"spent": 0.0, "n": 0, "halt": None, "err": 0}
+    try:
+        for x in open(out, encoding="utf-8"):
+            r = json.loads(x); done.add((r["id"], r["model"]))
+    except Exception:  # noqa: BLE001
+        pass
+    jobs = [(it, m) for it in items for m in REPLAY_MODELS if (it["id"], m) not in done]
+    playbook = open(PLAYBOOK, encoding="utf-8").read() if os.path.exists(PLAYBOOK) else ""; lock = threading.Lock()
+    log("повтор «%s»: подій %d, моделі %s, лишилось рішень %d, межа $%.0f" % (name, len(items), ", ".join(REPLAY_MODELS), len(jobs), REPLAY_USD))
+
+    def publish():
+        try:
+            if gh_put("replay_%s.jsonl" % name, open(out, "rb").read()):
+                log("викладено в bot-log: replay_%s.jsonl" % name)
+        except Exception as e:  # noqa: BLE001
+            log("не вдалося викласти:", type(e).__name__, str(e)[:120])
+
+    def one(job):
+        it, m = job
+        with lock:
+            if st["halt"] or st["spent"] >= REPLAY_USD:
+                return
+        try:
+            if it.get("set") == "s1b":
+                dec, u, _ = run(m, REPLAY_S1B + playbook, it["text"] + "\n\nОформи рішення викликом інструмента judge.", JUDGE, effort=EFFORT or None)
+                rec = {"take": bool(dec.get("take")), "confidence": round(clamp(dec.get("confidence"), 0.0, 1.0, 0.0), 2), "reason": str(dec.get("reason", ""))[:600]}
+            else:
+                dec, u, _ = run(m, SYSTEM + playbook, REPLAY_NOTE + it["text"] + ASK, DECIDE, effort=EFFORT or None)
+                rec = normalize(dec, False); rec.pop("recheck_min", None)
+        except Halt as e:
+            with lock:
+                st["halt"] = str(e)
+            return
+        except Exception as e:  # noqa: BLE001
+            with lock:
+                st["err"] += 1
+            log("повтор", it["id"], short(m), "помилка:", type(e).__name__, str(e)[:160]); return
+        c = usd(m, u)
+        with lock:
+            st["spent"] += c; st["n"] += 1
+            journal(dict(rec, type="replay", set=name, id=it["id"], model=m, cost=round(c, 4), tok=[u.get("input_tokens"), u.get("output_tokens"), u.get("cache_read_input_tokens")]), out)
+            if st["n"] % 25 == 0:
+                log("повтор «%s»: %d з %d, витрачено $%.2f" % (name, st["n"], len(jobs), st["spent"]))
+            if st["n"] % 100 == 0:
+                publish()
+
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        list(ex.map(one, jobs))
+    publish()
+    left = len(jobs) - st["n"]
+    msg = "🧪 Повтор «%s»: нових рішень %d, витрачено $%.2f%s%s" % (
+        name, st["n"], st["spent"], (", лишилось %d (межу $%.0f вичерпано — запусти ще раз з більшою)" % (left, REPLAY_USD)) if left and not st["halt"] else "",
+        ("; зупинено: " + st["halt"][:200]) if st["halt"] else "")
+    tg(msg); print(msg)
+
+
 def feat24(sensor, sym):
     return (sensor.meta.get(sym) or (0, 0, 0, 0.0))[3]
 
@@ -1100,6 +1211,8 @@ def feat24(sensor, sym):
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "show":
         print(dossier(sys.argv[2].upper(), "ручний перегляд", load_state())[0])
+    elif len(sys.argv) > 2 and sys.argv[1] == "replay":
+        replay(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else None)
     elif len(sys.argv) > 1 and sys.argv[1] == "check":
         check()
     else:

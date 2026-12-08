@@ -7,6 +7,7 @@
 #   dry       — повернути холостий режим
 #   log       — останні рядки журналу
 #   agent     — ввести ключ Claude API й запустити агента (паперовий режим); agentlog — його журнал; agentstop — зупинити
+#   replay    — тренажер: моделі приймають рішення по історичних досьє (набори s1b, collapse), у фоні, з межею витрат
 set -euo pipefail
 ENVF=/etc/altbot.env; DIRB=/opt/altbot/repo/bot
 setv() { if grep -q "^$1=" "$ENVF"; then sed -i "s|^$1=.*|$1=$2|" "$ENVF"; else echo "$1=$2" >> "$ENVF"; fi; }
@@ -76,6 +77,18 @@ EOF
         case "${R:-y}" in y|Y|т|Т|д|Д) systemctl restart altbot; echo "Бота перезапущено." ;; *) echo "Бота не чіпав. Перезапустити пізніше: systemctl restart altbot" ;; esac
       fi
     else cp "$ENVF.bak" "$ENVF"; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — налаштування не змінено. Скинь цей текст у чат (ключа в ньому немає)."; exit 1; fi ;;
+  replay)
+    grep -q '^CLAUDE_KEY=.' "$ENVF" || { echo "Спершу заведи ключ: bash $DIRB/config.sh agent"; exit 1; }
+    read -rp "Набір: s1b (сигнали бота, 301) чи collapse (обвали, 278) [s1b]: " S </dev/tty; S=${S:-s1b}
+    case "$S" in s1b|collapse) ;; *) echo "Невідомий набір. Нічого не запущено."; exit 1 ;; esac
+    read -rp "Межа витрат на цей прогін, \$ [40]: " B </dev/tty; B=${B:-40}
+    case "$B" in *[!0-9.]*|'') echo "Межа має бути числом. Нічого не запущено."; exit 1 ;; esac
+    if systemctl is-active -q altreplay; then echo "Попередній прогін ще триває. Стежити: journalctl -u altreplay -f   Зупинити: systemctl stop altreplay"; exit 1; fi
+    systemctl reset-failed altreplay 2>/dev/null || true
+    systemd-run -q --unit=altreplay --uid=altbot --working-directory=/opt/altbot/repo/agent -p EnvironmentFile="$ENVF" --setenv=AGENT_REPLAY_USD="$B" \
+      /usr/bin/python3 -u /opt/altbot/repo/agent/agent.py replay "$S"
+    echo "Тренажер запущено у фоні: набір $S, межа \$$B, 1–2 години. Грошей на біржі не чіпає. Підсумок прийде в Telegram."
+    echo "Стежити: journalctl -u altreplay -f   Зупинити: systemctl stop altreplay   Продовжити пізніше: та сама команда." ;;
   agentlog) journalctl -u altagent -n 60 --no-pager ;;
   agentstop) systemctl disable -q --now altagent; echo "Агента зупинено." ;;
   github)
@@ -84,5 +97,5 @@ EOF
     if echo "$R" | grep -q '"push": *true'; then setv GH_TOKEN "$G"; systemctl restart altbot; echo "Готово: токен працює, бот перезапущено. Журнал зʼявиться після найближчого скану."
     else echo "Токен не дає запису в crypto-data. Перевір: Repository access = crypto-data, Contents = Read and write."; exit 1; fi ;;
   dry) setv MODE dry; systemctl restart altbot; echo "Холостий режим." ;;
-  *) echo "Команди: test | telegram | github | live | budget | agent | agentlog | agentstop | dry | log" ;;
+  *) echo "Команди: test | telegram | github | live | budget | agent | replay | agentlog | agentstop | dry | log" ;;
 esac
