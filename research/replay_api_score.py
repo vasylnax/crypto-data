@@ -20,9 +20,10 @@ if name == 's1b':
                 print('  впевненість %.2f–%.2f: %3d сигналів, середнє %+.2f%%, плюсових %.0f%%' % (lo, min(hi, 1), len(Q), Q.p.mean(), (Q.p > 0).mean() * 100))
         print('  зв\'язок впевненості з результатом (кореляція рангів): %+.3f' % G.confidence.rank().corr(G.p.rank()))
     W = R.pivot_table(index='id', columns='model', values='tk', aggfunc='first').dropna().astype(bool)
-    if W.shape[1] == 2:
-        a, b = W.columns; print('\nзгода моделей: %.0f%% (обидві взяли %d, обидві пропустили %d, розійшлись %d)' % ((W[a] == W[b]).mean() * 100, (W[a] & W[b]).sum(), (~W[a] & ~W[b]).sum(), (W[a] != W[b]).sum()))
-        pp = pd.Series({i: key[i]['p'] * 100 for i in W.index})
+    import itertools
+    pp = pd.Series({i: key[i]['p'] * 100 for i in W.index})
+    for a, b in itertools.combinations(W.columns, 2):
+        print('\nзгода %s і %s: %.0f%% (обидві взяли %d, обидві пропустили %d, розійшлись %d)' % (a, b, (W[a] == W[b]).mean() * 100, (W[a] & W[b]).sum(), (~W[a] & ~W[b]).sum(), (W[a] != W[b]).sum()))
         for nm, mask in (('обидві взяли', W[a] & W[b]), ('обидві пропустили', ~W[a] & ~W[b]), ('розійшлись', W[a] != W[b])):
             if mask.sum():
                 print('  %s: %d, результат бота %+.2f%% ± %.2f' % (nm, mask.sum(), pp[mask].mean(), se(pp[mask])))
