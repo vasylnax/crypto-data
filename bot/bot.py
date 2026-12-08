@@ -38,6 +38,8 @@ def now():
 
 RECENT = []
 WATCH = []          # останній список спостереження зі скану
+DELIST = []         # монети з оголошеним делістингом ф'ючерсу: (символ, ціна, час закриття)
+PAPER = os.path.join(SDIR, "paper.jsonl")   # паперові угоди (без грошей)
 
 
 def log(*a):
@@ -367,9 +369,11 @@ def scan(api):
         f = {x["filterType"]: x for x in s["filters"]}
         info[s["symbol"]] = {"tick": f["PRICE_FILTER"]["tickSize"], "step": f["LOT_SIZE"]["stepSize"],
                              "delist": int(s.get("deliveryDate") or 4133404800000) < now() + 365 * 86400_000,   # оголошено делістинг
+                             "dd": int(s.get("deliveryDate") or 4133404800000),
                              "min_notional": float(f.get("MIN_NOTIONAL", {}).get("notional", 5))}
     tick = {t["symbol"]: t for t in api.pub("/fapi/v1/ticker/24hr")}
     syms = [s for s in info if s in tick and float(tick[s]["quoteVolume"]) >= MIN_QV and s not in SKIP and s not in EXCLUDE]
+    DELIST[:] = [(s, float(tick[s]["lastPrice"]), info[s]["dd"]) for s in info if info[s]["delist"] and s in tick and float(tick[s]["lastPrice"]) > 0]
     def daily(s):
         try:
             return s, api.pub("/fapi/v1/klines", symbol=s, interval="1d", limit=91)
@@ -427,7 +431,7 @@ def scan(api):
                     if kind and not serial.get(s):
                         kind = None                                       # у списку лише серійні (рішення користувача 08.12.2026)
                     if kind:
-                        watch.append({"s": s, "kind": kind, "a5v": bk.get("a5v"), "b5v": bk.get("b5v"), "serial": serial.get(s), "delist": bool(info[s].get("delist")), "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
+                        watch.append({"s": s, "kind": kind, "a5v": bk.get("a5v"), "b5v": bk.get("b5v"), "serial": serial.get(s), "delist": bool(info[s].get("delist")), "hi72": max([float(x[2]) for x in k if int(x[6]) < now()][-72:] or [0]), "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
                                       "nospot": nospot, "f": round(prem.get(s, 0), 4)})
             except Exception:  # noqa: BLE001
                 pass
@@ -455,6 +459,96 @@ def scan(api):
                                  oi24=round(oi24, 3), oi6=round(oi6, 3), **book(api, s, float(tick[s]["quoteVolume"]))))
     WATCH[:] = watch
     return sigs, regime
+
+
+# ---- паперовий облік (без грошей): перевірка ідей на живих цінах. Правила зафіксовані 08.12.2026, див. research/HYPOTHESES.md
+PAPER_RULES = {
+    "DL": {"side": -1, "stop": 0.30, "trail": 0, "hold": 10 ** 6, "fee": 0.002},      # шорт після оголошення делістингу, до кінця торгів
+    "SD": {"side": 1, "stop": 0.10, "trail": 0.25, "hold": 168, "fee": 0.001},         # серійна: лімітка -5% від ціни сигналу, чекати 24 год
+    "SB": {"side": 1, "stop": 0.15, "trail": 0.30, "hold": 168, "fee": 0.001},         # серійна: пробій максимуму 72 год +1%, чекати 24 год
+}
+
+
+def paper_signals(st):
+    """Нові паперові заявки зі скану. Одна монета — не частіше ніж раз на 72 год на правило."""
+    pp = st.setdefault("paper", {"items": [], "seen": {}, "dl_init": False}); t = now(); new = []
+    def add(rule, s, **kw):
+        key = rule + ":" + s
+        if t - pp["seen"].get(key, 0) < 72 * 3600_000 or any(x["s"] == s and x["rule"] == rule for x in pp["items"]):
+            return
+        pp["seen"][key] = t; it = dict(rule=rule, s=s, t_sig=t, t_last=t, **kw); pp["items"].append(it); new.append(it)
+    for s, px, dd in DELIST:
+        if dd > t + 3600_000:
+            if "DL:" + s not in pp["seen"]:
+                add("DL", s, state="open", entry=px, t_open=t, peak=px, end=dd, late=not pp["dl_init"])
+    pp["dl_init"] = True
+    for w in WATCH:
+        if w.get("delist") or not w.get("serial"):
+            continue
+        sig = {k: w.get(k) for k in ("kind", "oi72", "from_lo", "rng3", "nospot", "f", "a5v", "b5v", "serial")}
+        add("SD", w["s"], state="wait", level=w["px"] * 0.95, px_sig=w["px"], sig=sig)
+        if w.get("hi72") and w["hi72"] * 1.01 > w["px"]:
+            add("SB", w["s"], state="wait", level=w["hi72"] * 1.01, px_sig=w["px"], sig=sig)
+    return new
+
+
+def paper_step(it, candles, t_now):
+    """Проганяє закриті годинні свічки [(t_open, high, low, close)] через заявку/позицію. Повертає запис про закриття або None."""
+    R = PAPER_RULES[it["rule"]]; sd = R["side"]
+    def done(px, reason, t):
+        it["state"] = "closed"
+        return {"rule": it["rule"], "s": it["s"], "t_sig": it["t_sig"], "t_open": it["t_open"], "t_close": t, "entry": it["entry"], "exit": px,
+                "pnl_pct": round((sd * (px / it["entry"] - 1) - R["fee"]) * 100, 2), "reason": reason, "late": it.get("late"), "sig": it.get("sig")}
+    for t, h, l, c in candles:
+        it["t_last"] = t + 3600_000 - 1; it["last_px"] = c
+        if it["state"] == "wait":
+            if t - it["t_sig"] > 24 * 3600_000:
+                it["state"] = "expired"; return None
+            hit = l <= it["level"] if it["rule"] == "SD" else h >= it["level"]
+            if not hit:
+                continue
+            it.update(state="open", entry=it["level"], t_open=t, peak=it["level"]); continue      # вхід; супровід — з наступної свічки
+        e = it["entry"]
+        if sd > 0:
+            if l <= e * (1 - R["stop"]):
+                return done(e * (1 - R["stop"]), "стоп", t)
+            if R["trail"] and it["peak"] >= e * 1.15 and l <= it["peak"] * (1 - R["trail"]):
+                return done(it["peak"] * (1 - R["trail"]), "трейлінг", t)
+            it["peak"] = max(it["peak"], h)
+        elif h >= e * (1 + R["stop"]):
+            return done(e * (1 + R["stop"]), "стоп", t)
+        if (t - it["t_open"]) >= R["hold"] * 3600_000:
+            return done(c, "час", t)
+    if it["state"] == "open" and it.get("end") and t_now >= it["end"] - 3600_000 and it.get("last_px"):
+        return done(it["last_px"], "кінець торгів", t_now)
+    return None
+
+
+def paper_run(api, st, tg):
+    """Раз на годину після скану: нові заявки + супровід. Помилки тут не зачіпають живу торгівлю."""
+    try:
+        new = paper_signals(st); pp = st["paper"]; t = now()
+        for it in list(pp["items"]):
+            if it["state"] in ("wait", "open"):
+                try:
+                    k = api.pub("/fapi/v1/klines", symbol=it["s"], interval="1h", startTime=it["t_last"] + 1, limit=200)
+                except Exception:  # noqa: BLE001
+                    k = []
+                rec = paper_step(it, [(int(x[0]), float(x[2]), float(x[3]), float(x[4])) for x in k if int(x[6]) < t], t)
+                if rec:
+                    with open(PAPER, "a") as f:
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    tg("📝 Папір %s %s закрито: %+.1f%% (%s)" % (rec["rule"], rec["s"], rec["pnl_pct"], rec["reason"]))
+            if it["state"] in ("closed", "expired"):
+                pp["items"].remove(it)
+        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій"}
+        for it in new:
+            if it["state"] == "open":
+                tg("📝 Папір (без грошей): %s %s по %s, стоп 30%%" % (names[it["rule"]], it["s"], it["entry"]))
+            else:
+                tg("📝 Папір (без грошей): %s %s, рівень входу %.6g, діє 24 год" % (names[it["rule"]], it["s"], it["level"]))
+    except Exception as e:  # noqa: BLE001
+        log("paper:", type(e).__name__, str(e)[:120])
 
 
 class Bot:
@@ -652,12 +746,16 @@ class Bot:
                "day": st["day"], "day_pnl": round(st["day_pnl"], 4), "balance": bal, "regime": st.get("regime"), "off": st["off"],
                "open": [{k: p.get(k) for k in keep if k in p} for p in st["open"]],
                "pending": [{k: p.get(k) for k in keep if k in p} for p in st["pending"]],
-               "last_signals": st.get("last_sigs"), "watch": st.get("watch"), "log": RECENT[-100:]}
+               "last_signals": st.get("last_sigs"), "watch": st.get("watch"), "paper": (st.get("paper") or {}).get("items"), "log": RECENT[-100:]}
         try:
             trades = open(TRADES).read()
         except Exception:  # noqa: BLE001
             trades = ""
-        return {"status.json": json.dumps(rep, ensure_ascii=False, indent=1), "trades.jsonl": trades}
+        try:
+            paper = open(PAPER).read()
+        except Exception:  # noqa: BLE001
+            paper = ""
+        return {"status.json": json.dumps(rep, ensure_ascii=False, indent=1), "trades.jsonl": trades, "paper.jsonl": paper}
 
     def status(self):
         st = self.st; bal = ("%.2f / вільно %.2f" % self.b.balance()) if MODE != "dry" else "холостий режим"
@@ -808,8 +906,8 @@ def main():
                 st["last_scan"] = hour
                 sigs, regime = scan(data_api)
                 log("скан:", len(sigs), "сигналів", regime)
-                st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "r24", "r168", "oi24", "oi6")} for g in sigs]
-                bot.on_signals(sigs, regime); bot.on_watch(); bot.save(); st["dirty"] = True
+                st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v")} for g in sigs]
+                bot.on_signals(sigs, regime); bot.on_watch(); paper_run(data_api, st, bot.tg); bot.save(); st["dirty"] = True
             bot.tick()
             if st.pop("dirty", None):
                 pub.push(bot.report())

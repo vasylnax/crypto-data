@@ -146,3 +146,32 @@ SERIAL.clear(); B.scan(FakeApi()); assert B.WATCH == [], B.WATCH                
 SERIAL.append(1); B.scan(FakeApi())
 DELIST.append(1); B.scan(FakeApi()); assert B.WATCH[0]["delist"] and "ДЕЛІСТИНГ" in b.watch_text(B.WATCH); DELIST.clear(); B.scan(FakeApi()); assert not B.WATCH[0]["delist"]
 print("скан на підставних даних: ок", sigs[0]["tags"], regime)
+
+# ---- паперовий облік
+H = 3600_000; T = B.now() - 300 * H
+mkc = lambda rows: [(T + i * H, h, l, c) for i, (h, l, c) in enumerate(rows, 1)]
+it = dict(rule="SD", s="X", state="wait", level=0.95, t_sig=T, t_last=T)
+r = B.paper_step(it, mkc([(1.0, 0.97, 0.98), (0.99, 0.94, 0.96), (1.0, 0.9, 0.95), (0.96, 0.85, 0.86)]), B.now())
+assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] - (-10.1)) < 1e-6 and r["entry"] == 0.95, r           # лімітка -5% -> стоп 10%
+it = dict(rule="SD", s="X", state="wait", level=0.95, t_sig=T, t_last=T)
+r = B.paper_step(it, mkc([(0.99, 0.94, 0.96), (1.5, 0.96, 1.5), (1.6, 1.3, 1.4), (1.45, 1.19, 1.2)]), B.now())
+assert r and r["reason"] == "трейлінг" and abs(r["exit"] - 1.2) < 1e-9 and r["pnl_pct"] > 26, r                  # пік 1.6 -> вихід на -25% від піка
+it = dict(rule="SB", s="X", state="wait", level=1.01, t_sig=T, t_last=T)
+assert B.paper_step(it, mkc([(1.0, 0.9, 0.95)] * 26), B.now()) is None and it["state"] == "expired"             # пробою не було за 24 год
+it = dict(rule="SB", s="X", state="wait", level=1.01, t_sig=T, t_last=T)
+r = B.paper_step(it, mkc([(1.02, 0.99, 1.0)] + [(1.05, 0.95, 1.0)] * 170), B.now()); assert r and r["reason"] == "час", r
+it = dict(rule="DL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0, end=B.now() + 50 * H)
+assert B.paper_step(it, mkc([(1.1, 0.7, 0.8)] * 5), B.now()) is None and it["state"] == "open"
+r = B.paper_step(it, mkc([(1.31, 0.7, 0.8)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 30.2) < 1e-6, r   # шорт: стоп 30%
+it = dict(rule="DL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0, end=B.now())
+r = B.paper_step(it, mkc([(1.1, 0.5, 0.6)] * 3), B.now()); assert r and r["reason"] == "кінець торгів" and abs(r["pnl_pct"] - 39.8) < 1e-6, r
+st = {}; B.DELIST[:] = [("OLDUSDT", 2.0, B.now() + 100 * H)]; B.WATCH[:] = [dict(s="ROCKUSDT", kind="A", px=3.0, hi72=3.3, serial=30, delist=False, oi72=0.5, from_lo=2.0, rng3=0.5, nospot=True, f=0.0),
+                                                                           dict(s="DELUSDT", kind="B", px=1.0, hi72=1.2, serial=40, delist=True, oi72=0.5, from_lo=0.1, rng3=0.5, nospot=False, f=0.0)]
+new = B.paper_signals(st); assert sorted((x["rule"], x["s"]) for x in new) == [("DL", "OLDUSDT"), ("SB", "ROCKUSDT"), ("SD", "ROCKUSDT")], new
+assert [x for x in new if x["rule"] == "DL"][0]["late"] is True and abs([x for x in new if x["rule"] == "SD"][0]["level"] - 2.85) < 1e-9
+B.DELIST.append(("NEWUSDT", 5.0, B.now() + 100 * H)); new = B.paper_signals(st); assert [(x["rule"], x["s"], x["late"]) for x in new] == [("DL", "NEWUSDT", False)], new   # повторів немає
+class KApi:
+    def pub(self, path, **p): return [[p["startTime"] + 1, "0", "5.1", "4.9", "5.0", "0", p["startTime"] + H]]
+pm = []; B.paper_run(KApi(), st, pm.append); assert len(st["paper"]["items"]) == 4 and not pm, (st["paper"], pm)
+json.loads(json.dumps(st))                                                                                      # стан серіалізується
+print("паперовий облік: ок")
