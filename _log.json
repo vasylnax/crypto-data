@@ -1,0 +1,316 @@
+{
+ "finished": "2026-12-08T15:33:35Z",
+ "log": {
+  "_bsc": {
+   "head": 138149774,
+   "first_block": 134912,
+   "days_back": 2287.7
+  },
+  "_base": {
+   "head": 67719458,
+   "first_block": 54096206,
+   "days_back": 31.5
+  },
+  "_eth": {
+   "head": 26585597,
+   "first_block": 26585597,
+   "days_back": 0.0
+  },
+  "OUSDT": [
+   [
+    "ev",
+    498949,
+    122595
+   ],
+   [
+    "ctl",
+    498949,
+    "rpc failed: eth_getLogs"
+   ]
+  ],
+  "BULLAUSDT": [
+   [
+    "ev",
+    496739,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    496739,
+    "rpc failed: eth_getBlockByNumber"
+   ],
+   [
+    "ev",
+    497091,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ev",
+    497995,
+    "rpc failed: eth_getBlockByNumber"
+   ],
+   [
+    "ctl",
+    497995,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ev",
+    498658,
+    "rpc failed: eth_getBlockByNumber"
+   ],
+   [
+    "ctl",
+    498658,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ev",
+    498922,
+    "rpc failed: eth_getBlockByNumber"
+   ]
+  ],
+  "AGTUSDT": [
+   [
+    "ev",
+    497728,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    497728,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ev",
+    498181,
+    140702
+   ],
+   [
+    "ctl",
+    498181,
+    300746
+   ],
+   [
+    "ev",
+    498421,
+    78539
+   ],
+   [
+    "ev",
+    498894,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    498894,
+    "rpc failed: eth_getBlockByNumber"
+   ]
+  ],
+  "FIGHTUSDT": [
+   [
+    "ev",
+    498875,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    498875,
+    "rpc failed: eth_getBlockByNumber"
+   ]
+  ],
+  "BTWUSDT": [
+   [
+    "ev",
+    496029,
+    237282
+   ],
+   [
+    "ctl",
+    496029,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ev",
+    496348,
+    268816
+   ],
+   [
+    "ev",
+    498577,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    498577,
+    "rpc failed: eth_getBlockByNumber"
+   ],
+   [
+    "ev",
+    498859,
+    "rpc failed: eth_getLogs"
+   ]
+  ],
+  "RIVERUSDT": [
+   [
+    "ev",
+    498841,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    498841,
+    "rpc failed: eth_getLogs"
+   ]
+  ],
+  "EVAAUSDT": [
+   [
+    "ev",
+    495325,
+    "rpc failed: eth_getBlockByNumber"
+   ],
+   [
+    "ctl",
+    495325,
+    115517
+   ],
+   [
+    "ev",
+    498464,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    498464,
+    "rpc failed: eth_getBlockByNumber"
+   ],
+   [
+    "ev",
+    498808,
+    300898
+   ]
+  ],
+  "PIEVERSEUSDT": [
+   [
+    "ev",
+    498657,
+    301068
+   ],
+   [
+    "ctl",
+    498657,
+    85405
+   ]
+  ],
+  "IDOLUSDT": [
+   [
+    "ev",
+    498141,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    498141,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ev",
+    498620,
+    107611
+   ],
+   [
+    "ctl",
+    498620,
+    231395
+   ]
+  ],
+  "ICNTUSDT": "skip",
+  "PIPPINUSDT": "skip",
+  "BLESSUSDT": [
+   [
+    "ev",
+    495949,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    495949,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ev",
+    498494,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    498494,
+    "rpc failed: eth_getBlockByNumber"
+   ]
+  ],
+  "ARIAUSDT": [
+   [
+    "ev",
+    498370,
+    230789
+   ],
+   [
+    "ctl",
+    498370,
+    192375
+   ]
+  ],
+  "LYNUSDT": [
+   [
+    "ev",
+    498274,
+    "rpc failed: eth_getLogs"
+   ],
+   [
+    "ctl",
+    498274,
+    "rpc failed: eth_getLogs"
+   ]
+  ],
+  "AKEUSDT": "skip",
+  "JCTUSDT": "skip",
+  "UAIUSDT": "skip",
+  "ESPORTSUSDT": "skip",
+  "QUSDT": "skip",
+  "ORDERUSDT": "skip",
+  "AINUSDT": "skip",
+  "INUSDT": "skip",
+  "APRUSDT": "skip",
+  "BIRBUSDT": "skip",
+  "IRYSUSDT": "skip",
+  "DOODUSDT": "skip",
+  "DOSUSDT": "skip",
+  "1000000BOBUSDT": "skip",
+  "POWERUSDT": "skip",
+  "FLOCKUSDT": "skip",
+  "4USDT": "skip",
+  "USELESSUSDT": "skip",
+  "SKRUSDT": "skip",
+  "VELVETUSDT": "skip",
+  "TACUSDT": "skip",
+  "BTRUSDT": "skip",
+  "MELANIAUSDT": "skip",
+  "BLUAIUSDT": "skip",
+  "GUAUSDT": "skip",
+  "CYSUSDT": "skip",
+  "BEATUSDT": "skip",
+  "GWEIUSDT": "skip",
+  "TAKEUSDT": "skip",
+  "SKYAIUSDT": "skip",
+  "KOMAUSDT": "skip",
+  "ONUSDT": "skip",
+  "BUSDT": "skip",
+  "LABUSDT": "skip",
+  "TAGUSDT": "skip",
+  "EDGEUSDT": "skip",
+  "TAIKOUSDT": "skip",
+  "RAVEUSDT": "skip",
+  "SLXUSDT": "skip",
+  "MUSDT": "skip"
+ }
+}
