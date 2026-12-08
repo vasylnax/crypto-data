@@ -22,7 +22,7 @@ def sim(df,mask,v,stop=0.08,tp=0.12,hold=72,cool=24,lim=0.02,limwait=6):
         out.append((t[i],pnl+fr[s0+1:j+1].sum()-0.001,j-s0)); free=j+cool
     return out
 DATA={}
-for fn in sorted(glob.glob('/tmp/bth_local/*.npz')):
+for fn in sorted(glob.glob(os.environ.get('BTH','/tmp/bth_local')+'/*.npz')):
     sym=os.path.basename(fn)[:-4]
     if sym in ('BTCUSDT','ETHUSDT','USDCUSDT','BTCDOMUSDT'): continue
     try: df=L.load(fn)

@@ -18,7 +18,7 @@ def sim(df,idx,side,stop=0.08,tp=0.12,hold=72,cool=24):
         out.append((t[i],pnl-sg*fr[i+1:j+1].sum()*(-1)-0.001 if False else pnl+(fr[i+1:j+1].sum() if side=='S' else -fr[i+1:j+1].sum())-0.001,t[i]));free=j+cool
     return out
 D={};T0=None
-for fn in sorted(glob.glob('/tmp/bth_local/*.npz')):
+for fn in sorted(glob.glob(os.environ.get('BTH','/tmp/bth_local')+'/*.npz')):
     sym=os.path.basename(fn)[:-4]
     if sym in ('BTCUSDT','ETHUSDT','USDCUSDT','BTCDOMUSDT'): continue
     try: df=L.load(fn)

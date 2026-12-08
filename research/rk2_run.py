@@ -2,7 +2,7 @@
 import sys, glob, os; sys.path.insert(0,'research')
 import bth_lib as L, numpy as np, pandas as pd
 rows=[]; T0=None; raw={}
-for fn in sorted(glob.glob('/tmp/bth_local/*.npz')):
+for fn in sorted(glob.glob(os.environ.get('BTH','/tmp/bth_local')+'/*.npz')):
     sym=os.path.basename(fn)[:-4]
     if sym in ('BTCUSDT','ETHUSDT','USDCUSDT','BTCDOMUSDT'): continue
     try: df=L.load(fn)
