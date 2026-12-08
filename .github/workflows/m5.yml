@@ -1,0 +1,32 @@
+name: backtest-m5
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - m5_request.txt
+permissions:
+  contents: write
+concurrency:
+  group: m5
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Collect 5m metrics around collapses
+        run: pip install -q numpy && python m5_collect.py
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/m5
+          git init -q -b bt-m5
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "chain $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-m5
