@@ -424,12 +424,10 @@ def scan(api):
                     bk = book(api, s, float(tick[s]["quoteVolume"])) if kind else {}
                     if kind and (bk.get("a5v") or 0) > THICK and (bk.get("b5v") or 0) > THICK:
                         kind = None                                       # товстий стакан: ракети в 6 разів рідші за норму
-                    if kind and info[s].get("delist"):
-                        kind = None                                       # делістинг: рух від новини, не ракета
                     if kind and not serial.get(s):
                         kind = None                                       # у списку лише серійні (рішення користувача 08.12.2026)
                     if kind:
-                        watch.append({"s": s, "kind": kind, "a5v": bk.get("a5v"), "b5v": bk.get("b5v"), "serial": serial.get(s), "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
+                        watch.append({"s": s, "kind": kind, "a5v": bk.get("a5v"), "b5v": bk.get("b5v"), "serial": serial.get(s), "delist": bool(info[s].get("delist")), "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
                                       "nospot": nospot, "f": round(prem.get(s, 0), 4)})
             except Exception:  # noqa: BLE001
                 pass
@@ -622,7 +620,7 @@ class Bot:
         for w in sorted(items, key=lambda x: (not x.get("serial"), x["kind"], -x["oi72"])):
             L.append("%s%s %s ціна %s | OI за 3 доби %+.0f%% | від дна %+.0f%% | розмах 3 діб %.0f%% | %s | фандинг %+.3f%%%s" % (
                 "🔁" if w.get("serial") else "", "🅰" if w["kind"] == "A" else "🅱", w["s"][:-4], w["px"], w["oi72"] * 100, w["from_lo"] * 100, w["rng3"] * 100,
-                "без споту" if w["nospot"] else "є спот", w["f"], " | ракета %d дн. тому" % w["serial"] if w.get("serial") else ""))
+                "без споту" if w["nospot"] else "є спот", w["f"], (" | ракета %d дн. тому" % w["serial"] if w.get("serial") else "") + (" | ⚠️ ДЕЛІСТИНГ ф'ючерсу" if w.get("delist") else "")))
         if any(w.get("serial") for w in items):
             L.append("🔁 серійна: ця монета вже давала +100% за 3 доби протягом 90 днів — шанс приблизно вдвічі вищий (🅰 ~8–10%, 🅱 ~6–7%).")
         L.append("🅰 без споту + OI росте + далеко від дна (ракета +100% за 3 доби в ~5% випадків). 🅱 гойдає + OI росте (~2.5%).")

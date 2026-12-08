@@ -144,5 +144,5 @@ THICKQ.clear(); B.scan(FakeApi()); assert [w["s"] for w in B.WATCH] == ["ROCKUSD
 assert B.WATCH[0]["serial"] == 30, B.WATCH; f, st, b = mk(); assert "🔁🅰 ROCK" in b.watch_text(B.WATCH) and "30 дн. тому" in b.watch_text(B.WATCH)
 SERIAL.clear(); B.scan(FakeApi()); assert B.WATCH == [], B.WATCH                                         # несерійна: у список не потрапляє
 SERIAL.append(1); B.scan(FakeApi())
-DELIST.append(1); B.scan(FakeApi()); assert B.WATCH == [], B.WATCH; DELIST.clear(); B.scan(FakeApi()); assert len(B.WATCH) == 1   # делістинг: не в списку
+DELIST.append(1); B.scan(FakeApi()); assert B.WATCH[0]["delist"] and "ДЕЛІСТИНГ" in b.watch_text(B.WATCH); DELIST.clear(); B.scan(FakeApi()); assert not B.WATCH[0]["delist"]
 print("скан на підставних даних: ок", sigs[0]["tags"], regime)
