@@ -122,7 +122,11 @@ class FakeApi:
             return [{"sumOpenInterest": str(1000 + (i * 10 if p["symbol"] == "ROCKUSDT" else 0))} for i in range(80)]
         if path == "/fapi/v1/fundingRate":
             return [{"fundingTime": t - (30 - i) * 4 * H, "fundingRate": ("-0.0008" if i == 25 else "0.00002")} for i in range(30)]
+        if path == "/fapi/v1/depth":
+            mid = {"PUMPUSDT": 1.5, "ROCKUSDT": 3.0}[p["symbol"]]; q = THICKQ.get(p["symbol"], 100)
+            return {"bids": [[str(mid * (1 - 0.001 * i)), str(q * 2)] for i in range(1, 80)], "asks": [[str(mid * (1 + 0.001 * i)), str(q)] for i in range(1, 80)]}
         raise AssertionError(path)
+THICKQ = {}
 B.spot_set = lambda: {"FLAT", "PUMP"}
 sigs, regime = B.scan(FakeApi())
 assert [g["s"] for g in sigs] == ["PUMPUSDT"] and sigs[0]["tags"] == ["S8"] and abs(sigs[0]["px"] - 1.5) < 1e-9, sigs
@@ -130,4 +134,8 @@ assert regime["shorts_on"] and regime["universe"] == 3, regime
 assert [w["s"] for w in B.WATCH] == ["ROCKUSDT"] and B.WATCH[0]["kind"] == "A" and B.WATCH[0]["nospot"], B.WATCH
 f, st, b = mk(); b.on_watch(); assert "ROCK" in msgs[-1] and st["watch"]; n0 = len(msgs); b.on_watch(); assert len(msgs) == n0   # повторно не пише
 print(msgs[-1])
+assert 0.45 < sigs[0]["imb2"] < 0.55 and sigs[0]["a5v"] is not None and sigs[0]["full5"], sigs[0]                 # перекіс стакана в журналі
+assert B.WATCH[0]["a5v"] < B.THICK, B.WATCH
+THICKQ["ROCKUSDT"] = 5000; B.scan(FakeApi()); assert B.WATCH == [], B.WATCH                              # товстий стакан: зі списку прибрано
+THICKQ.clear(); B.scan(FakeApi()); assert [w["s"] for w in B.WATCH] == ["ROCKUSDT"]
 print("скан на підставних даних: ок", sigs[0]["tags"], regime)

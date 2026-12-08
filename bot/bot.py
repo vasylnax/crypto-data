@@ -336,6 +336,26 @@ def has_spot(sym, spots):
     return b in spots
 
 
+THICK = 0.03        # стакан «товстий»: і продавців, і покупців у межах 5% більше ніж 3% добового обсягу
+
+
+def book(api, s, qv):
+    """Знімок стакана: imb2 = продавці/покупці в межах 2% від ціни; a5v, b5v = глибина в межах 5% до добового обсягу.
+    Лише для журналу і списку спостереження — на угоди не впливає."""
+    try:
+        d = api.pub("/fapi/v1/depth", symbol=s, limit=1000)
+        bb = [(float(p), float(q)) for p, q in d["bids"]]; aa = [(float(p), float(q)) for p, q in d["asks"]]
+        mid = (bb[0][0] + aa[0][0]) / 2
+        def side(rows, pct):
+            return sum(p * q for p, q in rows if abs(p / mid - 1) <= pct)
+        a2, b2, a5, b5 = side(aa, 0.02), side(bb, 0.02), side(aa, 0.05), side(bb, 0.05)
+        full = abs(aa[-1][0] / mid - 1) >= 0.05 and abs(bb[-1][0] / mid - 1) >= 0.05   # чи знімок дістає до 5%
+        return {"imb2": round(a2 / b2, 2) if b2 > 0 else None, "a5v": round(a5 / qv, 4) if qv > 0 else None,
+                "b5v": round(b5 / qv, 4) if qv > 0 else None, "full5": full}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def scan(api):
     """Шукає сигнали на закритті години. Повертає (сигнали, режим). Логіка та сама, що в перевірці на історії."""
     info = {}
@@ -396,8 +416,11 @@ def scan(api):
                     oi72 = oo[-1] / oo[-73] - 1; fl, rg = wl[s]
                     nospot = spots is not None and not has_spot(s, spots)
                     kind = "A" if (nospot and oi72 >= 0.30 and fl > 1.0) else "B" if (oi72 >= 0.30 and rg > 0.4) else None
+                    bk = book(api, s, float(tick[s]["quoteVolume"])) if kind else {}
+                    if kind and (bk.get("a5v") or 0) > THICK and (bk.get("b5v") or 0) > THICK:
+                        kind = None                                       # товстий стакан: ракети в 6 разів рідші за норму
                     if kind:
-                        watch.append({"s": s, "kind": kind, "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
+                        watch.append({"s": s, "kind": kind, "a5v": bk.get("a5v"), "b5v": bk.get("b5v"), "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
                                       "nospot": nospot, "f": round(prem.get(s, 0), 4)})
             except Exception:  # noqa: BLE001
                 pass
@@ -422,7 +445,7 @@ def scan(api):
                 tags.append("S5")
             if tags and f >= FUND_MIN:
                 sigs.append(dict(info[s], s=s, tags=tags, px=cl[-1], f=round(f, 4), r24=round(r24, 3), r168=round(r168, 3),
-                                 oi24=round(oi24, 3), oi6=round(oi6, 3)))
+                                 oi24=round(oi24, 3), oi6=round(oi6, 3), **book(api, s, float(tick[s]["quoteVolume"]))))
     WATCH[:] = watch
     return sigs, regime
 
@@ -560,7 +583,8 @@ class Bot:
                     net = 0.0
                 st["open"].remove(p); st["closed_at"][p["s"]] = now(); st["day_pnl"] += net
                 rec = {"s": p["s"], "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
-                       "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE}
+                       "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
+                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5")}}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 self.autodisable(); self.save(); st["dirty"] = True
