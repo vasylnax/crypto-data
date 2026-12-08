@@ -133,9 +133,10 @@ def main():
     if a[0] == "TEST":
         syms = [s for s in syms if s in ("BTCUSDT", "CKBUSDT", "INITUSDT", "NIGHTUSDT")]
     print("universe", len(syms), flush=True)
-    end = date.today() - timedelta(days=1)
+    skip = int(a[2]) if len(a) > 2 else 0                      # зсув у минуле, днів (для перевірки на старішому періоді)
+    end = date.today() - timedelta(days=1 + skip)
     days = [end - timedelta(days=i) for i in range(ndays)]
-    first_cur = end.replace(day=1)
+    first_cur = (date.today() - timedelta(days=1)).replace(day=1)
     months = sorted({d.strftime("%Y-%m") for d in days if d < first_cur})
     cur_days = [d for d in days if d >= first_cur]
     t0, log = time.time(), {}
