@@ -378,7 +378,7 @@ def scan(api):
         dk = dict(ex.map(daily, syms + ["BTCUSDT"]))
     bc = [float(x[4]) for x in dk.get("BTCUSDT", [])]
     btc_up = len(bc) >= 50 and bc[-1] > sum(bc[-50:]) / 50
-    base_brk, n, pre, wl = 0, 0, [], {}
+    base_brk, n, pre, wl, serial = 0, 0, [], {}, {}
     for s in syms:
         d = dk.get(s) or []
         if len(d) < 30:
@@ -391,6 +391,10 @@ def scan(api):
         rng3 = max(float(x[2]) for x in d[-3:]) / min(float(x[3]) for x in d[-3:]) - 1
         if px / lo90 - 1 > 1.0 or rng3 > 0.4:
             wl[s] = (round(px / lo90 - 1, 2), round(rng3, 2))
+            for i in range(len(d) - 8, 0, -1):                            # «серійна»: +100% за 3 доби вже було за 90 днів (старше 7 днів)
+                c0 = float(d[i][4])
+                if c0 > 0 and c0 / float(d[i - 1][4]) - 1 < 0.2 and max(float(x[2]) for x in d[i + 1:i + 4]) / c0 - 1 >= 1.0:
+                    serial[s] = len(d) - 1 - i; break
     prem = {x["symbol"]: float(x.get("lastFundingRate") or 0) * 100 for x in api.pub("/fapi/v1/premiumIndex")}
     pre = sorted(set(pre) | {s for s in syms if prem.get(s, 0) <= -0.04}, key=lambda s: -float(tick[s]["quoteVolume"]))[:80]
     wpre = [s for s in sorted(wl, key=lambda s: -float(tick[s]["quoteVolume"])) if s not in pre][:40]
@@ -420,7 +424,7 @@ def scan(api):
                     if kind and (bk.get("a5v") or 0) > THICK and (bk.get("b5v") or 0) > THICK:
                         kind = None                                       # товстий стакан: ракети в 6 разів рідші за норму
                     if kind:
-                        watch.append({"s": s, "kind": kind, "a5v": bk.get("a5v"), "b5v": bk.get("b5v"), "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
+                        watch.append({"s": s, "kind": kind, "a5v": bk.get("a5v"), "b5v": bk.get("b5v"), "serial": serial.get(s), "px": float(tick[s]["lastPrice"]), "oi72": round(oi72, 2), "from_lo": fl, "rng3": rg,
                                       "nospot": nospot, "f": round(prem.get(s, 0), 4)})
             except Exception:  # noqa: BLE001
                 pass
@@ -610,10 +614,12 @@ class Bot:
         if not items:
             return "Кандидатів на ракету зараз немає."
         L = ["👀 Кандидати на ракету (це НЕ сигнал: у ~95% випадків ракети не буде):"]
-        for w in sorted(items, key=lambda x: (x["kind"], -x["oi72"])):
-            L.append("%s %s ціна %s | OI за 3 доби %+.0f%% | від дна %+.0f%% | розмах 3 діб %.0f%% | %s | фандинг %+.3f%%" % (
-                "🅰" if w["kind"] == "A" else "🅱", w["s"][:-4], w["px"], w["oi72"] * 100, w["from_lo"] * 100, w["rng3"] * 100,
-                "без споту" if w["nospot"] else "є спот", w["f"]))
+        for w in sorted(items, key=lambda x: (not x.get("serial"), x["kind"], -x["oi72"])):
+            L.append("%s%s %s ціна %s | OI за 3 доби %+.0f%% | від дна %+.0f%% | розмах 3 діб %.0f%% | %s | фандинг %+.3f%%%s" % (
+                "🔁" if w.get("serial") else "", "🅰" if w["kind"] == "A" else "🅱", w["s"][:-4], w["px"], w["oi72"] * 100, w["from_lo"] * 100, w["rng3"] * 100,
+                "без споту" if w["nospot"] else "є спот", w["f"], " | ракета %d дн. тому" % w["serial"] if w.get("serial") else ""))
+        if any(w.get("serial") for w in items):
+            L.append("🔁 серійна: ця монета вже давала +100% за 3 доби протягом 90 днів — шанс приблизно вдвічі вищий (🅰 ~8–10%, 🅱 ~6–7%).")
         L.append("🅰 без споту + OI росте + далеко від дна (ракета +100% за 3 доби в ~5% випадків). 🅱 гойдає + OI росте (~2.5%).")
         return "\n".join(L)
 

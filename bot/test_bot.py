@@ -115,6 +115,7 @@ class FakeApi:
             rows = [[t - (91 - i) * 24 * H, base, base * 1.01, base * 0.99, base, 0, t - (90 - i) * 24 * H - 1] for i in range(91)]
             if p["symbol"] == "PUMPUSDT": rows[-1][4] = 1.5; rows[-1][2] = 1.6
             if p["symbol"] == "ROCKUSDT": rows[5][3] = 1.0
+            if p["symbol"] == "ROCKUSDT" and SERIAL: rows[61][2] = 6.5       # 30 днів тому: +100% за добу
             return rows
         if path == "/fapi/v1/klines":
             return [[t - (200 - i) * H, 1, 1, 1, (1.0 if i < 150 else 1.5), 0, t - (199 - i) * H - 1] for i in range(200)]
@@ -126,7 +127,7 @@ class FakeApi:
             mid = {"PUMPUSDT": 1.5, "ROCKUSDT": 3.0}[p["symbol"]]; q = THICKQ.get(p["symbol"], 100)
             return {"bids": [[str(mid * (1 - 0.001 * i)), str(q * 2)] for i in range(1, 80)], "asks": [[str(mid * (1 + 0.001 * i)), str(q)] for i in range(1, 80)]}
         raise AssertionError(path)
-THICKQ = {}
+THICKQ = {}; SERIAL = []
 B.spot_set = lambda: {"FLAT", "PUMP"}
 sigs, regime = B.scan(FakeApi())
 assert [g["s"] for g in sigs] == ["PUMPUSDT"] and sigs[0]["tags"] == ["S8"] and abs(sigs[0]["px"] - 1.5) < 1e-9, sigs
@@ -138,4 +139,7 @@ assert 0.45 < sigs[0]["imb2"] < 0.55 and sigs[0]["a5v"] is not None and sigs[0][
 assert B.WATCH[0]["a5v"] < B.THICK, B.WATCH
 THICKQ["ROCKUSDT"] = 5000; B.scan(FakeApi()); assert B.WATCH == [], B.WATCH                              # товстий стакан: зі списку прибрано
 THICKQ.clear(); B.scan(FakeApi()); assert [w["s"] for w in B.WATCH] == ["ROCKUSDT"]
+assert B.WATCH[0]["serial"] is None
+SERIAL.append(1); B.scan(FakeApi()); assert B.WATCH[0]["serial"] == 30, B.WATCH; f, st, b = mk(); assert "🔁🅰 ROCK" in b.watch_text(B.WATCH) and "30 дн. тому" in b.watch_text(B.WATCH)
+SERIAL.clear()
 print("скан на підставних даних: ок", sigs[0]["tags"], regime)
