@@ -105,7 +105,9 @@ class FakeApi:
         if path == "/fapi/v1/exchangeInfo":
             mk = lambda s, u="COIN": {"symbol": s, "status": "TRADING", "contractType": "PERPETUAL", "quoteAsset": "USDT", "underlyingType": u,
                                       "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.0001"}, {"filterType": "LOT_SIZE", "stepSize": "1"}, {"filterType": "MIN_NOTIONAL", "notional": "5"}]}
-            return {"symbols": [mk("BTCUSDT"), mk("PUMPUSDT"), mk("FLATUSDT"), mk("ROCKUSDT"), mk("STOCKUSDT", "TRADFI")]}
+            syms = [mk("BTCUSDT"), mk("PUMPUSDT"), mk("FLATUSDT"), mk("ROCKUSDT"), mk("STOCKUSDT", "TRADFI")]
+            if DELIST: syms[3]["deliveryDate"] = t + 5 * 24 * H
+            return {"symbols": syms}
         if path == "/fapi/v1/ticker/24hr":
             return [{"symbol": s, "quoteVolume": "9000000", "lastPrice": px, "priceChangePercent": ch} for s, px, ch in (("BTCUSDT", "100", "0"), ("PUMPUSDT", "1.5", "3"), ("FLATUSDT", "1", "0"), ("ROCKUSDT", "3", "2"), ("STOCKUSDT", "5", "40"))]
         if path == "/fapi/v1/premiumIndex":
@@ -127,7 +129,7 @@ class FakeApi:
             mid = {"PUMPUSDT": 1.5, "ROCKUSDT": 3.0}[p["symbol"]]; q = THICKQ.get(p["symbol"], 100)
             return {"bids": [[str(mid * (1 - 0.001 * i)), str(q * 2)] for i in range(1, 80)], "asks": [[str(mid * (1 + 0.001 * i)), str(q)] for i in range(1, 80)]}
         raise AssertionError(path)
-THICKQ = {}; SERIAL = [1]
+THICKQ = {}; SERIAL = [1]; DELIST = []
 B.spot_set = lambda: {"FLAT", "PUMP"}
 sigs, regime = B.scan(FakeApi())
 assert [g["s"] for g in sigs] == ["PUMPUSDT"] and sigs[0]["tags"] == ["S8"] and abs(sigs[0]["px"] - 1.5) < 1e-9, sigs
@@ -142,4 +144,5 @@ THICKQ.clear(); B.scan(FakeApi()); assert [w["s"] for w in B.WATCH] == ["ROCKUSD
 assert B.WATCH[0]["serial"] == 30, B.WATCH; f, st, b = mk(); assert "🔁🅰 ROCK" in b.watch_text(B.WATCH) and "30 дн. тому" in b.watch_text(B.WATCH)
 SERIAL.clear(); B.scan(FakeApi()); assert B.WATCH == [], B.WATCH                                         # несерійна: у список не потрапляє
 SERIAL.append(1); B.scan(FakeApi())
+DELIST.append(1); B.scan(FakeApi()); assert B.WATCH == [], B.WATCH; DELIST.clear(); B.scan(FakeApi()); assert len(B.WATCH) == 1   # делістинг: не в списку
 print("скан на підставних даних: ок", sigs[0]["tags"], regime)

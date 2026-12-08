@@ -366,6 +366,7 @@ def scan(api):
             continue
         f = {x["filterType"]: x for x in s["filters"]}
         info[s["symbol"]] = {"tick": f["PRICE_FILTER"]["tickSize"], "step": f["LOT_SIZE"]["stepSize"],
+                             "delist": int(s.get("deliveryDate") or 4133404800000) < now() + 365 * 86400_000,   # оголошено делістинг
                              "min_notional": float(f.get("MIN_NOTIONAL", {}).get("notional", 5))}
     tick = {t["symbol"]: t for t in api.pub("/fapi/v1/ticker/24hr")}
     syms = [s for s in info if s in tick and float(tick[s]["quoteVolume"]) >= MIN_QV and s not in SKIP and s not in EXCLUDE]
@@ -423,6 +424,8 @@ def scan(api):
                     bk = book(api, s, float(tick[s]["quoteVolume"])) if kind else {}
                     if kind and (bk.get("a5v") or 0) > THICK and (bk.get("b5v") or 0) > THICK:
                         kind = None                                       # товстий стакан: ракети в 6 разів рідші за норму
+                    if kind and info[s].get("delist"):
+                        kind = None                                       # делістинг: рух від новини, не ракета
                     if kind and not serial.get(s):
                         kind = None                                       # у списку лише серійні (рішення користувача 08.12.2026)
                     if kind:
