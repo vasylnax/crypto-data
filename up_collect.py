@@ -34,26 +34,26 @@ def pt(s):
     return datetime.strptime(s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
 
 
-def upbit():
-    out = []; M = get("https://api.upbit.com/v1/market/all") or []
+def upbit(base="https://api.upbit.com", name="upbit"):
+    out = []; M = get(base + "/v1/market/all") or []
     for m in sorted(x["market"] for x in M if x["market"].startswith("KRW-")):
-        mo = get("https://api.upbit.com/v1/candles/months?market=%s&count=200" % m)
+        mo = get(base + "/v1/candles/months?market=%s&count=200" % m)
         if not mo:
             continue
         first = min(pt(c["candle_date_time_utc"]) for c in mo)
         if first < FROM - timedelta(days=31) or len(mo) >= 200:
             continue
         nxt = (first.replace(day=1) + timedelta(days=62)).replace(day=1)
-        dd = get("https://api.upbit.com/v1/candles/days?market=%s&count=200&to=%s" % (m, iso(nxt)))
+        dd = get(base + "/v1/candles/days?market=%s&count=200&to=%s" % (m, iso(nxt)))
         if not dd:
             continue
         d0 = min(pt(c["candle_date_time_utc"]) for c in dd)
-        hh = get("https://api.upbit.com/v1/candles/minutes/60?market=%s&count=30&to=%s" % (m, iso(d0 + timedelta(days=1))))
+        hh = get(base + "/v1/candles/minutes/60?market=%s&count=30&to=%s" % (m, iso(d0 + timedelta(days=1))))
         h0 = min(pt(c["candle_date_time_utc"]) for c in hh) if hh else d0
-        mm = get("https://api.upbit.com/v1/candles/minutes/1?market=%s&count=70&to=%s" % (m, iso(h0 + timedelta(hours=1))))
+        mm = get(base + "/v1/candles/minutes/1?market=%s&count=70&to=%s" % (m, iso(h0 + timedelta(hours=1))))
         t0 = min(pt(c["candle_date_time_utc"]) for c in mm) if mm else h0
         if t0 >= FROM:
-            out.append(("upbit", m[4:], t0))
+            out.append((name, m[4:], t0))
     return out
 
 
@@ -96,7 +96,13 @@ def prices(ev, ex):
 
 
 if __name__ == "__main__":
-    E = upbit(); print("upbit", len(E), flush=True); C = coinbase(); print("coinbase", len(C), flush=True)
+    SRC = os.environ.get("UP_SRC") or "upbit,coinbase"; E = []; C = []
+    if "upbit" in SRC:
+        E = upbit(); print("upbit", len(E), flush=True)
+    if "bithumb" in SRC:
+        E += upbit("https://api.bithumb.com", "bithumb"); print("bithumb", len(E), E[:3], flush=True)
+    if "coinbase" in SRC:
+        C = coinbase(); print("coinbase", len(C), flush=True)
     rows = []; log = []
     with ThreadPoolExecutor(5) as ex:
         for ev in E + C:
