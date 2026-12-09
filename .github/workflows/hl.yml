@@ -1,0 +1,29 @@
+name: hl-wallets
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: hl
+  cancel-in-progress: false
+jobs:
+  snap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch data branch
+        run: |
+          git clone -q --depth 1 --branch hl-wallets "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" /tmp/hl || (mkdir -p /tmp/hl && cd /tmp/hl && git init -q -b hl-wallets)
+      - name: Snapshot
+        run: python hl_snap.py /tmp/hl
+      - name: Publish
+        run: |
+          cd /tmp/hl
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "snap $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" hl-wallets
