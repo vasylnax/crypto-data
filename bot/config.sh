@@ -79,18 +79,21 @@ EOF
     else cp "$ENVF.bak" "$ENVF"; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — налаштування не змінено. Скинь цей текст у чат (ключа в ньому немає)."; exit 1; fi ;;
   replay)
     grep -q '^CLAUDE_KEY=.' "$ENVF" || { echo "Спершу заведи ключ: bash $DIRB/config.sh agent"; exit 1; }
-    read -rp "Набір: s1b (сигнали бота, 301) чи collapse (обвали, 278) [s1b]: " S </dev/tty; S=${S:-s1b}
-    case "$S" in s1b|collapse) ;; *) echo "Невідомий набір. Нічого не запущено."; exit 1 ;; esac
-    MODS=$(grep -E '^AGENT_MODELS=' "$ENVF" | cut -d= -f2- || true); MODS=${MODS:-claude-fable-5-2,claude-sonnet-5-5}; DEF=40
-    read -rp "Додати до порівняння Opus 5.5 (ще приблизно \$14)? [y/N]: " O </dev/tty
-    case "$O" in y|Y|т|Т|д|Д) case "$MODS" in *opus*) ;; *) MODS="$MODS,claude-opus-5-5" ;; esac; DEF=55 ;; esac
+    read -rp "Набір: old (перевірка на 1516 старих сигналах бота, лише Sonnet), s1b (301 сигнал) чи collapse (обвали, 278) [old]: " S </dev/tty; S=${S:-old}
+    case "$S" in old) S=s1b_old ;; s1b|collapse) ;; *) echo "Невідомий набір. Нічого не запущено."; exit 1 ;; esac
+    if [ "$S" = s1b_old ]; then MODS=claude-sonnet-5-5; DEF=25
+    else
+      MODS=$(grep -E '^AGENT_MODELS=' "$ENVF" | cut -d= -f2- || true); MODS=${MODS:-claude-fable-5-2,claude-sonnet-5-5}; DEF=25
+      read -rp "Додати до порівняння Opus 5.5 (ще приблизно \$9)? [y/N]: " O </dev/tty
+      case "$O" in y|Y|т|Т|д|Д) case "$MODS" in *opus*) ;; *) MODS="$MODS,claude-opus-5-5" ;; esac; DEF=35 ;; esac
+    fi
     read -rp "Межа витрат на цей прогін, \$ [$DEF]: " B </dev/tty; B=${B:-$DEF}
     case "$B" in *[!0-9.]*|'') echo "Межа має бути числом. Нічого не запущено."; exit 1 ;; esac
     if systemctl is-active -q altreplay; then echo "Попередній прогін ще триває. Стежити: journalctl -u altreplay -f   Зупинити: systemctl stop altreplay"; exit 1; fi
     systemctl reset-failed altreplay 2>/dev/null || true
     systemd-run -q --unit=altreplay --uid=altbot --working-directory=/opt/altbot/repo/agent -p EnvironmentFile="$ENVF" --setenv=AGENT_REPLAY_USD="$B" --setenv=AGENT_REPLAY_MODELS="$MODS" \
       /usr/bin/python3 -u /opt/altbot/repo/agent/agent.py replay "$S"
-    echo "Тренажер запущено у фоні: набір $S, моделі $MODS, межа \$$B, 1–2 години. Грошей на біржі не чіпає. Підсумок прийде в Telegram."
+    echo "Тренажер запущено у фоні: набір $S, моделі $MODS, межа \$$B, до 1.5 години. Грошей на біржі не чіпає. Підсумок прийде в Telegram."
     echo "Стежити: journalctl -u altreplay -f   Зупинити: systemctl stop altreplay   Продовжити пізніше: та сама команда." ;;
   agentlog) journalctl -u altagent -n 60 --no-pager ;;
   agentstop) systemctl disable -q --now altagent; echo "Агента зупинено." ;;

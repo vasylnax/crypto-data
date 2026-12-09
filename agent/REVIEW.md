@@ -27,3 +27,4 @@
 Оцінка: `git fetch origin '+refs/heads/bot-log:refs/remotes/origin/bot-log' && python3 research/replay_api_score.py s1b` (для collapse потрібні хвилинні дані в /tmp, шлях у /tmp/m1dir.txt і /tmp/m5dir.txt; якщо їх немає — розпакувати гілки bt-m1, bt-m5).
 Критерії T1–T4 — у research/HYPOTHESES.md. Набір s1b одноразовий: правки підказок після нього перевіряти на новому наборі.
 Сліпий повтор «у чаті» 09.12.2026 (16 угод, -0.62% ± 2.61): research/replay/, результат у HYPOTHESES.md.
+Перевірка V1 (09.12.2026): набір `s1b_old` — 1516 сигналів v2 до 01.07.2026, без пам'ятки, лише Sonnet (у `config.sh replay` це набір `old`, він іде за замовчуванням). Оцінка: `python3 research/replay_api_score.py s1b_old` — сама друкує вердикт V1. Збирання набору: `python3 research/replay_sets.py old` (потрібні /tmp/trades3y.pkl і годинні дані трьох років).

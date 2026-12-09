@@ -7,7 +7,7 @@ raw = open(sys.argv[2], encoding='utf-8').read() if len(sys.argv) > 2 else subpr
 R = pd.DataFrame([json.loads(x) for x in raw.splitlines() if x.strip()]); key = json.load(open('research/replay/%s.key.json' % name))
 se = lambda x: x.std() / np.sqrt(len(x)) if len(x) > 1 else float('nan')
 print('набір %s: рішень %d, моделі %s, витрачено $%.2f' % (name, len(R), R.model.value_counts().to_dict(), R.cost.sum()))
-if name == 's1b':
+if name.startswith('s1b'):
     R['p'] = R.id.map(lambda i: key[i]['p'] * 100); R['tk'] = R['take'].astype(bool)
     for m, G in R.groupby('model'):
         T, S = G[G.tk], G[~G.tk]; d = T.p.mean() - S.p.mean() if len(S) and len(T) else float('nan'); sd = np.sqrt(se(T.p) ** 2 + se(S.p) ** 2) if len(S) > 1 and len(T) > 1 else float('nan')
@@ -19,6 +19,14 @@ if name == 's1b':
             if len(Q):
                 print('  впевненість %.2f–%.2f: %3d сигналів, середнє %+.2f%%, плюсових %.0f%%' % (lo, min(hi, 1), len(Q), Q.p.mean(), (Q.p > 0).mean() * 100))
         print('  зв\'язок впевненості з результатом (кореляція рангів): %+.3f' % G.confidence.rank().corr(G.p.rank()))
+    if name == 's1b_old':                                                # перевірка V1 з HYPOTHESES.md
+        for m, G in R.groupby('model'):
+            a, b = G[G.tk].p, G[~G.tk].p; d = a.mean() - b.mean() if len(b) > 1 else float('nan'); e = (se(a) ** 2 + se(b) ** 2) ** 0.5 if len(b) > 1 else float('nan')
+            ok = len(b) >= 20 and d >= 3 and d / e >= 2
+            print('\nV1 для %s: відмов %d (треба ≥ 20), різниця %+.2f в.п. (треба ≥ 3), t = %.1f (треба ≥ 2) → %s' % (m, len(b), d, d / e, 'ПРОЙДЕНО' if ok else 'не пройдено'))
+            G = G.assign(yi=G.id.map(lambda i: key[i].get('yi')))
+            for y, Q in G.groupby('yi'):
+                print('  рік %s: взяв %d (%+.2f%%), пропустив %d (%s)' % (('2023-24', '2024-25', '2025-26')[int(y)], Q.tk.sum(), Q[Q.tk].p.mean(), (~Q.tk).sum(), '%+.2f%%' % Q[~Q.tk].p.mean() if (~Q.tk).sum() else '—'))
     W = R.pivot_table(index='id', columns='model', values='tk', aggfunc='first').dropna().astype(bool)
     import itertools
     pp = pd.Series({i: key[i]['p'] * 100 for i in W.index})

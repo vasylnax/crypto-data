@@ -74,5 +74,33 @@ def main():
     json.dump(key, open(KEY + '/collapse.key.json', 'w')); print('collapse: %d подій, із них після 01.07.2026: %d' % (n, sum(v['clean'] for v in key.values())))
 
 
+_HA = {}
+
+
+def hourly_all(sym):
+    """Годинні дані монети за всі три роки одним рядом (файли років перекриваються на місяць)."""
+    if sym not in _HA:
+        fs = [P.L.load('%s/%s.npz' % (d, sym)) for d in ('/tmp/bth_y3', '/tmp/bth_y2', '/tmp/bth_local') if os.path.exists('%s/%s.npz' % (d, sym))]
+        D = pd.concat(fs); _HA[sym] = D[~D.index.duplicated(keep='last')].sort_index()
+    return _HA[sym]
+
+
+def old():
+    """s1b_old — усі сигнали v2 до 01.07.2026 (перевірка V1 з HYPOTHESES.md). Ті самі досьє; порядок випадковий, щоб обірваний прогін лишався випадковою вибіркою."""
+    P.hourly = hourly_all
+    T = pd.read_pickle('/tmp/trades3y.pkl'); V = T[(T.S1b) & (T.oiusd < 11e6) & (T.t < P.T_FROM)].copy()
+    V = V.sample(frac=1, random_state=20261210).reset_index(drop=True); key = {}; n = 0
+    with gzip.open(OUT + '/s1b_old.jsonl.gz', 'wt', encoding='utf-8') as f:
+        for r in V.itertuples():
+            try:
+                txt = s1b_dossier(r)
+            except Exception as e:  # noqa: BLE001
+                print('пропуск', r.sym, type(e).__name__, str(e)[:60]); continue
+            n += 1; i = 'o%04d' % n; key[i] = {'sym': r.sym, 't': int(r.t), 'p': round(float(r.p), 5), 'delay': int(r.delay), 'hold': int(r.hold), 'yi': int(r.yi)}
+            f.write(json.dumps({'id': i, 'set': 's1b', 'text': txt}, ensure_ascii=False) + '\n')
+    json.dump(key, open(KEY + '/s1b_old.key.json', 'w')); P0 = np.array([v['p'] for v in key.values()])
+    print('s1b_old: %d сигналів, середній результат бота %+.2f%% ± %.2f, плюсових %.0f%%' % (n, P0.mean() * 100, P0.std() / np.sqrt(n) * 100, (P0 > 0).mean() * 100))
+
+
 if __name__ == '__main__':
-    main()
+    old() if sys.argv[1:] == ['old'] else main()

@@ -1156,6 +1156,8 @@ def replay(name, limit=None):
         pass
     jobs = [(it, m) for it in items for m in REPLAY_MODELS if (it["id"], m) not in done]
     playbook = open(PLAYBOOK, encoding="utf-8").read() if os.path.exists(PLAYBOOK) else ""; lock = threading.Lock()
+    # набори *_old — перевірка без пам'ятки: її висновки пораховані на цих самих угодах, тож вона підказувала б відповідь
+    s1b_sys = REPLAY_S1B.split("Нижче — пам'ятка")[0].rstrip() + "\n" if name.endswith("_old") else REPLAY_S1B + playbook
     log("повтор «%s»: подій %d, моделі %s, лишилось рішень %d, межа $%.0f" % (name, len(items), ", ".join(REPLAY_MODELS), len(jobs), REPLAY_USD))
 
     def publish():
@@ -1172,7 +1174,7 @@ def replay(name, limit=None):
                 return
         try:
             if it.get("set") == "s1b":
-                dec, u, _ = run(m, REPLAY_S1B + playbook, it["text"] + "\n\nОформи рішення викликом інструмента judge.", JUDGE, effort=EFFORT or None)
+                dec, u, _ = run(m, s1b_sys, it["text"] + "\n\nОформи рішення викликом інструмента judge.", JUDGE, effort=EFFORT or None)
                 rec = {"take": bool(dec.get("take")), "confidence": round(clamp(dec.get("confidence"), 0.0, 1.0, 0.0), 2), "reason": str(dec.get("reason", ""))[:600]}
             else:
                 dec, u, _ = run(m, SYSTEM + playbook, REPLAY_NOTE + it["text"] + ASK, DECIDE, effort=EFFORT or None)
