@@ -68,8 +68,33 @@ def probe():
     json.dump({"spent": SPENT, "res": res}, open(OUT + "/_probe.json", "w"), ensure_ascii=False, indent=1)
 
 
+def probe2():
+    """Друга розвідка: гістограма з кроком, глибина історії, пошук токена за назвою, вартість."""
+    toks = json.load(open("research/chain_tokens.json")); res = {}; v = toks["AGTUSDT"]; tok = v["token"]; now = int(time.time() * 1000); D = 86400_000
+    def t(name, f, raw=False):
+        try:
+            x = f(); res[name] = x if raw else shape(x)
+        except Exception as e:  # noqa: BLE001
+            res[name] = "ERR " + str(e)[:300]
+        print(name, json.dumps(res[name], ensure_ascii=False)[:900], flush=True)
+    for g in ("1h", "1d"):
+        t("hist_to_cex_" + g, lambda g=g: get("/transfers/histogram", tokens=tok, chains="bsc", to="type:cex", granularity=g, timeGte=now - 30 * D, timeLte=now))
+    t("hist_1h_180d", lambda: (lambda x: {"n": len(x), "first": x[0], "last": x[-1]})(get("/transfers/histogram", tokens=tok, chains="bsc", to="type:cex", granularity="1h", timeGte=now - 180 * D, timeLte=now)), raw=True)
+    t("hist_1h_900d", lambda: (lambda x: {"n": len(x), "first": x[0], "last": x[-1]})(get("/transfers/histogram", tokens=tok, chains="bsc", to="type:cex", granularity="1h", timeGte=now - 900 * D, timeLte=now)), raw=True)
+    t("hist_from_cex_1d", lambda: (lambda x: {"n": len(x), "sample": x[-3:]})(get("/transfers/histogram", tokens=tok, chains="bsc", **{"from": "type:cex"}, granularity="1d", timeGte=now - 60 * D, timeLte=now)), raw=True)
+    t("hist_to_upbit", lambda: (lambda x: {"n": len(x), "sample": x[-3:]})(get("/transfers/histogram", tokens=tok, chains="bsc", to="upbit", granularity="1d", timeGte=now - 60 * D, timeLte=now)), raw=True)
+    t("volume_1d", lambda: get("/token/volume/bsc/%s" % tok, timeLast="30d", granularity="1d"))
+    t("holders", lambda: get("/token/holders/bsc/%s" % tok))
+    for q in ("EVAA", "MYX", "ZetaChain"):
+        t("search_" + q, lambda q=q: get("/intelligence/search", heavy=False, query=q))
+    t("entity_upbit", lambda: get("/intelligence/entity/upbit", heavy=False))
+    for pth in ("/usage", "/account/usage", "/credits"):
+        t("usage" + pth, lambda pth=pth: get(pth, heavy=False), raw=True)
+    json.dump({"spent": SPENT, "res": res}, open(OUT + "/_probe.json", "w"), ensure_ascii=False, indent=1)
+
+
 if __name__ == "__main__":
     if not KEY:
         print("ARKHAM_KEY не задано: додайте секрет у GitHub → Settings → Secrets → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump({"finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "spent": SPENT}, open(OUT + "/_log.json", "w"))
