@@ -261,6 +261,13 @@ try:
     A.consult(st, {"kind": "news", "s": "CCCUSDT", "note": "оголошення", "t": now()}, ""); raise SystemExit("мала бути зупинка")
 except A.Halt:
     assert [p["s"] for p in st["pos"]] == ["CCCUSDT"]
+# AGENT_ONLY: дорогу модель кличуть лише на вказані види подій; свою позицію вона веде сама незалежно від виду
+st["pos"] = []; st["off_until"] = {}; seen["dec"] = {FA: dict(SHORT), SO: dict(SHORT)}; A.ONLY = {FA: {"news"}}; clock[0] += 20 * MIN
+A.consult(st, {"kind": "mover", "s": "DDDUSDT", "note": "памп: за 24 год +40%", "t": now()}, ""); assert [p["trader"] for p in st["pos"]] == [SO]
+A.consult(st, {"kind": "news", "s": "EEEUSDT", "note": "оголошення Binance (делістинг)", "t": now()}, ""); assert sorted((p["s"], p["trader"]) for p in st["pos"]) == sorted([("DDDUSDT", SO), ("EEEUSDT", FA), ("EEEUSDT", SO)])
+k = len(A.rows()); A.consult(st, {"kind": "position", "s": "EEEUSDT", "note": "перевірка позиції", "t": now()}, "")   # свою позицію дорога модель веде, хоч вид події не «news»
+assert sorted(r["trader"] for r in A.rows()[k:] if r["type"] == "decision") == sorted([FA, SO])
+A.ONLY = {}; st["pos"] = []
 # денна межа витрат і розтягування бюджету на добу
 seen["dec"] = {FA: dict(SHORT), SO: dict(SHORT)}; st["pos"] = []; del seen["n"][:]
 day = time.strftime("%Y-%m-%d", time.gmtime()); real_time = time.time

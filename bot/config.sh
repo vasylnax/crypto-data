@@ -49,9 +49,12 @@ case "${1:-}" in
     CURB=$(grep -E '^AGENT_USD_DAY=' "$ENVF" | cut -d= -f2- || true); CURB=${CURB:-8}
     read -rp "Денна межа витрат на Claude API, \$ [$CURB]: " B </dev/tty; B=${B:-$CURB}
     case "$B" in *[!0-9.]*|'') echo "Межа має бути числом. Нічого не змінено."; exit 1 ;; esac
-    cp "$ENVF" "$ENVF.bak"; chmod 600 "$ENVF.bak"; setv CLAUDE_KEY "$K"; setv AGENT_USD_DAY "$B"
-    echo "Перевіряю ключ, моделі й дані, потім пробний розбір однієї монети — усе разом 1–3 хвилини…"
-    if ( set -a; . "$ENVF"; set +a; cd /opt/altbot/repo/agent; sudo -E -u altbot python3 -u agent.py check ); then
+    read -rp "Дорога модель Fable розбирає: 1 — усі події, 2 — лише оголошення біржі, решту бере Sonnet (приблизно вшестеро дешевше) [2]: " O </dev/tty
+    case "${O:-2}" in 1) ONLYV="" ;; *) ONLYV="claude-fable-5-2=news" ;; esac
+    cp "$ENVF" "$ENVF.bak"; chmod 600 "$ENVF.bak"; setv CLAUDE_KEY "$K"; setv AGENT_USD_DAY "$B"; setv AGENT_ONLY "$ONLYV"
+    SKIP=""; if [ "$K" = "$CURK" ] && systemctl is-active -q altagent; then SKIP=1; echo "Ключ той самий, агент уже працює — пробний розбір пропускаю."
+    else echo "Перевіряю ключ, моделі й дані, потім пробний розбір однієї монети — усе разом 1–3 хвилини…"; fi
+    if [ -n "$SKIP" ] || ( set -a; . "$ENVF"; set +a; cd /opt/altbot/repo/agent; sudo -E -u altbot python3 -u agent.py check ); then
       cat > /etc/systemd/system/altagent.service <<'EOF'
 [Unit]
 Description=altagent (Claude decision agent, paper mode)
