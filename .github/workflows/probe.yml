@@ -8,30 +8,31 @@ jobs:
     steps:
       - run: |
           python3 - <<'PY'
-          import urllib.request, urllib.error, re, gzip, io, json, zipfile
-          UA={"User-Agent":"Mozilla/5.0 crypto-data"}
-          def get(u, t=60):
+          import urllib.request, urllib.error, json
+          UA={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36","Accept":"application/json","Accept-Language":"ko-KR,ko;q=0.9,en;q=0.8"}
+          def get(u, t=40):
               try:
                   with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t) as r: return r.status, r.read()
-              except urllib.error.HTTPError as e: return e.code, b""
+              except urllib.error.HTTPError as e: return e.code, e.read()[:300]
               except Exception as e: return str(e)[:80], b""
-          S3="https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
-          for pre in ("data/futures/um/daily/liquidationSnapshot/", "data/futures/cm/daily/", "data/futures/cm/daily/liquidationSnapshot/", "data/futures/cm/daily/liquidationSnapshot/BTCUSD_PERP/"):
-              c, b = get(S3+"?delimiter=/&prefix="+pre); t=b.decode(errors="ignore")
-              print("LIST", pre, c, "prefixes", [x.split("/")[-2] for x in re.findall(r"<Prefix>([^<]+)</Prefix>", t)[1:]][:60], "keys", re.findall(r"<Key>([^<]+)</Key>", t)[:2], re.findall(r"<Key>([^<]+)</Key>", t)[-2:])
-          for u in ("data/futures/um/daily/liquidationSnapshot/BTCUSDT/BTCUSDT-liquidationSnapshot-2024-03-30.zip", "data/futures/um/daily/liquidationSnapshot/BTCUSDT/BTCUSDT-liquidationSnapshot-2023-12-01.zip", "data/futures/cm/daily/liquidationSnapshot/BTCUSD_PERP/BTCUSD_PERP-liquidationSnapshot-2026-11-01.zip"):
-              c, b = get("https://data.binance.vision/"+u); print("GET", u, c, len(b))
-              if b:
-                  z=zipfile.ZipFile(io.BytesIO(b)); x=z.read(z.namelist()[0]).decode().splitlines(); print("  rows", len(x)); print("  "+"\n  ".join(x[:4]))
-          for u in ("2026/11/01/BTCUSDT", "2024/01/01/BTCUSDT", "2026/11/01/PERPETUALS", "2026/11/01/SOMIUSDT", "2025/06/01/STRKUSDT", "2026/11/02/BTCUSDT"):
-              c, b = get("https://datasets.tardis.dev/v1/binance-futures/liquidations/%s.csv.gz" % u, 120); print("TARDIS liquidations", u, c, len(b))
-              if b:
-                  x=gzip.decompress(b).decode().splitlines(); print("  rows", len(x)); print("  "+"\n  ".join(x[:4]))
-          c, b = get("https://api.tardis.dev/v1/exchanges/binance-futures", 120); print("TARDIS meta", c, len(b))
-          if b:
-              j=json.loads(b); print("  keys", list(j.keys()))
-              ds=j.get("datasets") or {}; print("  datasets keys", list(ds.keys()), "from", ds.get("exportedFrom"), "until", ds.get("exportedUntil"))
-              sy=ds.get("symbols") or []; print("  symbols", len(sy), "example", sy[:3])
-              L=[s for s in sy if "liquidations" in (s.get("dataTypes") or [])]; print("  with liquidations", len(L), "grouped:", [s["id"] for s in sy if s.get("type") not in ("perpetual","future","spot","option")][:10])
-              print("  usdt perps with liquidations", sum(1 for s in L if s["id"].endswith("USDT")), "| available since sample", [(s["id"], s.get("availableSince"), s.get("availableTo")) for s in L if s["id"] in ("BTCUSDT","SOMIUSDT","STRKUSDT","PERPETUALS")])
+          for u in ("https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade",
+                    "https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=all",
+                    "https://api-manager.upbit.com/api/v1/notices?page=1&per_page=20&thread_name=general",
+                    "https://api.upbit.com/v1/market/all?isDetails=true",
+                    "https://api.upbit.com/v1/candles/months?market=KRW-BTC&count=2",
+                    "https://api.exchange.coinbase.com/products",
+                    "https://api.bithumb.com/v1/market/all"):
+              c, b = get(u); print("URL", u, c, len(b))
+              try:
+                  j = json.loads(b)
+                  if isinstance(j, dict):
+                      print("  keys", list(j.keys())[:8]); d = j.get("data") or {}
+                      if isinstance(d, dict):
+                          print("  data keys", list(d.keys())[:10]); L = d.get("notices") or d.get("list") or []
+                          for x in L[:6]: print("   ", json.dumps(x, ensure_ascii=False)[:260])
+                          print("  total_pages", d.get("total_pages"), d.get("total_count"))
+                  else:
+                      print("  list", len(j), json.dumps(j[0], ensure_ascii=False)[:300])
+              except Exception as e:
+                  print("  not json:", b[:200])
           PY
