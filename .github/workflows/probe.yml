@@ -15,24 +15,8 @@ jobs:
                   with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t) as r: return r.status, r.read()
               except urllib.error.HTTPError as e: return e.code, e.read()[:300]
               except Exception as e: return str(e)[:80], b""
-          for u in ("https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade",
-                    "https://api-manager.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=all",
-                    "https://api-manager.upbit.com/api/v1/notices?page=1&per_page=20&thread_name=general",
-                    "https://api.upbit.com/v1/market/all?isDetails=true",
-                    "https://api.upbit.com/v1/candles/months?market=KRW-BTC&count=2",
-                    "https://api.exchange.coinbase.com/products",
-                    "https://api.bithumb.com/v1/market/all"):
-              c, b = get(u); print("URL", u, c, len(b))
-              try:
-                  j = json.loads(b)
-                  if isinstance(j, dict):
-                      print("  keys", list(j.keys())[:8]); d = j.get("data") or {}
-                      if isinstance(d, dict):
-                          print("  data keys", list(d.keys())[:10]); L = d.get("notices") or d.get("list") or []
-                          for x in L[:6]: print("   ", json.dumps(x, ensure_ascii=False)[:260])
-                          print("  total_pages", d.get("total_pages"), d.get("total_count"))
-                  else:
-                      print("  list", len(j), json.dumps(j[0], ensure_ascii=False)[:300])
-              except Exception as e:
-                  print("  not json:", b[:200])
+          B="https://api.bithumb.com/v1/candles/"
+          for u in (B+"months?market=KRW-BTC&count=3", B+"months?market=KRW-PUFFER&count=200", B+"days?market=KRW-BTC&count=3", B+"days?market=KRW-BTC&count=3&to=2025-03-01T00:00:00Z", B+"days?market=KRW-BTC&count=3&to=2025-03-01%2000:00:00",
+                    B+"days?market=KRW-BTC&count=3&to=2025-03-01T00:00:00", B+"minutes/60?market=KRW-BTC&count=2&to=2025-03-01%2000:00:00", B+"minutes/1?market=KRW-BTC&count=2&to=2025-03-01%2000:00:00", B+"minutes/1?market=KRW-BTC&count=2"):
+              c, b = get(u); print("URL", u[27:], c, len(b), b[:330])
           PY
