@@ -4,31 +4,34 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - run: |
           python3 - <<'PY'
-          import urllib.request, re
-          S3="https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
-          def ls(prefix, extra=""):
-              t=urllib.request.urlopen(S3+"?delimiter=/&prefix="+prefix+extra, timeout=30).read().decode()
-              return re.findall(r"<Prefix>([^<]+)</Prefix>", t)[1:], re.findall(r"<Key>([^<]+)</Key><LastModified>([^<]+)</LastModified><ETag>[^<]+</ETag><Size>(\d+)</Size>", t)
-          for p in ("data/futures/um/daily/", "data/futures/um/monthly/", "data/spot/daily/"):
-              print(p, [x.split("/")[-2] for x in ls(p)[0]])
-          for kind in ("bookDepth", "liquidationSnapshot", "bookTicker"):
-              for sym in ("BTCUSDT", "STRKUSDT"):
-                  try:
-                      pre="data/futures/um/daily/%s/%s/" % (kind, sym)
-                      _, keys = ls(pre)
-                      _, last = ls(pre, "&marker=" + pre + sym + "-" + kind + "-2026-11-25")
-                      print(kind, sym, "first:", keys[:2], "| last:", last[-3:], "| n(first page)", len(keys))
-                  except Exception as e:
-                      print(kind, sym, "ERR", e)
-          import io, zipfile
-          for u in ("data/futures/um/daily/bookDepth/STRKUSDT/STRKUSDT-bookDepth-2026-12-05.zip",):
+          import urllib.request, urllib.error, re, gzip, io, json, zipfile
+          UA={"User-Agent":"Mozilla/5.0 crypto-data"}
+          def get(u, t=60):
               try:
-                  z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen("https://data.binance.vision/"+u, timeout=60).read()))
-                  txt=z.read(z.namelist()[0]).decode().splitlines(); print(u, "rows", len(txt)); print("\n".join(txt[:14])); print("...", txt[-2:])
-              except Exception as e:
-                  print(u, "ERR", e)
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t) as r: return r.status, r.read()
+              except urllib.error.HTTPError as e: return e.code, b""
+              except Exception as e: return str(e)[:80], b""
+          S3="https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
+          for pre in ("data/futures/um/daily/liquidationSnapshot/", "data/futures/cm/daily/", "data/futures/cm/daily/liquidationSnapshot/", "data/futures/cm/daily/liquidationSnapshot/BTCUSD_PERP/"):
+              c, b = get(S3+"?delimiter=/&prefix="+pre); t=b.decode(errors="ignore")
+              print("LIST", pre, c, "prefixes", [x.split("/")[-2] for x in re.findall(r"<Prefix>([^<]+)</Prefix>", t)[1:]][:60], "keys", re.findall(r"<Key>([^<]+)</Key>", t)[:2], re.findall(r"<Key>([^<]+)</Key>", t)[-2:])
+          for u in ("data/futures/um/daily/liquidationSnapshot/BTCUSDT/BTCUSDT-liquidationSnapshot-2024-03-30.zip", "data/futures/um/daily/liquidationSnapshot/BTCUSDT/BTCUSDT-liquidationSnapshot-2023-12-01.zip", "data/futures/cm/daily/liquidationSnapshot/BTCUSD_PERP/BTCUSD_PERP-liquidationSnapshot-2026-11-01.zip"):
+              c, b = get("https://data.binance.vision/"+u); print("GET", u, c, len(b))
+              if b:
+                  z=zipfile.ZipFile(io.BytesIO(b)); x=z.read(z.namelist()[0]).decode().splitlines(); print("  rows", len(x)); print("  "+"\n  ".join(x[:4]))
+          for u in ("2026/11/01/BTCUSDT", "2024/01/01/BTCUSDT", "2026/11/01/PERPETUALS", "2026/11/01/SOMIUSDT", "2025/06/01/STRKUSDT", "2026/11/02/BTCUSDT"):
+              c, b = get("https://datasets.tardis.dev/v1/binance-futures/liquidations/%s.csv.gz" % u, 120); print("TARDIS liquidations", u, c, len(b))
+              if b:
+                  x=gzip.decompress(b).decode().splitlines(); print("  rows", len(x)); print("  "+"\n  ".join(x[:4]))
+          c, b = get("https://api.tardis.dev/v1/exchanges/binance-futures", 120); print("TARDIS meta", c, len(b))
+          if b:
+              j=json.loads(b); print("  keys", list(j.keys()))
+              ds=j.get("datasets") or {}; print("  datasets keys", list(ds.keys()), "from", ds.get("exportedFrom"), "until", ds.get("exportedUntil"))
+              sy=ds.get("symbols") or []; print("  symbols", len(sy), "example", sy[:3])
+              L=[s for s in sy if "liquidations" in (s.get("dataTypes") or [])]; print("  with liquidations", len(L), "grouped:", [s["id"] for s in sy if s.get("type") not in ("perpetual","future","spot","option")][:10])
+              print("  usdt perps with liquidations", sum(1 for s in L if s["id"].endswith("USDT")), "| available since sample", [(s["id"], s.get("availableSince"), s.get("availableTo")) for s in L if s["id"] in ("BTCUSDT","SOMIUSDT","STRKUSDT","PERPETUALS")])
           PY
