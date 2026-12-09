@@ -157,3 +157,4 @@
 {"type": "stats", "hour": "2026-12-09 18", "spend_day": 8.0558, "open": 0, "queue": 0, "ev_mover": 1, "triaged": 1, "escalated": 1, "decisions": 1, "ev_fast": 3, "paced": 2, "t": 1796842804487}
 {"type": "stats", "hour": "2026-12-09 19", "spend_day": 8.0558, "open": 0, "queue": 0, "ev_fast": 5, "paced": 5, "t": 1796846404675}
 {"type": "stats", "hour": "2026-12-09 20", "spend_day": 8.0558, "open": 0, "queue": 0, "ev_signal": 1, "paced": 3, "ev_fast": 2, "t": 1796850003790}
+{"type": "stats", "hour": "2026-12-09 21", "spend_day": 8.0558, "open": 0, "queue": 0, "ev_fast": 1, "paced": 3, "ev_mover": 2, "t": 1796853603019}
