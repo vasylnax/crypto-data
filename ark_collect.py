@@ -93,8 +93,30 @@ def probe2():
     json.dump({"spent": SPENT, "res": res}, open(OUT + "/_probe.json", "w"), ensure_ascii=False, indent=1)
 
 
+def probe3():
+    """Що саме рахує /token/volume і наскільки глибока історія."""
+    res = {}; D = 86400_000
+    def t(name, f):
+        try:
+            res[name] = f()
+        except Exception as e:  # noqa: BLE001
+            res[name] = "ERR " + str(e)[:300]
+        print(name, json.dumps(res[name], ensure_ascii=False)[:700], flush=True)
+    sr = get("/intelligence/search", heavy=False, query="MYX"); tok = next(m["value"] for m in sr["bestMatches"] if m["type"] == "token"); res["myx"] = tok; print(json.dumps(tok)[:600])
+    dep = tok["deployments"][0]; chain, addr = dep.get("chain"), dep.get("address")
+    for g, last in (("1d", "30d"), ("1d", "365d"), ("1d", "1000d"), ("1h", "7d"), ("1h", "90d")):
+        t("vol_%s_%s" % (g, last), lambda g=g, last=last: (lambda x: {"n": len(x), "first": x[0], "last3": x[-3:]})(get("/token/volume/%s/%s" % (chain, addr), timeLast=last, granularity=g)))
+    v = get("/token/volume/%s/%s" % (chain, addr), timeLast="30d", granularity="1d"); day = sorted(v, key=lambda x: -x["inUSD"])[0]; res["big_day"] = day; print("big day", day)
+    t0 = int(time.mktime(time.strptime(day["time"][:10], "%Y-%m-%d"))) * 1000
+    for nm, q in (("to_cex", {"to": "type:cex"}), ("from_cex", {"from": "type:cex"}), ("all", {})):
+        t("sum_" + nm, lambda q=q: (lambda x: {"rows": len(x["transfers"]), "usd": round(sum(float(r.get("historicalUSD") or 0) for r in x["transfers"])), "count": x.get("count")})(get("/transfers", tokens=addr, chains=chain, timeGte=t0, timeLte=t0 + D, limit=100, sortKey="usd", sortDir="desc", **q)))
+    t("hist_base", lambda: get("/transfers/histogram", base=addr, chains=chain, granularity="1d", timeLast="30d"))
+    t("hist_tokens_last", lambda: get("/transfers/histogram", tokens=addr, chains=chain, granularity="1d", timeLast="30d"))
+    json.dump({"spent": SPENT, "res": res}, open(OUT + "/_probe.json", "w"), ensure_ascii=False, indent=1)
+
+
 if __name__ == "__main__":
     if not KEY:
         print("ARKHAM_KEY не задано: додайте секрет у GitHub → Settings → Secrets → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "probe2": probe2}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "probe3": probe3}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump({"finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "spent": SPENT}, open(OUT + "/_log.json", "w"))
