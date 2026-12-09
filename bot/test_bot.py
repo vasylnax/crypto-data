@@ -1,7 +1,8 @@
 """Перевірка логіки бота на підставному брокері (без біржі): python3 bot/test_bot.py"""
-import os, tempfile, json
+import os, tempfile, json, time
 os.environ["BOT_STATE_DIR"] = tempfile.mkdtemp(); os.environ["CAPITAL"] = "200"; os.environ["MAX_POS"] = "4"; os.environ["DAILY_LOSS"] = "6"
 import bot as B
+B.upbit_get = lambda path: None            # тести в мережу не ходять
 
 class Fake:
     def __init__(self): self.px = {}; self.orders = {}; self.pos = {}; self.prot = {}; self.net = {}; self.n = 0; self.fail_protect = False; self.log = []; self.done = set()
@@ -206,6 +207,30 @@ r = B.paper_step(it, mkc([(1.09, 0.95, 1.0)]), B.now()); assert r and r["reason"
 it = dict(rule="NL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
 r = B.paper_step(it, mkc([(1.05, 0.95, 0.97)] * 80), B.now()); assert r and r["reason"] == "час", r
 print("паперовий облік нового лістингу: ок")
+
+# ---- паперовий облік: старт торгів KRW-пари на Upbit → шорт ф'ючерсу, стоп 15, тейк 15, 24 год
+iso = lambda ms: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(ms / 1000))
+def up_fetch(markets, candles):
+    return lambda path: [{"market": "KRW-" + m} for m in markets] + [{"market": "BTC-X%d" % i} for i in range(60)] if path == "/v1/market/all" else candles.get(path.split("KRW-")[1].split("&")[0])
+st = {"paper": {"items": [], "seen": {}, "dl_init": True}}; B.DELIST[:] = []; B.WATCH[:] = []; B.NEWL[:] = []; old = B.now() - 30 * 86400_000
+B.ALLF.clear(); B.ALLF.update({"AAAUSDT": (2.0, old), "1000BBBUSDT": (0.5, old), "CCCUSDT": (1.0, B.now() - 3 * 3600_000), "DDDUSDT": (3.0, old), "EEEUSDT": (4.0, old)})
+B.upbit_starts(st, up_fetch(["BTC", "ETH"], {})); assert B.UPB == [] and st["paper"]["upbit"]["known"] == ["BTC", "ETH"]                    # перший виклик: лише запам'ятати
+B.upbit_starts(st, lambda path: None); assert B.UPB == [] and st["paper"]["upbit"]["known"] == ["BTC", "ETH"]                               # Upbit недоступна — нічого не ламається
+c1 = lambda mins: [{"candle_date_time_utc": iso(B.now() - mins * 60_000)}]
+B.upbit_starts(st, up_fetch(["BTC", "ETH", "AAA", "BBB", "CCC", "DDD", "ZZZ"], {"AAA": c1(20), "BBB": c1(50), "CCC": c1(10), "ZZZ": c1(5)}))
+assert sorted(x[0] for x in B.UPB) == ["1000BBBUSDT", "AAAUSDT"] and st["paper"]["upbit"]["wait"].keys() == {"DDD"}, (B.UPB, st["paper"]["upbit"])  # CCC: ф'ючерс молодший за добу; ZZZ: ф'ючерсу немає; DDD: торгів ще немає
+new = B.paper_signals(st); assert sorted((x["rule"], x["s"], x["state"]) for x in new) == [("UP", "1000BBBUSDT", "open"), ("UP", "AAAUSDT", "open")] and new[0]["sig"]["upbit_late_min"] in (20, 50), new
+B.upbit_starts(st, up_fetch(["BTC", "ETH", "AAA", "BBB", "CCC", "DDD", "ZZZ"], {"DDD": c1(300)})); assert B.UPB == [] and not st["paper"]["upbit"]["wait"]   # дізнались запізно (5 год) — не беремо
+B.upbit_starts(st, up_fetch(["BTC", "ETH", "AAA", "BBB", "CCC", "DDD", "ZZZ", "EEE"], {"EEE": [{"candle_date_time_utc": iso(B.now() - k * 60_000)} for k in range(200)]})); assert B.UPB == []   # торги йдуть давно — не новий старт
+assert B.paper_signals(st) == []                                                                                                              # повторно ті самі монети не додаються
+it = dict(rule="UP", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.10, 0.95, 1.0), (1.16, 0.99, 1.1)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 15.25) < 1e-6, r
+it = dict(rule="UP", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.10, 0.84, 0.9)]), B.now()); assert r and r["reason"] == "тейк" and abs(r["pnl_pct"] - 14.75) < 1e-6, r
+it = dict(rule="UP", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.05, 0.95, 0.97)] * 30), B.now()); assert r and r["reason"] == "час" and r["t_close"] - T <= 25 * 3600_000, r
+B.UPB[:] = []; json.loads(json.dumps(st))
+print("паперовий облік старту на Upbit: ок")
 
 # ---- оновлення: код, стягнутий вручну (файл новіший за процес), теж вважається оновленням
 import subprocess as _sp, os as _os, types as _types

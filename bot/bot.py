@@ -6,7 +6,7 @@
 Вхід: лімітка на LIM вище ціни сигналу, чекає LIM_WAIT_H годин. Одразу після виконання — стоп і тейк на біржі (закривають усю позицію).
 Вихід по часу через HOLD_H годин. Пауза COOL_H годин на монету. Бот керує лише тими монетами, які відкрив сам.
 Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає."""
-import base64, hashlib, hmac, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, calendar, hashlib, hmac, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, ROUND_DOWN
 
@@ -40,6 +40,8 @@ RECENT = []
 WATCH = []          # останній список спостереження зі скану
 DELIST = []         # монети з оголошеним делістингом ф'ючерсу: (символ, ціна, час закриття)
 NEWL = []           # нові ф'ючерси: (символ, ціна, час початку торгів)
+ALLF = {}           # усі ф'ючерси зі скану: символ -> (ціна, час початку торгів)
+UPB = []            # монети, якими щойно почали торгувати за вони на Upbit: (символ ф'ючерсу, ціна, хвилин від старту)
 PAPER = os.path.join(SDIR, "paper.jsonl")   # паперові угоди (без грошей)
 SIGNALS = os.path.join(SDIR, "signals.jsonl")   # усі сигнали сканів: і взяті, і пропущені (з причиною)
 V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмикаються лише командою /v2 (див. research/HYPOTHESES.md, 09.12.2026)
@@ -379,6 +381,7 @@ def scan(api):
     syms = [s for s in info if s in tick and float(tick[s]["quoteVolume"]) >= MIN_QV and s not in SKIP and s not in EXCLUDE]
     DELIST[:] = [(s, float(tick[s]["lastPrice"]), info[s]["dd"]) for s in info if info[s]["delist"] and s in tick and float(tick[s]["lastPrice"]) > 0]
     NEWL[:] = [(s, float(tick[s]["lastPrice"]), info[s]["onboard"]) for s in info if info[s]["onboard"] > now() - 48 * 3600_000 and s in tick and float(tick[s]["lastPrice"]) > 0]
+    ALLF.clear(); ALLF.update({s: (float(tick[s]["lastPrice"]), info[s]["onboard"]) for s in info if s in tick and float(tick[s]["lastPrice"]) > 0 and not info[s]["delist"]})
     def daily(s):
         try:
             return s, api.pub("/fapi/v1/klines", symbol=s, interval="1d", limit=91)
@@ -472,9 +475,48 @@ def scan(api):
 PAPER_RULES = {
     "DL": {"side": -1, "stop": 0.30, "trail": 0, "hold": 10 ** 6, "fee": 0.002},      # шорт після оголошення делістингу, до кінця торгів
     "NL": {"side": -1, "stop": 0.08, "tp": 0.12, "trail": 0, "hold": 72, "fee": 0.001},  # новий ф'ючерс: шорт через 24 год після початку торгів
+    "UP": {"side": -1, "stop": 0.15, "tp": 0.15, "trail": 0, "hold": 24, "fee": 0.0025},  # старт торгів KRW-пари на Upbit: шорт ф'ючерсу (HYPOTHESES.md, 09.12.2026; фандинг у результат не входить)
     "SD": {"side": 1, "stop": 0.10, "trail": 0.25, "hold": 168, "fee": 0.001},         # серійна: лімітка -5% від ціни сигналу, чекати 24 год
     "SB": {"side": 1, "stop": 0.15, "trail": 0.30, "hold": 168, "fee": 0.001},         # серійна: пробій максимуму 72 год +1%, чекати 24 год
 }
+
+
+def upbit_get(path):
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://api.upbit.com" + path, headers={"User-Agent": "Mozilla/5.0 altbot", "Accept": "application/json"}), timeout=10) as r:
+            return json.loads(r.read())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def upbit_starts(st, fetch=None):
+    """Нові пари KRW на Upbit, якими почали торгувати не раніше ніж 4 год тому (час першої хвилинної свічки), і які мають ф'ючерс на Binance старший за добу → UPB.
+    Перший виклик лише запам'ятовує наявні пари. Якщо Upbit недоступна — тихо нічого не робить."""
+    fetch = fetch or upbit_get; UPB[:] = []; u = st.setdefault("paper", {"items": [], "seen": {}, "dl_init": False}).setdefault("upbit", {"known": None, "wait": {}}); t = now()
+    m = fetch("/v1/market/all")
+    if not isinstance(m, list) or len(m) < 50:
+        return
+    krw = sorted(x["market"][4:] for x in m if str(x.get("market", "")).startswith("KRW-"))
+    if u["known"] is None:
+        u["known"] = krw; return
+    for tk in krw:
+        if tk not in u["known"]:
+            u["known"].append(tk); u["wait"][tk] = t
+    for tk, t_seen in list(u["wait"].items()):
+        if t - t_seen > 7 * 86400_000:
+            u["wait"].pop(tk); continue
+        c = fetch("/v1/candles/minutes/1?market=KRW-%s&count=200" % tk)
+        if not isinstance(c, list) or not c:
+            continue                                                  # пара в списку, але торгів ще немає — чекаємо
+        try:
+            t0 = min(calendar.timegm(time.strptime(x["candle_date_time_utc"][:19], "%Y-%m-%dT%H:%M:%S")) for x in c) * 1000
+        except Exception:  # noqa: BLE001
+            continue
+        u["wait"].pop(tk); late = (t - t0) / 60000
+        sym = next((x for x in (tk + "USDT", "1000" + tk + "USDT", "1000000" + tk + "USDT") if x in ALLF and ALLF[x][1] < t0 - 86400_000), None)
+        log("upbit: старт торгів KRW-%s, %d хв тому; ф'ючерс: %s" % (tk, late, sym or "немає або молодший за добу"))
+        if sym and len(c) < 200 and late <= 240:                      # 200 хвилинних свічок = перша хвилина торгів уже за межами відповіді, старт невідомий
+            UPB.append((sym, ALLF[sym][0], round(late)))
 
 
 def paper_signals(st):
@@ -493,6 +535,8 @@ def paper_signals(st):
     for s, px, ob in NEWL:
         if 24 * 3600_000 <= t - ob < 30 * 3600_000:
             add("NL", s, state="open", entry=px, t_open=t, peak=px)
+    for s, px, late in UPB:
+        add("UP", s, state="open", entry=px, t_open=t, peak=px, sig={"upbit_late_min": late})
     for w in WATCH:
         if w.get("delist") or not w.get("serial"):
             continue
@@ -540,7 +584,7 @@ def paper_step(it, candles, t_now):
 def paper_run(api, st, tg):
     """Раз на годину після скану: нові заявки + супровід. Помилки тут не зачіпають живу торгівлю."""
     try:
-        new = paper_signals(st); pp = st["paper"]; t = now()
+        upbit_starts(st); new = paper_signals(st); pp = st["paper"]; t = now()
         for it in list(pp["items"]):
             if it["state"] in ("wait", "open"):
                 try:
@@ -554,7 +598,7 @@ def paper_run(api, st, tg):
                     tg("📝 Папір %s %s закрито: %+.1f%% (%s)" % (rec["rule"], rec["s"], rec["pnl_pct"], rec["reason"]))
             if it["state"] in ("closed", "expired"):
                 pp["items"].remove(it)
-        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій", "NL": "шорт нового лістингу (+24 год)"}
+        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій", "NL": "шорт нового лістингу (+24 год)", "UP": "шорт після старту торгів на Upbit"}
         for it in new:
             if it["state"] == "open":
                 tg("📝 Папір (без грошей): %s %s по %s, стоп %d%%" % (names[it["rule"]], it["s"], it["entry"], PAPER_RULES[it["rule"]]["stop"] * 100))
