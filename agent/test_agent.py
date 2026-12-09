@@ -58,6 +58,17 @@ S.step(px(AAA=0.6, BBB=1.5, CCC=1.0, DDD=2.2, BTC=101000), None, t=t0 + 620_000,
 assert [(e["s"], e["kind"]) for e in ev] == [("DDDUSDT", "liq")] and "лонгів $120 тис., шортів $40 тис." in ev[0]["note"], ev          # для CCC $200 тис. — дрібниця проти обсягу
 assert S.market["up"] == 1 and abs(S.market["btc10"] - 0.01) < 1e-9, S.market
 assert A.Sensor.chg(__import__("collections").deque([(0, 1.0), (1_000_000, 2.0)]), 1_000_000, 170_000) == 0.0                         # надто старий знімок — не рух за 3 хв
+# монета, що висить у списку пампів/обвалів: без нового руху — раз на 8 год; раніше лише якщо ціна пішла на 12% або памп змінився обвалом
+H = 3600_000; mv = lambda S2, t, tick2=None, **kw: (S2.step(px(BTC=100000, CCC=1.0, **kw), tick2 if tick2 is not None else tick, liq=[], t=t), [(e["s"], e["note"][:5]) for e in S2.drain() if e["kind"] == "mover"])[1]
+S2 = A.Sensor(); assert sorted(mv(S2, t0, AAA=0.6, BBB=1.5)) == [("AAAUSDT", "обвал"), ("BBBUSDT", "памп:")]
+assert mv(S2, t0 + 3 * H, AAA=0.6, BBB=1.5) == [] and mv(S2, t0 + 7 * H, AAA=0.62, BBB=1.45) == []                                     # 2 год минуло, руху немає — мовчить
+assert mv(S2, t0 + 7 * H + 60_000, AAA=0.6, BBB=1.25) == [("BBBUSDT", "памп:")]                                                       # -17% від ціни минулого розбору
+assert mv(S2, t0 + 8 * H + 120_000, AAA=0.6, BBB=1.25) == [("AAAUSDT", "обвал")]                                                      # 8 год — можна ще раз
+tick2 = [tk("BBBUSDT", 9e6, 1.55, 0.9, 5) if x["symbol"] == "BBBUSDT" else x for x in tick]
+assert mv(S2, t0 + 10 * H, tick2, AAA=0.6, BBB=1.1) == [("BBBUSDT", "обвал")]                                                         # памп змінився обвалом (-29% від максимуму доби)
+S3 = A.Sensor(); S3.seen.update(json.loads(json.dumps(S2.seen)))                                                                      # пам'ять сенсора через файл стану
+assert mv(S3, t0 + 10 * H + 300_000, tick2, AAA=0.6, BBB=1.1) == [] and all(isinstance(v, list) for k, v in S3.seen.items() if k[0] == "m")
+S3.seen["m:AAAUSDT"] = t0; assert mv(S3, t0 + 4 * H, tick2, AAA=0.6, BBB=1.1) == [] and mv(S3, t0 + 9 * H, tick2, AAA=0.6, BBB=1.1) == [("AAAUSDT", "обвал")]   # запис старого формату
 
 # ---- сигнали бота й оголошення біржі
 st = A.load_state()

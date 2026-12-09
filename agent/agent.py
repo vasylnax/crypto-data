@@ -46,6 +46,7 @@ USD = num("AGENT_USD", 1000)                       # умовний розмір
 MAX_OPEN = int(num("AGENT_MAX_OPEN", 8))           # паперових позицій на одного трейдера
 FAST3, FAST10 = num("AGENT_FAST3", 4) / 100, num("AGENT_FAST10", 8) / 100     # різкий рух: за 3 хв і за 10 хв
 MIN_QV = num("AGENT_MIN_QV", 5e6)                  # мінімальний обсяг монети за добу, $
+MOVER_COOL = num("AGENT_MOVER_COOL", 480)          # монету зі списку «памп/обвал доби» без нового руху розбирати не частіше ніж раз на стільки хвилин
 LIQ_USD = num("AGENT_LIQ_USD", 150000)             # сплеск ліквідацій за 5 хв, що будить агента (і не менше 0.4% обсягу за добу)
 REPLAY_MODELS = [m.strip() for m in (E("AGENT_REPLAY_MODELS") or ",".join(TRADERS)).split(",") if m.strip()]
 REPLAY_USD = num("AGENT_REPLAY_USD", 25)           # межа витрат на один прогін тренажера, $
@@ -682,18 +683,26 @@ class Sensor:
             c3, c10 = self.chg(h, t, 170_000), self.chg(h, t, 590_000)
             up += c10 >= 0.04; dn += c10 <= -0.04
             if abs(c3) >= FAST3 or abs(c10) >= FAST10:
-                fast.append((max(abs(c3), abs(c10)), s, "різкий рух: за 3 хв %+.1f%%, за 10 хв %+.1f%% (за 24 год %+.0f%%)" % (c3 * 100, c10 * 100, chg)))
+                fast.append((max(abs(c3), abs(c10)), s, "різкий рух: за 3 хв %+.1f%%, за 10 хв %+.1f%% (за 24 год %+.0f%%)" % (c3 * 100, c10 * 100, chg), last, "fast"))
             hi = max(hi, last); dd = last / hi - 1
             if lo > 0 and dd <= -0.25 and hi / lo >= 1.4:
-                movers.append((abs(dd), s, "обвал: %.0f%% від максимуму доби (за 24 год %+.0f%%)" % (dd * 100, chg)))
+                movers.append((abs(dd), s, "обвал: %.0f%% від максимуму доби (за 24 год %+.0f%%)" % (dd * 100, chg), last, "dump"))
             elif chg >= 30:
-                movers.append((chg / 100, s, "памп: за 24 год %+.0f%%, зараз %.0f%% від максимуму доби" % (chg, dd * 100)))
+                movers.append((chg / 100, s, "памп: за 24 год %+.0f%%, зараз %.0f%% від максимуму доби" % (chg, dd * 100), last, "pump"))
         self.market = {"t": t, "btc10": self.chg(self.hist["BTCUSDT"], t, 590_000), "up": int(up), "dn": int(dn), "n": liquid}
         wide = up + dn >= 20                                              # рухається весь ринок — менше окремих подій
         for kind, lst, cool, key, top in (("fast", fast, 30, "f:", 3 if wide else 6), ("mover", movers, 120, "m:", 4)):
-            for _, s, note in sorted(lst, reverse=True)[:top]:
-                if t - self.seen.get(key + s, 0) > cool * 60_000:
-                    self.seen[key + s] = t; self.out.append({"kind": kind, "s": s, "note": note, "t": t})
+            for _, s, note, last, tag in sorted(lst, reverse=True)[:top]:
+                old = self.seen.get(key + s) or [0, 0, ""]
+                old = old if isinstance(old, list) else [old, 0, ""]
+                age = (t - old[0]) / 60_000
+                if kind == "mover":   # монета, що просто висить у списку, — раз на MOVER_COOL; раніше лише якщо ціна пішла на 12% чи памп змінився обвалом
+                    moved = (old[1] > 0 and abs(last / old[1] - 1) >= 0.12) or (old[2] not in ("", tag))
+                    fire = age > MOVER_COOL or (age > cool and moved)
+                else:
+                    fire = age > cool
+                if fire:
+                    self.seen[key + s] = [t, last, tag]; self.out.append({"kind": kind, "s": s, "note": note, "t": t})
         rows_ = liq if liq is not None else liq_rows(5)
         if rows_:
             agg = collections.defaultdict(lambda: [0.0, 0.0])
@@ -706,7 +715,7 @@ class Sensor:
                     self.out.append({"kind": "liq", "s": s, "t": t, "note": "сплеск ліквідацій за 5 хв: лонгів $%.0f тис., шортів $%.0f тис. (обсяг монети за добу $%.0f млн)" % (
                         L / 1e3, S / 1e3, m[0] / 1e6)})
         if len(self.seen) > 4000:
-            self.seen = {k: v for k, v in self.seen.items() if t - v < 6 * 3600_000}
+            self.seen = {k: v for k, v in self.seen.items() if t - (v[0] if isinstance(v, list) else v) < 24 * 3600_000}
 
     def drain(self):
         out = []
@@ -1037,7 +1046,7 @@ def hourly(st):
 def main():
     if not KEY:
         raise SystemExit("Немає CLAUDE_KEY у середовищі")
-    st = load_state(); mt = os.path.getmtime(__file__); t_news = t_tick = 0.0; sensor = Sensor(); sensor.start(); told = None
+    st = load_state(); mt = os.path.getmtime(__file__); t_news = t_tick = 0.0; sensor = Sensor(); sensor.seen.update(st.get("sensor_seen") or {}); sensor.start(); told = None   # пам'ять сенсора переживає перезапуск
     tg("🧠 Агент v1 запущено (паперовий режим). Трейдери: %s; сортування: %s; межа витрат на API $%.0f на добу." % (
         ", ".join(short(t) for t in TRADERS), short(TRIAGE), BUDGET))
     while True:
@@ -1064,6 +1073,10 @@ def main():
                     if st.get("halt_told") != day + why[:40]:
                         st["halt_told"] = day + why[:40]
                         tg("🧠 Агент призупинив виклики моделей на 30 хв: %s\nПозиції ведуться далі. Перевір баланс і ліміти на platform.claude.com." % why[:300])
+            try:   # що сенсор уже показував — у стан, щоб після перезапуску не розбирати ті самі монети вдруге
+                st["sensor_seen"] = {k: v for k, v in list(sensor.seen.items()) if now() - (v[0] if isinstance(v, list) else v) < 86_400_000}
+            except RuntimeError:
+                pass
             hourly(st); save_state(st)
         except SystemExit:
             raise
