@@ -16,7 +16,8 @@ def get(u, tries=5, pause=0.12):
         try:
             time.sleep(pause)
             with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30) as r:
-                return json.loads(r.read())
+                j = json.loads(r.read())
+                return None if isinstance(j, dict) and "error" in j else j
         except urllib.error.HTTPError as e:
             if e.code in (400, 404):
                 return None
@@ -34,7 +35,8 @@ def pt(s):
     return datetime.strptime(s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
 
 
-def upbit(base="https://api.upbit.com", name="upbit"):
+def upbit(base="https://api.upbit.com", name="upbit", iso=iso):
+    """Перша хвилина торгів нових пар KRW. iso — формат параметра to (Bithumb приймає лише корейський час без Z)."""
     out = []; M = get(base + "/v1/market/all") or []
     for m in sorted(x["market"] for x in M if x["market"].startswith("KRW-")):
         mo = get(base + "/v1/candles/months?market=%s&count=200" % m)
@@ -100,7 +102,7 @@ if __name__ == "__main__":
     if "upbit" in SRC:
         E = upbit(); print("upbit", len(E), flush=True)
     if "bithumb" in SRC:
-        E += upbit("https://api.bithumb.com", "bithumb"); print("bithumb", len(E), E[:3], flush=True)
+        E += upbit("https://api.bithumb.com", "bithumb", lambda d: (d + timedelta(hours=9)).strftime("%Y-%m-%dT%H:%M:%S")); print("bithumb", len(E), E[:3], flush=True)
     if "coinbase" in SRC:
         C = coinbase(); print("coinbase", len(C), flush=True)
     rows = []; log = []
