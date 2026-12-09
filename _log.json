@@ -1,0 +1,1910 @@
+{
+"finished": "2026-12-09T10:37:34Z",
+"upbit": 317,
+"coinbase": 0,
+"with_futures": 180,
+"log": [
+{
+"exch": "bithumb",
+"ticker": "0G",
+"t": "2025-09-22T10:35:00Z",
+"sym": "0GUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "2Z",
+"t": "2025-10-02T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "A8",
+"t": "2025-01-14T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ACE",
+"t": "2023-12-18T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ACU",
+"t": "2026-10-15T05:35:00Z",
+"sym": "ACUUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AEON",
+"t": "2026-07-29T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "AERO",
+"t": "2025-01-24T06:05:00Z",
+"sym": "AEROUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AGLD",
+"t": "2025-01-16T09:05:00Z",
+"sym": "AGLDUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AHT",
+"t": "2025-01-10T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "AI",
+"t": "2026-05-18T07:05:00Z",
+"sym": "AIUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AIA",
+"t": "2026-10-08T05:05:00Z",
+"sym": "AIAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AIOZ",
+"t": "2024-05-07T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "AKT",
+"t": "2024-04-23T11:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ALLO",
+"t": "2025-12-09T08:05:00Z",
+"sym": "ALLOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ALT",
+"t": "2024-11-14T07:05:00Z",
+"sym": "ALTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AMP",
+"t": "2025-04-04T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ANIME",
+"t": "2025-01-31T10:05:00Z",
+"sym": "ANIMEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "API3",
+"t": "2023-11-07T03:05:00Z",
+"sym": "API3USDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AR",
+"t": "2024-05-28T09:05:00Z",
+"sym": "ARUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ARDR",
+"t": "2025-01-23T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ARK",
+"t": "2024-01-25T07:05:00Z",
+"sym": "ARKUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ARX",
+"t": "2026-06-26T09:05:00Z",
+"sym": "ARXUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ASTER",
+"t": "2025-10-10T10:05:00Z",
+"sym": "ASTERUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AT",
+"t": "2026-10-21T13:05:00Z",
+"sym": "ATUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ATH",
+"t": "2024-08-14T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "AUCTION",
+"t": "2024-10-24T10:05:00Z",
+"sym": "AUCTIONUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AUDIO",
+"t": "2023-12-04T03:25:00Z",
+"sym": "AUDIOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AVA",
+"t": "2026-09-17T05:05:00Z",
+"sym": "AVAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AVAIL",
+"t": "2024-07-23T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "AVL",
+"t": "2025-03-07T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "AVNT",
+"t": "2025-09-15T04:35:00Z",
+"sym": "AVNTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "AXIS",
+"t": "2026-10-24T03:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "AZTEC",
+"t": "2026-02-20T07:35:00Z",
+"sym": "AZTECUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "B3",
+"t": "2025-05-28T09:05:00Z",
+"sym": "B3USDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BABY",
+"t": "2025-04-11T11:05:00Z",
+"sym": "BABYUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BANK",
+"t": "2026-07-27T06:05:00Z",
+"sym": "BANKUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BARD",
+"t": "2025-09-18T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "BASED",
+"t": "2026-04-21T08:05:00Z",
+"sym": "BASEDUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BB",
+"t": "2024-11-27T11:05:00Z",
+"sym": "BBUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BEAM",
+"t": "2024-10-24T09:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "BERA",
+"t": "2025-02-06T14:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "BICO",
+"t": "2024-11-25T06:05:00Z",
+"sym": "BICOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BIGTIME",
+"t": "2023-11-30T03:05:00Z",
+"sym": "BIGTIMEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BILL",
+"t": "2026-05-28T08:05:00Z",
+"sym": "BILLUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BIO",
+"t": "2025-08-19T08:05:00Z",
+"sym": "BIOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BIRB",
+"t": "2026-02-03T09:05:00Z",
+"sym": "BIRBUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BLEND",
+"t": "2026-04-29T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "BLESS",
+"t": "2026-12-02T09:05:00Z",
+"sym": "BLESSUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BLUE",
+"t": "2025-05-22T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "BMT",
+"t": "2025-03-18T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "BOB",
+"t": "2025-12-03T06:05:00Z",
+"sym": "BOBUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BONK",
+"t": "2024-05-16T09:05:00Z",
+"sym": "1000BONKUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BOUNTY",
+"t": "2025-01-17T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "BR",
+"t": "2026-10-06T10:05:00Z",
+"sym": "BRUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BRETT",
+"t": "2024-07-09T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "BREV",
+"t": "2026-01-07T06:05:00Z",
+"sym": "BREVUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BSB",
+"t": "2026-08-07T06:05:00Z",
+"sym": "BSBUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BTR",
+"t": "2025-09-25T06:05:00Z",
+"sym": "BTRUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "BTW",
+"t": "2026-11-27T13:05:00Z",
+"sym": "BTWUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "C",
+"t": "2025-07-29T08:05:00Z",
+"sym": "CUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "CAP",
+"t": "2026-06-30T05:05:00Z",
+"sym": "CAPUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "CARDS",
+"t": "2026-11-10T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "CARV",
+"t": "2024-10-29T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "CASHCAT",
+"t": "2026-10-08T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "CBK",
+"t": "2025-01-16T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "CC",
+"t": "2026-06-23T05:05:00Z",
+"sym": "CCUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "CFG",
+"t": "2026-03-04T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "CHECK",
+"t": "2026-07-23T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "CHIP",
+"t": "2026-04-21T13:05:00Z",
+"sym": "CHIPUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "COOKIE",
+"t": "2025-02-10T07:05:00Z",
+"sym": "COOKIEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "COW",
+"t": "2025-03-05T06:05:00Z",
+"sym": "COWUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "CP",
+"t": "2026-09-08T06:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "CPOOL",
+"t": "2025-10-22T07:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "CT",
+"t": "2026-10-19T10:05:00Z",
+"sym": "CTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "CTR",
+"t": "2026-06-09T09:05:00Z",
+"sym": "CTRUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "CVC",
+"t": "2024-03-14T05:05:00Z",
+"sym": "CVCUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "CYS",
+"t": "2026-03-12T08:05:00Z",
+"sym": "CYSUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "DATA",
+"t": "2025-02-13T09:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "DBR",
+"t": "2024-12-20T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "DEBIT",
+"t": "2026-09-10T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "DEEP",
+"t": "2025-01-08T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "DEXE",
+"t": "2025-12-19T07:05:00Z",
+"sym": "DEXEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "DKA",
+"t": "2025-01-17T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "DNA",
+"t": "2026-11-13T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "DOOD",
+"t": "2025-10-17T09:05:00Z",
+"sym": "DOODUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "DOS",
+"t": "2026-08-11T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "DRV",
+"t": "2026-07-14T11:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "EDEN",
+"t": "2025-12-16T08:35:00Z",
+"sym": "EDENUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "EDGE",
+"t": "2026-03-04T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "EDGEX",
+"t": "2026-05-07T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "EIGEN",
+"t": "2024-10-02T09:05:00Z",
+"sym": "EIGENUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ELSA",
+"t": "2026-01-29T09:05:00Z",
+"sym": "ELSAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ENA",
+"t": "2025-02-25T09:05:00Z",
+"sym": "ENAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ENS",
+"t": "2024-05-28T06:35:00Z",
+"sym": "ENSUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ENSO",
+"t": "2025-10-29T08:05:00Z",
+"sym": "ENSOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "EPT",
+"t": "2025-05-08T09:05:00Z",
+"sym": "EPTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ERA",
+"t": "2025-07-17T16:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ESP",
+"t": "2026-02-24T08:05:00Z",
+"sym": "ESPUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ETHFI",
+"t": "2024-09-05T09:05:00Z",
+"sym": "ETHFIUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "EUL",
+"t": "2025-09-05T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "EURC",
+"t": "2026-08-28T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "F",
+"t": "2024-12-10T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "FF",
+"t": "2025-09-29T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "FHE",
+"t": "2026-12-07T10:05:00Z",
+"sym": "FHEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "FIGHT",
+"t": "2026-12-03T05:05:00Z",
+"sym": "FIGHTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "FIL",
+"t": "2025-01-06T07:05:00Z",
+"sym": "FILUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "FLOCK",
+"t": "2025-05-30T10:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "FLUID",
+"t": "2025-09-26T10:05:00Z",
+"sym": "FLUIDUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "FOLD",
+"t": "2026-08-28T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "FORT",
+"t": "2025-06-19T08:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "G",
+"t": "2024-07-26T05:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "GAME2",
+"t": "2025-01-15T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "GAS",
+"t": "2024-01-31T03:05:00Z",
+"sym": "GASUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "GEOD",
+"t": "2026-07-27T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "GNO",
+"t": "2025-02-19T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "GPS",
+"t": "2026-02-24T10:05:00Z",
+"sym": "GPSUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "GRAM",
+"t": "2024-11-21T11:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "GRASS",
+"t": "2025-04-25T07:05:00Z",
+"sym": "GRASSUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "GRVT",
+"t": "2026-07-31T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "GTC",
+"t": "2024-02-07T06:05:00Z",
+"sym": "GTCUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "GWEI",
+"t": "2026-02-26T05:05:00Z",
+"sym": "GWEIUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "HAEDAL",
+"t": "2025-05-02T09:05:00Z",
+"sym": "HAEDALUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "HEMI",
+"t": "2025-09-24T10:35:00Z",
+"sym": "HEMIUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "HNT",
+"t": "2026-06-01T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "HOLO",
+"t": "2025-09-17T07:05:00Z",
+"sym": "HOLOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "HOME",
+"t": "2025-06-24T09:05:00Z",
+"sym": "HOMEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "HP",
+"t": "2025-01-16T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "HPP",
+"t": "2026-06-10T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "HUMA",
+"t": "2025-06-19T06:05:00Z",
+"sym": "HUMAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "HUNT",
+"t": "2024-03-14T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "HYPE",
+"t": "2026-11-10T07:35:00Z",
+"sym": "HYPEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "HYPER",
+"t": "2025-07-10T08:05:00Z",
+"sym": "HYPERUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ICNT",
+"t": "2026-07-07T08:05:00Z",
+"sym": "ICNTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ICP",
+"t": "2024-06-12T09:05:00Z",
+"sym": "ICPUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "IN",
+"t": "2025-10-17T07:05:00Z",
+"sym": "INUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "INIT",
+"t": "2025-05-30T09:05:00Z",
+"sym": "INITUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "IO",
+"t": "2024-08-07T09:05:00Z",
+"sym": "IOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "IOTA",
+"t": "2025-01-11T06:05:00Z",
+"sym": "IOTAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "IOTX",
+"t": "2023-12-04T06:05:00Z",
+"sym": "IOTXUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "IQ",
+"t": "2024-03-19T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "IRYS",
+"t": "2025-11-27T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "JTO",
+"t": "2024-09-05T08:05:00Z",
+"sym": "JTOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "JUP",
+"t": "2024-02-01T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "KAITO",
+"t": "2025-02-20T13:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "KAT",
+"t": "2026-03-26T10:05:00Z",
+"sym": "KATUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "KAVA",
+"t": "2024-01-23T07:05:00Z",
+"sym": "KAVAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "KERNEL",
+"t": "2025-04-16T07:05:00Z",
+"sym": "KERNELUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "KGEN",
+"t": "2026-10-12T10:35:00Z",
+"sym": "KGENUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "KITE",
+"t": "2025-11-03T13:20:00Z",
+"sym": "KITEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "KMNO",
+"t": "2025-09-19T09:05:00Z",
+"sym": "KMNOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "KNTQ",
+"t": "2026-11-19T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "LA",
+"t": "2025-06-05T10:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "LAYER",
+"t": "2025-02-12T00:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "LINEA",
+"t": "2025-09-10T16:35:00Z",
+"sym": "LINEAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "LISTA",
+"t": "2025-07-24T07:05:00Z",
+"sym": "LISTAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "LIT",
+"t": "2026-02-16T10:05:00Z",
+"sym": "LITUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "LSK",
+"t": "2024-02-06T08:05:00Z",
+"sym": "LSKUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MAGIC",
+"t": "2024-01-15T05:35:00Z",
+"sym": "MAGICUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MAGMA",
+"t": "2026-11-05T09:05:00Z",
+"sym": "MAGMAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MANTA",
+"t": "2024-01-18T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MANTRA",
+"t": "2026-03-03T09:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ME",
+"t": "2024-12-11T00:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MEGA",
+"t": "2026-04-30T11:05:00Z",
+"sym": "MEGAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MERL",
+"t": "2025-07-24T09:05:00Z",
+"sym": "MERLUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MET",
+"t": "2025-11-18T08:05:00Z",
+"sym": "METUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "META2",
+"t": "2026-08-04T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "METIS",
+"t": "2024-11-21T11:05:00Z",
+"sym": "METISUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MEW",
+"t": "2024-06-07T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MINA",
+"t": "2023-11-09T08:35:00Z",
+"sym": "MINAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MIRA",
+"t": "2025-09-26T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MMT",
+"t": "2025-11-04T12:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MNT",
+"t": "2024-02-13T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MOC",
+"t": "2023-11-27T03:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MOCA",
+"t": "2024-12-16T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MON",
+"t": "2025-11-24T15:05:00Z",
+"sym": "MONUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MOODENG",
+"t": "2024-12-16T07:05:00Z",
+"sym": "MOODENGUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MORPHO",
+"t": "2024-12-05T09:35:00Z",
+"sym": "MORPHOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "MOVE",
+"t": "2024-12-10T01:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MPLX",
+"t": "2026-07-03T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "MVL",
+"t": "2024-11-12T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "NEAR",
+"t": "2024-05-07T10:05:00Z",
+"sym": "NEARUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "NEO",
+"t": "2024-01-31T08:05:00Z",
+"sym": "NEOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "NEWT",
+"t": "2025-06-25T01:05:00Z",
+"sym": "NEWTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "NEX",
+"t": "2026-07-03T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "NEXO",
+"t": "2026-08-21T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "NIL",
+"t": "2025-03-25T12:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "NXPC",
+"t": "2025-05-15T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "O",
+"t": "2026-07-28T05:05:00Z",
+"sym": "OUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "OBT",
+"t": "2025-03-14T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ON",
+"t": "2026-11-24T06:05:00Z",
+"sym": "ONUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ONDO",
+"t": "2024-04-23T11:35:00Z",
+"sym": "ONDOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "OPEN",
+"t": "2025-09-10T08:05:00Z",
+"sym": "OPENUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "OPG",
+"t": "2026-05-22T05:05:00Z",
+"sym": "OPGUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ORCA",
+"t": "2025-03-28T07:05:00Z",
+"sym": "ORCAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ORDER",
+"t": "2024-12-03T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "OSMO",
+"t": "2023-12-26T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PARTI",
+"t": "2025-05-08T08:05:00Z",
+"sym": "PARTIUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PAXG",
+"t": "2025-03-21T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PCI",
+"t": "2024-07-15T13:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PEAQ",
+"t": "2025-01-02T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PENDLE",
+"t": "2023-11-17T03:05:00Z",
+"sym": "PENDLEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PENGU",
+"t": "2024-12-24T08:05:00Z",
+"sym": "PENGUUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PHA",
+"t": "2026-03-20T06:05:00Z",
+"sym": "PHAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PIEVERSE",
+"t": "2025-11-24T08:05:00Z",
+"sym": "PIEVERSEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PLUME",
+"t": "2025-03-05T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "POD",
+"t": "2026-10-06T11:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "POKT",
+"t": "2025-06-10T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "POLYX",
+"t": "2024-07-11T08:05:00Z",
+"sym": "POLYXUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PONKE",
+"t": "2024-11-19T08:05:00Z",
+"sym": "PONKEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PONS",
+"t": "2026-10-08T06:05:00Z",
+"sym": "PONSUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "POPCAT",
+"t": "2025-09-25T10:05:00Z",
+"sym": "POPCATUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PRL",
+"t": "2026-04-27T14:05:00Z",
+"sym": "PRLUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PROM",
+"t": "2026-08-24T04:05:00Z",
+"sym": "PROMUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PROMPT",
+"t": "2025-05-20T08:05:00Z",
+"sym": "PROMPTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PROS",
+"t": "2026-05-08T14:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PROVE",
+"t": "2025-08-06T05:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PUFFER",
+"t": "2024-11-25T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PUMP",
+"t": "2025-09-11T11:35:00Z",
+"sym": "PUMPUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PUMPBTC",
+"t": "2025-04-22T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PYBOBO",
+"t": "2026-10-21T05:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "PYTH",
+"t": "2024-02-27T09:05:00Z",
+"sym": "PYTHUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "PYUSD",
+"t": "2026-09-28T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "Q",
+"t": "2026-09-28T07:05:00Z",
+"sym": "QUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "QKC",
+"t": "2025-01-23T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "QUID",
+"t": "2026-08-04T14:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "RAD",
+"t": "2024-01-15T03:05:00Z",
+"sym": "RADUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "RAY",
+"t": "2024-11-19T08:05:00Z",
+"sym": "RAYUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "RE",
+"t": "2026-06-19T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "RECALL",
+"t": "2025-10-21T10:05:00Z",
+"sym": "RECALLUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "RED",
+"t": "2025-03-25T07:05:00Z",
+"sym": "REDUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "REZ",
+"t": "2025-04-01T07:05:00Z",
+"sym": "REZUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "RITUAL",
+"t": "2026-12-02T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "RLUSD",
+"t": "2026-07-29T08:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ROBO",
+"t": "2026-03-18T05:05:00Z",
+"sym": "ROBOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "RON",
+"t": "2024-12-13T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SAFE",
+"t": "2025-01-10T07:05:00Z",
+"sym": "SAFEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SAHARA",
+"t": "2025-06-26T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SANC",
+"t": "2026-11-24T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SAPIEN",
+"t": "2025-12-05T08:05:00Z",
+"sym": "SAPIENUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SC",
+"t": "2024-03-27T08:05:00Z",
+"sym": "SCUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SCR",
+"t": "2024-12-13T07:05:00Z",
+"sym": "SCRUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SD",
+"t": "2025-08-26T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SENT",
+"t": "2026-01-29T08:35:00Z",
+"sym": "SENTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SHELL",
+"t": "2025-02-28T09:05:00Z",
+"sym": "SHELLUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SIGN",
+"t": "2025-04-30T09:05:00Z",
+"sym": "SIGNUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SKL",
+"t": "2024-11-27T12:05:00Z",
+"sym": "SKLUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SKR",
+"t": "2026-01-22T07:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SKY",
+"t": "2024-10-16T07:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SLX",
+"t": "2026-06-01T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SOLV",
+"t": "2025-01-24T06:05:00Z",
+"sym": "SOLVUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SOMI",
+"t": "2025-10-01T06:35:00Z",
+"sym": "SOMIUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SONIC",
+"t": "2025-01-10T07:05:00Z",
+"sym": "SONICUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SOON",
+"t": "2025-05-23T11:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SPACE",
+"t": "2026-06-16T05:05:00Z",
+"sym": "SPACEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SPK",
+"t": "2025-06-17T10:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SPX",
+"t": "2026-06-16T08:05:00Z",
+"sym": "SPXUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SQD",
+"t": "2026-11-24T14:05:00Z",
+"sym": "SQDUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "STABLE",
+"t": "2025-12-11T08:05:00Z",
+"sym": "STABLEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "STRAX",
+"t": "2024-03-27T09:05:00Z",
+"sym": "STRAXUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "STRK",
+"t": "2024-02-20T13:45:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "SUPER",
+"t": "2025-10-02T08:05:00Z",
+"sym": "SUPERUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SWELL",
+"t": "2024-11-14T07:05:00Z",
+"sym": "SWELLUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SXT",
+"t": "2025-05-13T09:05:00Z",
+"sym": "SXTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "SYRUP",
+"t": "2025-06-27T08:05:00Z",
+"sym": "SYRUPUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "TAIKO",
+"t": "2024-07-09T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "TAO",
+"t": "2025-09-18T12:05:00Z",
+"sym": "TAOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "THE",
+"t": "2025-02-14T07:05:00Z",
+"sym": "THEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "THQ",
+"t": "2025-12-23T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "TOKAMAK",
+"t": "2024-11-12T11:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "TOSHI",
+"t": "2025-09-17T06:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "TOWNS",
+"t": "2025-08-13T06:05:00Z",
+"sym": "TOWNSUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "TRAC",
+"t": "2025-12-03T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "TRB",
+"t": "2026-08-12T05:05:00Z",
+"sym": "TRBUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "TREE",
+"t": "2025-08-08T09:05:00Z",
+"sym": "TREEUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "TRUMP",
+"t": "2025-01-21T10:35:00Z",
+"sym": "TRUMPUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "TRUST",
+"t": "2025-11-05T11:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "TURBO",
+"t": "2024-11-12T11:05:00Z",
+"sym": "TURBOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "UB",
+"t": "2026-08-06T04:05:00Z",
+"sym": "UBUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "UP",
+"t": "2026-05-13T14:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "US",
+"t": "2026-10-02T06:05:00Z",
+"sym": "USUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "USD1",
+"t": "2025-09-01T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "USDC",
+"t": "2023-12-09T03:05:00Z",
+"sym": "USDCUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "USDE",
+"t": "2026-01-14T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "USDG",
+"t": "2026-08-04T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "USDT",
+"t": "2023-12-07T03:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "USELESS",
+"t": "2026-09-08T05:05:00Z",
+"sym": "USELESSUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "VANA",
+"t": "2025-01-02T08:05:00Z",
+"sym": "VANAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "VERONA",
+"t": "2025-11-26T08:40:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "VIRTUAL",
+"t": "2024-11-29T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "VTHO",
+"t": "2025-01-31T10:05:00Z",
+"sym": "VTHOUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "VVV",
+"t": "2026-04-01T06:05:00Z",
+"sym": "VVVUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "W",
+"t": "2024-04-03T12:35:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "WAL",
+"t": "2025-03-27T12:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "WAXL",
+"t": "2024-01-08T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "WCT",
+"t": "2025-04-16T10:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "WET",
+"t": "2025-12-15T09:35:00Z",
+"sym": "WETUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "WIF",
+"t": "2025-06-10T07:05:00Z",
+"sym": "WIFUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "WLFI",
+"t": "2025-09-01T13:05:00Z",
+"sym": "WLFIUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "XAI",
+"t": "2024-06-05T09:05:00Z",
+"sym": "XAIUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "XAN",
+"t": "2025-10-07T12:05:00Z",
+"sym": "XANUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "XAUT",
+"t": "2026-01-01T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "XDP",
+"t": "2026-10-09T12:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "XPL",
+"t": "2025-09-29T10:05:00Z",
+"sym": "XPLUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "XTER",
+"t": "2025-05-29T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "XYO",
+"t": "2025-04-25T09:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "YB",
+"t": "2025-10-17T08:05:00Z",
+"sym": "YBUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "YGG",
+"t": "2024-01-08T09:05:00Z",
+"sym": "YGGUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ZAMA",
+"t": "2026-04-14T08:05:00Z",
+"sym": "ZAMAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ZBT",
+"t": "2025-10-17T13:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ZEST",
+"t": "2026-10-12T05:05:00Z",
+"sym": "ZESTUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ZETA",
+"t": "2024-05-16T10:05:00Z",
+"sym": "ZETAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ZK",
+"t": "2024-06-17T08:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ZKC",
+"t": "2025-09-15T14:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ZKP",
+"t": "2025-12-26T08:35:00Z",
+"sym": "ZKPUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ZORA",
+"t": "2025-10-21T09:35:00Z",
+"sym": "ZORAUSDT"
+},
+{
+"exch": "bithumb",
+"ticker": "ZRC",
+"t": "2025-01-13T07:05:00Z",
+"sym": null
+},
+{
+"exch": "bithumb",
+"ticker": "ZRO",
+"t": "2024-06-20T12:05:00Z",
+"sym": null
+}
+]
+}
