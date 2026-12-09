@@ -1,0 +1,551 @@
+{
+"finished": "2026-12-09T02:13:29Z",
+"days": 68,
+"events": 1053,
+"log": [
+{
+"day": "2021-05-01",
+"rows": 25062,
+"coins": 110,
+"cand": 7,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2021-06-01",
+"rows": 31467,
+"coins": 113,
+"cand": 8,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2021-07-01",
+"rows": 25846,
+"coins": 116,
+"cand": 9,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2021-08-01",
+"rows": 34829,
+"coins": 117,
+"cand": 24,
+"no_klines": 0,
+"events": 1
+},
+{
+"day": "2021-09-01",
+"rows": 23756,
+"coins": 123,
+"cand": 8,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2021-10-01",
+"rows": 28112,
+"coins": 128,
+"cand": 13,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2021-11-01",
+"rows": 42075,
+"coins": 132,
+"cand": 10,
+"no_klines": 0,
+"events": 1
+},
+{
+"day": "2021-12-01",
+"rows": 36300,
+"coins": 134,
+"cand": 12,
+"no_klines": 0,
+"events": 2
+},
+{
+"day": "2022-01-01",
+"rows": 12289,
+"coins": 135,
+"cand": 3,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-02-01",
+"rows": 18979,
+"coins": 137,
+"cand": 5,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-03-01",
+"rows": 30385,
+"coins": 138,
+"cand": 8,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-04-01",
+"rows": 48046,
+"coins": 142,
+"cand": 19,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-05-01",
+"rows": 28755,
+"coins": 144,
+"cand": 8,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-06-01",
+"rows": 46610,
+"coins": 142,
+"cand": 9,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-07-01",
+"rows": 22021,
+"coins": 139,
+"cand": 5,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-08-01",
+"rows": 23364,
+"coins": 139,
+"cand": 4,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-09-01",
+"rows": 17064,
+"coins": 141,
+"cand": 3,
+"no_klines": 1,
+"events": 0
+},
+{
+"day": "2022-10-01",
+"rows": 5816,
+"coins": 147,
+"cand": 2,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-11-01",
+"rows": 12841,
+"coins": 148,
+"cand": 3,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2022-12-01",
+"rows": 6177,
+"coins": 142,
+"cand": 3,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-01-01",
+"rows": 2413,
+"coins": 127,
+"cand": 0,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-02-01",
+"rows": 24495,
+"coins": 151,
+"cand": 6,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-03-01",
+"rows": 12249,
+"coins": 163,
+"cand": 3,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-04-01",
+"rows": 11895,
+"coins": 173,
+"cand": 3,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-05-01",
+"rows": 17018,
+"coins": 178,
+"cand": 5,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-06-01",
+"rows": 10034,
+"coins": 182,
+"cand": 2,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-07-01",
+"rows": 12427,
+"coins": 179,
+"cand": 1,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-08-01",
+"rows": 15190,
+"coins": 193,
+"cand": 9,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-09-01",
+"rows": 20127,
+"coins": 199,
+"cand": 5,
+"no_klines": 0,
+"events": 1
+},
+{
+"day": "2023-10-01",
+"rows": 15051,
+"coins": 203,
+"cand": 7,
+"no_klines": 0,
+"events": 2
+},
+{
+"day": "2023-11-01",
+"rows": 39551,
+"coins": 218,
+"cand": 6,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2023-12-01",
+"rows": 16756,
+"coins": 230,
+"cand": 2,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2024-01-01",
+"rows": 31253,
+"coins": 243,
+"cand": 4,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2024-02-01",
+"rows": 25605,
+"coins": 251,
+"cand": 6,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2024-03-01",
+"rows": 39801,
+"coins": 261,
+"cand": 6,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2024-04-01",
+"rows": 63098,
+"coins": 265,
+"cand": 46,
+"no_klines": 0,
+"events": 12
+},
+{
+"day": "2024-05-01",
+"rows": 51399,
+"coins": 269,
+"cand": 8,
+"no_klines": 0,
+"events": 1
+},
+{
+"day": "2024-06-01",
+"rows": 19761,
+"coins": 261,
+"cand": 3,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2024-07-01",
+"rows": 18742,
+"coins": 258,
+"cand": 2,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2024-08-01",
+"rows": 56225,
+"coins": 263,
+"cand": 6,
+"no_klines": 0,
+"events": 1
+},
+{
+"day": "2024-09-01",
+"rows": 34618,
+"coins": 277,
+"cand": 4,
+"no_klines": 0,
+"events": 1
+},
+{
+"day": "2024-10-01",
+"rows": 91618,
+"coins": 296,
+"cand": 37,
+"no_klines": 0,
+"events": 8
+},
+{
+"day": "2024-11-01",
+"rows": 42882,
+"coins": 302,
+"cand": 8,
+"no_klines": 0,
+"events": 3
+},
+{
+"day": "2024-12-01",
+"rows": 51028,
+"coins": 323,
+"cand": 12,
+"no_klines": 0,
+"events": 1
+},
+{
+"day": "2025-01-01",
+"rows": 33486,
+"coins": 340,
+"cand": 4,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2025-02-01",
+"rows": 93616,
+"coins": 357,
+"cand": 13,
+"no_klines": 0,
+"events": 3
+},
+{
+"day": "2025-03-01",
+"rows": 28587,
+"coins": 362,
+"cand": 4,
+"no_klines": 0,
+"events": 0
+},
+{
+"day": "2025-04-01",
+"rows": 34891,
+"coins": 380,
+"cand": 20,
+"no_klines": 0,
+"events": 25
+},
+{
+"day": "2025-05-01",
+"rows": 31770,
+"coins": 394,
+"cand": 26,
+"no_klines": 2,
+"events": 4
+},
+{
+"day": "2025-06-01",
+"rows": 30753,
+"coins": 422,
+"cand": 35,
+"no_klines": 0,
+"events": 10
+},
+{
+"day": "2025-07-01",
+"rows": 45722,
+"coins": 441,
+"cand": 45,
+"no_klines": 0,
+"events": 22
+},
+{
+"day": "2025-08-01",
+"rows": 76761,
+"coins": 463,
+"cand": 139,
+"no_klines": 1,
+"events": 163
+},
+{
+"day": "2025-09-01",
+"rows": 73974,
+"coins": 481,
+"cand": 89,
+"no_klines": 1,
+"events": 104
+},
+{
+"day": "2025-10-01",
+"rows": 61585,
+"coins": 498,
+"cand": 59,
+"no_klines": 4,
+"events": 28
+},
+{
+"day": "2025-11-01",
+"rows": 44068,
+"coins": 524,
+"cand": 34,
+"no_klines": 1,
+"events": 12
+},
+{
+"day": "2025-12-01",
+"rows": 106417,
+"coins": 533,
+"cand": 116,
+"no_klines": 1,
+"events": 151
+},
+{
+"day": "2026-01-01",
+"rows": 40994,
+"coins": 534,
+"cand": 30,
+"no_klines": 0,
+"events": 23
+},
+{
+"day": "2026-02-01",
+"rows": 59637,
+"coins": 547,
+"cand": 40,
+"no_klines": 1,
+"events": 12
+},
+{
+"day": "2026-03-01",
+"rows": 34660,
+"coins": 547,
+"cand": 36,
+"no_klines": 0,
+"events": 14
+},
+{
+"day": "2026-04-01",
+"rows": 48237,
+"coins": 562,
+"cand": 43,
+"no_klines": 2,
+"events": 27
+},
+{
+"day": "2026-05-01",
+"rows": 34796,
+"coins": 530,
+"cand": 34,
+"no_klines": 0,
+"events": 43
+},
+{
+"day": "2026-06-01",
+"rows": 53845,
+"coins": 594,
+"cand": 72,
+"no_klines": 1,
+"events": 100
+},
+{
+"day": "2026-07-01",
+"rows": 50134,
+"coins": 632,
+"cand": 67,
+"no_klines": 0,
+"events": 105
+},
+{
+"day": "2026-08-01",
+"rows": 28842,
+"coins": 600,
+"cand": 49,
+"no_klines": 0,
+"events": 46
+},
+{
+"day": "2026-09-01",
+"rows": 35503,
+"coins": 677,
+"cand": 59,
+"no_klines": 3,
+"events": 35
+},
+{
+"day": "2026-10-01",
+"rows": 30999,
+"coins": 676,
+"cand": 58,
+"no_klines": 1,
+"events": 31
+},
+{
+"day": "2026-11-01",
+"rows": 23283,
+"coins": 569,
+"cand": 37,
+"no_klines": 0,
+"events": 30
+},
+{
+"day": "2026-12-01",
+"rows": 38164,
+"coins": 707,
+"cand": 54,
+"no_klines": 0,
+"events": 31
+}
+]
+}
