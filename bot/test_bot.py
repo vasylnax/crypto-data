@@ -2,7 +2,8 @@
 import os, tempfile, json, time
 os.environ["BOT_STATE_DIR"] = tempfile.mkdtemp(); os.environ["CAPITAL"] = "200"; os.environ["MAX_POS"] = "4"; os.environ["DAILY_LOSS"] = "6"
 import bot as B
-B.upbit_get = lambda path: None            # тести в мережу не ходять
+B.upbit_get = lambda path, base=None: None            # тести в мережу не ходять
+B.bithumb_get = lambda path: None
 
 class Fake:
     def __init__(self): self.px = {}; self.orders = {}; self.pos = {}; self.prot = {}; self.net = {}; self.n = 0; self.fail_protect = False; self.log = []; self.done = set()
@@ -229,8 +230,11 @@ it = dict(rule="UP", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T
 r = B.paper_step(it, mkc([(1.10, 0.84, 0.9)]), B.now()); assert r and r["reason"] == "тейк" and abs(r["pnl_pct"] - 14.75) < 1e-6, r
 it = dict(rule="UP", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
 r = B.paper_step(it, mkc([(1.05, 0.95, 0.97)] * 30), B.now()); assert r and r["reason"] == "час" and r["t_close"] - T <= 25 * 3600_000, r
+B.ALLF["FFFUSDT"] = (7.0, old); f0 = up_fetch(["BTC", "ETH"], {}); B.upbit_starts(st, f0, up_fetch(["BTC"], {}))                              # Bithumb: окремий список пар і правило BH
+B.upbit_starts(st, f0, up_fetch(["BTC", "FFF"], {"FFF": c1(15)})); assert B.UPB == [("FFFUSDT", 7.0, 15, "BH")], B.UPB
+new = B.paper_signals(st); assert [(x["rule"], x["s"]) for x in new] == [("BH", "FFFUSDT")] and B.PAPER_RULES["BH"]["stop"] == 0.15
 B.UPB[:] = []; json.loads(json.dumps(st))
-print("паперовий облік старту на Upbit: ок")
+print("паперовий облік старту на Upbit і Bithumb: ок")
 
 # ---- оновлення: код, стягнутий вручну (файл новіший за процес), теж вважається оновленням
 import subprocess as _sp, os as _os, types as _types

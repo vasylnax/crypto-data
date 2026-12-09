@@ -41,7 +41,7 @@ WATCH = []          # останній список спостереження �
 DELIST = []         # монети з оголошеним делістингом ф'ючерсу: (символ, ціна, час закриття)
 NEWL = []           # нові ф'ючерси: (символ, ціна, час початку торгів)
 ALLF = {}           # усі ф'ючерси зі скану: символ -> (ціна, час початку торгів)
-UPB = []            # монети, якими щойно почали торгувати за вони на Upbit: (символ ф'ючерсу, ціна, хвилин від старту)
+UPB = []            # монети, якими щойно почали торгувати за вони на Upbit чи Bithumb: (символ ф'ючерсу, ціна, хвилин від старту, правило)
 PAPER = os.path.join(SDIR, "paper.jsonl")   # паперові угоди (без грошей)
 SIGNALS = os.path.join(SDIR, "signals.jsonl")   # усі сигнали сканів: і взяті, і пропущені (з причиною)
 V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмикаються лише командою /v2 (див. research/HYPOTHESES.md, 09.12.2026)
@@ -476,23 +476,36 @@ PAPER_RULES = {
     "DL": {"side": -1, "stop": 0.30, "trail": 0, "hold": 10 ** 6, "fee": 0.002},      # шорт після оголошення делістингу, до кінця торгів
     "NL": {"side": -1, "stop": 0.08, "tp": 0.12, "trail": 0, "hold": 72, "fee": 0.001},  # новий ф'ючерс: шорт через 24 год після початку торгів
     "UP": {"side": -1, "stop": 0.15, "tp": 0.15, "trail": 0, "hold": 24, "fee": 0.0025},  # старт торгів KRW-пари на Upbit: шорт ф'ючерсу (HYPOTHESES.md, 09.12.2026; фандинг у результат не входить)
+    "BH": {"side": -1, "stop": 0.15, "tp": 0.15, "trail": 0, "hold": 24, "fee": 0.0025},  # те саме для Bithumb (ефект удвічі слабший: +1.5…1.8% проти +2.7…2.9%)
     "SD": {"side": 1, "stop": 0.10, "trail": 0.25, "hold": 168, "fee": 0.001},         # серійна: лімітка -5% від ціни сигналу, чекати 24 год
     "SB": {"side": 1, "stop": 0.15, "trail": 0.30, "hold": 168, "fee": 0.001},         # серійна: пробій максимуму 72 год +1%, чекати 24 год
 }
 
 
-def upbit_get(path):
+def upbit_get(path, base="https://api.upbit.com"):
     try:
-        with urllib.request.urlopen(urllib.request.Request("https://api.upbit.com" + path, headers={"User-Agent": "Mozilla/5.0 altbot", "Accept": "application/json"}), timeout=10) as r:
+        with urllib.request.urlopen(urllib.request.Request(base + path, headers={"User-Agent": "Mozilla/5.0 altbot", "Accept": "application/json"}), timeout=10) as r:
             return json.loads(r.read())
     except Exception:  # noqa: BLE001
         return None
 
 
-def upbit_starts(st, fetch=None):
-    """Нові пари KRW на Upbit, якими почали торгувати не раніше ніж 4 год тому (час першої хвилинної свічки), і які мають ф'ючерс на Binance старший за добу → UPB.
-    Перший виклик лише запам'ятовує наявні пари. Якщо Upbit недоступна — тихо нічого не робить."""
-    fetch = fetch or upbit_get; UPB[:] = []; u = st.setdefault("paper", {"items": [], "seen": {}, "dl_init": False}).setdefault("upbit", {"known": None, "wait": {}}); t = now()
+def bithumb_get(path):
+    return upbit_get(path, "https://api.bithumb.com")
+
+
+def upbit_starts(st, fetch=None, fetch_bh=None):
+    """Корейські біржі Upbit (правило UP) і Bithumb (правило BH): нові пари KRW → UPB. Якщо біржа недоступна — тихо нічого не робить."""
+    UPB[:] = []
+    kr_starts(st, "upbit", "UP", fetch or upbit_get)
+    if fetch_bh or not fetch:
+        kr_starts(st, "bithumb", "BH", fetch_bh or bithumb_get)
+
+
+def kr_starts(st, key, rule, fetch):
+    """Нові пари KRW, якими почали торгувати не раніше ніж 4 год тому (час першої хвилинної свічки) і які мають ф'ючерс на Binance старший за добу → UPB.
+    Перший виклик лише запам'ятовує наявні пари."""
+    u = st.setdefault("paper", {"items": [], "seen": {}, "dl_init": False}).setdefault(key, {"known": None, "wait": {}}); t = now()
     m = fetch("/v1/market/all")
     if not isinstance(m, list) or len(m) < 50:
         return
@@ -514,9 +527,9 @@ def upbit_starts(st, fetch=None):
             continue
         u["wait"].pop(tk); late = (t - t0) / 60000
         sym = next((x for x in (tk + "USDT", "1000" + tk + "USDT", "1000000" + tk + "USDT") if x in ALLF and ALLF[x][1] < t0 - 86400_000), None)
-        log("upbit: старт торгів KRW-%s, %d хв тому; ф'ючерс: %s" % (tk, late, sym or "немає або молодший за добу"))
+        log("%s: старт торгів KRW-%s, %d хв тому; ф'ючерс: %s" % (key, tk, late, sym or "немає або молодший за добу"))
         if sym and len(c) < 200 and late <= 240:                      # 200 хвилинних свічок = перша хвилина торгів уже за межами відповіді, старт невідомий
-            UPB.append((sym, ALLF[sym][0], round(late)))
+            UPB.append((sym, ALLF[sym][0], round(late), rule))
 
 
 def paper_signals(st):
@@ -535,8 +548,8 @@ def paper_signals(st):
     for s, px, ob in NEWL:
         if 24 * 3600_000 <= t - ob < 30 * 3600_000:
             add("NL", s, state="open", entry=px, t_open=t, peak=px)
-    for s, px, late in UPB:
-        add("UP", s, state="open", entry=px, t_open=t, peak=px, sig={"upbit_late_min": late})
+    for s, px, late, rule in UPB:
+        add(rule, s, state="open", entry=px, t_open=t, peak=px, sig={"upbit_late_min": late})
     for w in WATCH:
         if w.get("delist") or not w.get("serial"):
             continue
@@ -598,7 +611,7 @@ def paper_run(api, st, tg):
                     tg("📝 Папір %s %s закрито: %+.1f%% (%s)" % (rec["rule"], rec["s"], rec["pnl_pct"], rec["reason"]))
             if it["state"] in ("closed", "expired"):
                 pp["items"].remove(it)
-        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій", "NL": "шорт нового лістингу (+24 год)", "UP": "шорт після старту торгів на Upbit"}
+        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій", "NL": "шорт нового лістингу (+24 год)", "UP": "шорт після старту торгів на Upbit", "BH": "шорт після старту торгів на Bithumb"}
         for it in new:
             if it["state"] == "open":
                 tg("📝 Папір (без грошей): %s %s по %s, стоп %d%%" % (names[it["rule"]], it["s"], it["entry"], PAPER_RULES[it["rule"]]["stop"] * 100))
