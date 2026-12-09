@@ -32,15 +32,20 @@ case "${1:-}" in
     if runtest; then systemctl start altbot; echo; echo "Бот працює на реальних грошах: ліміт \$$CAP, до $MP позицій."
     else cp "$ENVF.bak" "$ENVF"; systemctl start altbot; echo; echo "ПЕРЕВІРКА НЕ ПРОЙШЛА — бот повернуто в попередній режим. Скинь цей текст у чат."; exit 1; fi ;;
   budget)
-    CUR=$(grep -E '^(CAPITAL|MAX_POS)=' "$ENVF" | tr '\n' ' ')
+    CUR=$(grep -E '^(CAPITAL|MAX_POS|LEVERAGE|TRADE_USD)=' "$ENVF" | tr '\n' ' ')
+    CL=$(grep -E '^LEVERAGE=' "$ENVF" | cut -d= -f2 || true); CL=${CL:-2}
     echo "Зараз: $CUR"
     read -rp "CAPITAL — максимум сумарних позицій, \$: " CAP </dev/tty
     read -rp "MAX_POS — скільки позицій одночасно: " MP </dev/tty
-    case "$CAP$MP" in ''|*[!0-9]*) echo "Потрібні два цілі числа. Нічого не змінено."; exit 1 ;; esac
+    read -rp "Плече нових позицій (ізольоване, стоп однаково 8% за ціною) [$CL]: " LV </dev/tty; LV=${LV:-$CL}
+    case "$CAP$MP$LV" in ''|*[!0-9]*) echo "Потрібні цілі числа. Нічого не змінено."; exit 1 ;; esac
+    if [ "$LV" -lt 1 ] || [ "$LV" -gt 5 ]; then echo "Плече від 1 до 5. Нічого не змінено."; exit 1; fi
     cp "$ENVF" "$ENVF.bak"; chmod 600 "$ENVF.bak"
-    setv CAPITAL "$CAP"; setv MAX_POS "$MP"; systemctl restart altbot
-    echo "Готово: ліміт \$$CAP, до $MP позицій, угода \$$((CAP / MP)), денний ліміт втрат \$$((CAP / 20)). Відкриті позиції не змінюються; новий розмір — для нових угод."
-    echo "На ф'ючерсному гаманці субакаунта має бути не менше \$$((CAP / 2 + CAP / 10)) (плече 2x + запас)." ;;
+    setv CAPITAL "$CAP"; setv MAX_POS "$MP"; setv LEVERAGE "$LV"; systemctl restart altbot
+    TU=$(grep -E '^TRADE_USD=' "$ENVF" | cut -d= -f2 || true); TU=${TU:-$((CAP / MP))}
+    DL=$(grep -E '^DAILY_LOSS=' "$ENVF" | cut -d= -f2 || true); DL=${DL:-$((CAP / 20))}
+    echo "Готово: ліміт \$$CAP, до $MP позицій, угода \$$TU, плече нових позицій ${LV}x, денний ліміт втрат \$$DL. Відкриті позиції не змінюються (у них лишається старе плече)."
+    echo "Застава на всі позиції: \$$((CAP / LV)) + запас \$$((CAP / 10)) = на ф'ючерсному гаманці субакаунта треба \$$((CAP / LV + CAP / 10)). Якщо менше — зайві заявки біржа відхилить, бот просто пропустить вхід." ;;
   agent)
     CURK=$(grep -E '^CLAUDE_KEY=' "$ENVF" | cut -d= -f2- || true)
     if [ -n "$CURK" ]; then read -rsp "Claude API key: Enter — лишити збережений, або встав новий (не показується): " K </dev/tty; echo; K=${K:-$CURK}
