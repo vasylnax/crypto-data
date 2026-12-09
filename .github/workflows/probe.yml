@@ -15,8 +15,26 @@ jobs:
                   with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t) as r: return r.status, r.read()
               except urllib.error.HTTPError as e: return e.code, e.read()[:300]
               except Exception as e: return str(e)[:80], b""
-          B="https://api.bithumb.com/v1/candles/"
-          for u in (B+"months?market=KRW-BTC&count=3", B+"months?market=KRW-PUFFER&count=200", B+"days?market=KRW-BTC&count=3", B+"days?market=KRW-BTC&count=3&to=2025-03-01T00:00:00Z", B+"days?market=KRW-BTC&count=3&to=2025-03-01%2000:00:00",
-                    B+"days?market=KRW-BTC&count=3&to=2025-03-01T00:00:00", B+"minutes/60?market=KRW-BTC&count=2&to=2025-03-01%2000:00:00", B+"minutes/1?market=KRW-BTC&count=2&to=2025-03-01%2000:00:00", B+"minutes/1?market=KRW-BTC&count=2"):
-              c, b = get(u); print("URL", u[27:], c, len(b), b[:330])
+          import time
+          def post(body, t=60):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request("https://api.hyperliquid.xyz/info", data=json.dumps(body).encode(), headers={"Content-Type":"application/json"}), timeout=t) as r: return r.status, r.read()
+              except urllib.error.HTTPError as e: return e.code, e.read()[:200]
+              except Exception as e: return str(e)[:80], b""
+          c, b = get("https://stats-data.hyperliquid.xyz/Mainnet/leaderboard", 120); print("LEADERBOARD", c, len(b))
+          rows = []
+          try:
+              j = json.loads(b); rows = j.get("leaderboardRows", j) if isinstance(j, dict) else j; print("  rows", len(rows)); print("  sample", json.dumps(rows[0])[:700])
+              def perf(r, w, k): return float(dict(r["windowPerformances"])[w][k])
+              big = sorted(rows, key=lambda r: -perf(r, "allTime", "pnl"))[:5]
+              for r in big: print("  top allTime", r["ethAddress"], "acct $%.0f" % float(r["accountValue"]), {w: round(perf(r, w, "pnl")) for w in ("day","week","month","allTime")})
+              n = sum(1 for r in rows if perf(r, "allTime", "pnl") > 1e6 and perf(r, "month", "pnl") > 0); print("  wallets with allTime pnl > $1M and positive month:", n)
+          except Exception as e: print("  parse error", repr(e)[:200], b[:200])
+          if rows:
+              a = sorted(rows, key=lambda r: -float(dict(r["windowPerformances"])["allTime"]["pnl"]))[3]["ethAddress"]
+              c, b = post({"type": "clearinghouseState", "user": a}); print("STATE", c, len(b)); j = json.loads(b)
+              print("  positions", [(p["position"]["coin"], p["position"]["szi"], p["position"].get("positionValue")) for p in j.get("assetPositions", [])][:8])
+              c, b = post({"type": "userFillsByTime", "user": a, "startTime": int((time.time() - 400 * 86400) * 1000), "endTime": int((time.time() - 390 * 86400) * 1000)}); print("FILLS 400d ago", c, len(b), b[:300])
+              c, b = post({"type": "userFills", "user": a}); f = json.loads(b); print("FILLS latest", c, len(f), "oldest", min(x["time"] for x in f) if f else None, "sample", json.dumps(f[0])[:300] if f else None)
+              c, b = post({"type": "portfolio", "user": a}); print("PORTFOLIO", c, len(b), b[:300])
           PY
