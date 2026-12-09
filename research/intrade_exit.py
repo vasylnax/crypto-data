@@ -1,6 +1,6 @@
 """Чи дає щось ранній вихід з угоди бота v2: вартість «тримати далі» в контрольних точках. Рахує на годинних даних тим самим рушієм, що й таблиця угод."""
-import sys, os, pickle; sys.path.insert(0, 'research')
-import numpy as np, pandas as pd, replay_sets as RS, warnings; warnings.filterwarnings('ignore')
+import sys; sys.path.insert(0, 'research')
+import numpy as np, pandas as pd, warnings; warnings.filterwarnings('ignore')
 T = pd.read_pickle('/tmp/trades3y.pkl'); V = T[(T.S1b == 1) & (T.oiusd < 11e6)].copy(); T0 = 495240
 DIRS = ('/tmp/bth_y3', '/tmp/bth_y2', '/tmp/bth_local'); import bth_lib as L; _C = {}
 def hy(sym, yi):
