@@ -6,7 +6,7 @@ import gzip, json, os, sys, time, urllib.parse, urllib.request
 OUT = "/tmp/ark"; os.makedirs(OUT, exist_ok=True)
 KEY = os.environ.get("ARKHAM_KEY", ""); BASE = "https://api.arkm.com"
 SPENT = {"calls": 0, "rows": 0, "credits": 0}; LAST = [0.0]
-BUDGET = int(os.environ.get("ARK_BUDGET", "150000"))          # стеля кредитів на один запуск
+BUDGET = int(os.environ.get("ARK_BUDGET", "6000"))          # стеля кредитів на один запуск
 COST = {"/transfers/histogram": ("call", 4), "/transfers": ("row", 2), "/token/top_flow": ("call", 10), "/token/holders": ("call", 30),
         "/token/volume": ("call", 3), "/flow": ("call", 3), "/intelligence": ("call", 1), "/chains": ("call", 0), "/tag": ("call", 1)}
 
@@ -115,8 +115,37 @@ def probe3():
     json.dump({"spent": SPENT, "res": res}, open(OUT + "/_probe.json", "w"), ensure_ascii=False, indent=1)
 
 
+def run():
+    """Добові потоки на біржі та з бірж для монет із research/ark_plan.json. Вихід: flows.json.gz {монета: {token, flows: {мережа: [[доба, in, out], …]}}}."""
+    plan = json.load(open("research/ark_plan.json")); out = {}; miss = []
+    for k, it in enumerate(plan):
+        try:
+            sr = get("/intelligence/search", heavy=False, query=it["q"])
+            tok = next((m["value"] for m in sr.get("bestMatches", []) if m.get("type") == "token" and str(m["value"].get("symbol", "")).lower() == it["q"].lower() and m["value"].get("deployments")), None)
+            if not tok:
+                miss.append(it["sym"]); continue
+            fl = {}
+            for dep in tok["deployments"][:3]:
+                try:
+                    v = get("/token/volume/%s/%s" % (dep["chain"], dep["address"]), timeLast="1100d", granularity="1d")
+                    fl[dep["chain"]] = [[x["time"][:10], round(x.get("inUSD") or 0), round(x.get("outUSD") or 0)] for x in v]
+                except Exception as e:  # noqa: BLE001
+                    if "budget" in str(e):
+                        raise
+            out[it["sym"]] = {"name": tok.get("name"), "price": tok.get("price"), "deps": [[d.get("chain"), d.get("address")] for d in tok["deployments"][:3]], "flows": fl}
+        except RuntimeError as e:
+            if "budget" in str(e):
+                print("ліміт кредитів на запуск", flush=True); break
+            miss.append(it["sym"])
+        except Exception:  # noqa: BLE001
+            miss.append(it["sym"])
+        if k % 40 == 0:
+            print(k, len(out), len(miss), SPENT, flush=True)
+    save("flows", {"t": int(time.time()), "tokens": out, "missing": miss}); print("готово: знайдено", len(out), "не знайдено", len(miss), SPENT)
+
+
 if __name__ == "__main__":
     if not KEY:
         print("ARKHAM_KEY не задано: додайте секрет у GitHub → Settings → Secrets → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "probe2": probe2, "probe3": probe3}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "probe3": probe3, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump({"finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "spent": SPENT}, open(OUT + "/_log.json", "w"))
