@@ -613,7 +613,7 @@ def l1_scan(api, syms, dk, tick, info):
             mp = max(r72)
             soi = float(oi[-1].get("sumOpenInterest") or 0); sup = float(oi[-1].get("CMCCirculatingSupply") or 0)
             om = soi / sup if sup > 0 else 0.0                                  # OI / монет в обігу = OI $ / капіталізація
-            if lo90r >= L1["lo90"] and mp <= L1["pump"] and om >= L1["om"]:
+            if lo90r >= L1["lo90"] and mp <= L1["pump"] and L1["om"] <= om <= 5:       # OI > 5 капіталізацій — зламані дані про монети в обігу (на історії: акції AXTI, SOXS, MRNA)
                 lu, ld, lr = liq_ratio(k[-200:], oi)
                 if lr > L1["liq"]:
                     bk = book(api, s, float(tick[s]["quoteVolume"]))                  # стакан — лише в журнал (на історії ознака непевна, 10.12.2026)

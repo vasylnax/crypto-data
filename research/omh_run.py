@@ -4,6 +4,8 @@ import numpy as np, pandas as pd
 import bth_lib as L, trap_run as TP
 from oml_run import EX, EXN, long_out, tweek
 from search_run import T_L
+_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'liq_run.py')).read()
+exec("W=168; LEV=(10,25,50)\n" + _src.split("W=168; LEV=(10,25,50)")[1].split("def first(")[0])
 
 
 DEAD = set()
@@ -40,12 +42,13 @@ def main():
         TF = TP.feats(s, 2); lo90 = (df.c / df.l.rolling(2160, min_periods=1500).min() - 1).values
         ok = (t >= T_L) & (qv >= 3e6) & np.isfinite(c) & (t <= t.max() - 340)
         h, l, cv, fr = (df[k].values.astype(np.float64) for k in ('h', 'l', 'c', 'fr'))
+        lu, ld = liq(df); lr = lu / (ld + 1e-9)
         free = -1
         for i in np.flatnonzero(ok & (np.nan_to_num(om) >= 0.2)):
             if i < free:
                 continue
             free = i + 168
-            rows.append(dict(s=s, t=int(t[i]), om=om[i], mp=TP_val(TF, 'maxpump90', t[i]), lo=lo90[i],
+            rows.append(dict(s=s, t=int(t[i]), om=om[i], mp=TP_val(TF, 'maxpump90', t[i]), lo=lo90[i], liq=lr[i],
                              r0=long_out(h, l, cv, fr, i, *EX[J[0]]), rA=long_out(h, l, cv, fr, i, *EX[J[1]])))
     D = pd.DataFrame(rows); mid = D.t.median(); D['p'] = np.where(D.t < mid, 2, 3); D['dead'] = D.s.isin(DEAD)
     A = D[(D.mp <= 0.895) & (D.lo >= 0.865)]
@@ -53,7 +56,9 @@ def main():
           % (len(DEAD), A.dead.sum(), A.rA[A.dead].mean() * 100 if A.dead.any() else float('nan'), (~A.dead).sum(), A.rA[~A.dead].mean() * 100))
     print('подій OI/кап >= 0.2 (історична кап.): %d, монет %d' % (len(D), D.s.nunique()))
     for lab, m, col in (('усі події, стоп 50 / без тейка / 14 діб', D.r0 > -9, 'r0'), ('без пампу > +90% за 90 днів', D.mp <= 0.895, 'r0'),
-                        ('кандидат A, стоп 50 / без тейка', (D.mp <= 0.895) & (D.lo >= 0.865), 'r0'), ('кандидат A, стоп 30 / тейк 100%', (D.mp <= 0.895) & (D.lo >= 0.865), 'rA')):
+                        ('кандидат A, стоп 50 / без тейка', (D.mp <= 0.895) & (D.lo >= 0.865), 'r0'), ('кандидат A, стоп 30 / тейк 100%', (D.mp <= 0.895) & (D.lo >= 0.865), 'rA'),
+                        ('A + карта ліквідацій (L1 у боті)', (D.mp <= 0.895) & (D.lo >= 0.865) & (D.liq > 0.39), 'rA'),
+                        ('  те саме, лише мертві/малі монети', (D.mp <= 0.895) & (D.lo >= 0.865) & (D.liq > 0.39) & D.dead, 'rA')):
         x = D[m & D[col].notna()]
         per = ' | '.join('П%d %d угод %+.1f%%' % (p, (x.p == p).sum(), x[col][x.p == p].mean() * 100) for p in (2, 3))
         v = x[col].sort_values()

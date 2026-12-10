@@ -337,7 +337,8 @@ N = 2600; steady = [1.0 * _m.exp(_m.log(2.2) * i / (N - 1)) for i in range(N)]  
 pumped = list(steady); pumped[N - 700:] = [x * 2.0 for x in pumped[N - 700:]]                       # стрибок x2 за годину ~29 днів тому
 flat = [1.0] * N
 ser = {"GOODUSDT": steady, "PUMPDUSDT": pumped, "LOWOIUSDT": steady, "FLATLUSDT": flat}
-sup = {"GOODUSDT": (300, 1000), "PUMPDUSDT": (300, 1000), "LOWOIUSDT": (100, 1000), "FLATLUSDT": (300, 1000)}
+sup = {"GOODUSDT": (300, 1000), "PUMPDUSDT": (300, 1000), "LOWOIUSDT": (100, 1000), "FLATLUSDT": (300, 1000), "BROKENUSDT": (300000, 1000)}
+ser["BROKENUSDT"] = steady                                                                                          # OI у 300 разів більший за капіталізацію — зламані дані
 inf = {s: {"tick": "0.0001", "step": "1", "min_notional": 5, "delist": False} for s in ser}
 dk = {s: [[0, x, x, x * 0.99, x] for x in c[-2160::24]] for s, c in ser.items()}
 tk = {s: {"lastPrice": str(c[-1]), "quoteVolume": "9000000"} for s, c in ser.items()}
