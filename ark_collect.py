@@ -144,8 +144,37 @@ def run():
     save("flows", {"t": int(time.time()), "tokens": out, "missing": miss}); print("готово: знайдено", len(out), "не знайдено", len(miss), SPENT)
 
 
+def token():
+    """Розбір однієї монети: ARK_SYM (напр. IOTX). Потоки на біржі та з бірж (60 діб по добі, 7 діб по годині), топ-потоки за 7 діб,
+    топ-власники, найбільші перекази на біржі та з бірж за 7 діб. Мітки витрачаються лише на search, top_flow, holders, transfers."""
+    sym = os.environ.get("ARK_SYM", "IOTX"); D = 86400_000; now = int(time.time() * 1000); res = {"sym": sym, "t": now}
+    def t(name, f):
+        try:
+            res[name] = f()
+        except Exception as e:  # noqa: BLE001
+            res[name] = "ERR " + str(e)[:300]
+        print(name, json.dumps(res[name], ensure_ascii=False)[:400], flush=True)
+    t("chains", lambda: get("/chains", heavy=False))
+    sr = get("/intelligence/search", heavy=False, query=sym)
+    tok = next((m["value"] for m in sr.get("bestMatches", []) if m.get("type") == "token" and str(m["value"].get("symbol", "")).lower() == sym.lower() and m["value"].get("deployments")), None)
+    if not tok:
+        res["err"] = "token not found"; save("token_" + sym, res); print("не знайдено"); return
+    res["token"] = {k: tok.get(k) for k in ("id", "name", "symbol", "price", "deployments")}; print("token", json.dumps(res["token"])[:600], flush=True)
+    for dep in tok["deployments"][:3]:
+        chain, addr = dep.get("chain"), dep.get("address")
+        if not chain or not addr:
+            continue
+        t(chain + "_vol_1d", lambda: [[x["time"][:10], round(x.get("inUSD") or 0), round(x.get("outUSD") or 0)] for x in get("/token/volume/%s/%s" % (chain, addr), timeLast="60d", granularity="1d")])
+        t(chain + "_vol_1h", lambda: [[x["time"][:13], round(x.get("inUSD") or 0), round(x.get("outUSD") or 0)] for x in get("/token/volume/%s/%s" % (chain, addr), timeLast="7d", granularity="1h")])
+        t(chain + "_top7", lambda: get("/token/top_flow/%s/%s" % (chain, addr), timeLast="7d"))
+        t(chain + "_holders", lambda: get("/token/holders/%s/%s" % (chain, addr)))
+        for nm, q in (("to_cex", {"to": "type:cex"}), ("from_cex", {"from": "type:cex"})):
+            t(chain + "_" + nm, lambda q=q: get("/transfers", tokens=addr, chains=chain, timeGte=now - 7 * D, timeLte=now, limit=20, sortKey="usd", sortDir="desc", **q))
+    save("token_" + sym, res); print("готово", SPENT)
+
+
 if __name__ == "__main__":
     if not KEY:
         print("ARKHAM_KEY не задано: додайте секрет у GitHub → Settings → Secrets → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "probe2": probe2, "probe3": probe3, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "probe3": probe3, "run": run, "token": token}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump({"finished": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "spent": SPENT}, open(OUT + "/_log.json", "w"))
