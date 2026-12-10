@@ -1,6 +1,6 @@
 """Перевірка логіки бота на підставному брокері (без біржі): python3 bot/test_bot.py"""
 import os, tempfile, json, time
-os.environ["BOT_STATE_DIR"] = tempfile.mkdtemp(); os.environ["CAPITAL"] = "200"; os.environ["MAX_POS"] = "4"; os.environ["DAILY_LOSS"] = "6"
+os.environ["BOT_STATE_DIR"] = tempfile.mkdtemp(); os.environ["CAPITAL"] = "200"; os.environ["MAX_POS"] = "4"; os.environ["DAILY_LOSS"] = "6"; os.environ["L1_USD"] = "500"   # тести L1 написані під $500; у бота за замовчуванням $750
 import bot as B
 B.upbit_get = lambda path, base=None: None            # тести в мережу не ходять
 B.bithumb_get = lambda path: None
