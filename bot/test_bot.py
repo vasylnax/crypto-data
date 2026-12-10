@@ -23,9 +23,11 @@ class Fake:
     def positions(self):
         out = {}
         for s, (amt, e) in list(self.pos.items()):
-            for o in self.orders.values():                                   # лімітки-тейки лонгу в стакані
-                if o.get("close") and o["s"] == s and o["status"] == "NEW" and amt > 0 and self.px[s] >= o["price"]:
+            for o in self.orders.values():                                   # лімітки-тейки в стакані: лонгу (SELL) і шорту (BUY)
+                if o.get("close") and o["s"] == s and o["status"] == "NEW" and amt > 0 and o.get("side", "SELL") == "SELL" and self.px[s] >= o["price"]:
                     q = min(o["qty"], amt); self.net[s] = self.net.get(s, 0) + (o["price"] - e) * q; amt -= q; self.pos[s] = (amt, e); o["status"] = "FILLED"; o["filled"] = q
+                if o.get("close") and o["s"] == s and o["status"] == "NEW" and amt < 0 and o.get("side") == "BUY" and self.px[s] <= o["price"]:
+                    q = min(o["qty"], -amt); self.net[s] = self.net.get(s, 0) + (e - o["price"]) * q; amt += q; self.pos[s] = (amt, e); o["status"] = "FILLED"; o["filled"] = q
             pr = self.prot.get(s, {})
             for kind, v in list(pr.items()):
                 trig, qty, aid = v[:3]; lg = len(v) > 3 and v[3] == "SELL"
@@ -39,6 +41,11 @@ class Fake:
         return out
     def market_buy(self, s, qty):
         amt, e = self.pos.get(s, (0.0, 0.0)); self.pos[s] = (amt + float(qty), self.px[s]); self.log.append(("buy", s, float(qty))); return self.px[s], float(qty)
+    def market_short(self, s, qty):
+        amt, e = self.pos.get(s, (0.0, 0.0)); self.pos[s] = (amt - float(qty), self.px[s]); self.log.append(("short", s, float(qty))); return self.px[s], float(qty)
+    def add_margin(self, s, usd):
+        if getattr(self, "fail_margin", False): raise B.ApiError(-4051, "Isolated balance insufficient.")
+        self.log.append(("margin", s, round(float(usd), 2)))
     def protect(self, s, kind, trig, qty, side="BUY"):
         if self.fail_protect: raise B.ApiError(-2021, "Order would immediately trigger.")
         self.n += 1; self.prot.setdefault(s, {})[kind] = (float(trig), float(qty), self.n, side); return self.n
@@ -374,3 +381,64 @@ B.DELIST[:] = [("OKMUSDT", 1.0, B.now() + 5 * 86400_000)]; f.px["OKMUSDT"] = 0.9
 rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert rec["s"] == "OKMUSDT" and rec["reason"] == "оголошено делістинг" and f.pos["OKMUSDT"][0] == 0, rec
 B.DELIST[:] = []
 print("лонг L1: Monitoring і делістинг під час угоди: ок")
+
+# ---- шорт швидкого сплеску SQ: потік цін -> епізод -> вхід лише для швидкого сплеску з OI, що не виріс
+H = 3600_000; SQH = B.now() // H - 5                      # година сплеску (у минулому, щоб «сьогодні» в денному ліміті не заважало)
+class SqApi:
+    def __init__(self): self.oi = {}; self.mh = {}
+    def pub(self, path, **p):
+        if path == "/futures/data/openInterestHist":
+            a, b2 = self.oi.get(p["symbol"], (1000.0, 1010.0))
+            return [{"timestamp": SQH * H - 300_000, "sumOpenInterest": str(a)}, {"timestamp": SQH * H + 600_000, "sumOpenInterest": str(b2)}]
+        if path == "/fapi/v1/klines":
+            return [[0, "0", str(self.mh.get(p["symbol"], 0)), "0", "0"]]
+        raise AssertionError(path)
+f, st, b = mk(); api = SqApi(); sw = B.SpikeWatch(api, b)
+names = ["SQ%sUSDT" % c for c in "ABCDEFGHIJ"]
+sw.info = {s: {"tick": "0.0001", "step": "1", "min_notional": 5, "delist": False, "onboard": 0} for s in names}
+def run(seq, t0=SQH * H):
+    """seq: [(секунд від початку години, {монета: ціна})]; перед цим — ціна 1.0 в кінці попередньої години."""
+    sw.step({s: 1.0 for s in names}, t0 - 2000); out = []
+    for sec, pr in seq:
+        for s, px in pr.items(): f.px[s] = px
+        out += sw.step(pr, t0 + sec * 1000)
+    return out
+run([(5, {"SQAUSDT": 1.0})]); assert sw.base["SQAUSDT"] == (SQH, 1.0), sw.base
+# не ввімкнено: кандидат є в журналі з причиною, угоди немає
+run([(60, {"SQAUSDT": 1.3}), (600, {"SQAUSDT": 1.65})]); assert not st["open"] and st["sq_last"][-1]["skip"].startswith("шорт сплесків не ввімкнено"), st["sq_last"]
+# увімкнено: швидкий сплеск (9 хв від +25% до +65%), OI +1% -> шорт $50, маржа 1.6x, стоп +150%, тейк ліміткою на 1.3
+st["sq_on"] = True; run([(60, {"SQBUSDT": 1.3}), (600, {"SQBUSDT": 1.65})]); p = st["open"][0]
+assert p["tags"] == ["SQ"] and p["qty"] == 30 and abs(p["entry"] - 1.65) < 1e-9 and abs(p["stop"] - 4.125) < 1e-9 and abs(p["tp"] - 1.3) < 1e-9, p
+assert ("prepare", "SQBUSDT") in f.log and ("short", "SQBUSDT", 30.0) in f.log and ("margin", "SQBUSDT", 29.7) in f.log, f.log
+tpo = f.orders[p["tp_oid"]]; assert tpo["close"] and tpo["side"] == "BUY" and abs(tpo["price"] - 1.3) < 1e-9 and f.prot["SQBUSDT"]["STOP_MARKET"][3] == "BUY", (tpo, f.prot)
+assert "Шорт сплеску SQBUSDT" in msgs[-1] and abs(st["sq_last"][-1]["oi_sq"] - 0.01) < 1e-9, msgs[-1]
+assert b.can_enter() is None                                                          # SQ не забирає місця в основних шортів
+f.px["SQBUSDT"] = 1.29; b.tick(); assert not st["open"], st["open"]                     # тейк: повернення до +30% від бази
+rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert rec["tags"] == ["SQ"] and 20 < rec["net_pct"] < 22 and rec["sig"]["dur"] == 9.0, rec
+# повільний сплеск (26 хв) — не беремо; OI виріс на 10% — не беремо; ціна втекла понад +100% — не беремо
+n0 = len(st["sq_last"]); run([(60, {"SQCUSDT": 1.3}), (60 + 26 * 60, {"SQCUSDT": 1.65})]); assert len(st["sq_last"]) == n0 and not st["open"]
+api.oi["SQDUSDT"] = (1000.0, 1100.0); run([(60, {"SQDUSDT": 1.3}), (300, {"SQDUSDT": 1.7})]); assert st["sq_last"][-1]["skip"] == "OI виріс на 10%" and not st["open"], st["sq_last"][-1]
+run([(60, {"SQEUSDT": 1.3}), (120, {"SQEUSDT": 2.1})]); assert st["sq_last"][-1]["skip"] == "ціна вже втекла" and not st["open"]
+# голка між опитуваннями: максимум хвилини 1.62, а остання ціна вже 1.35 — сплеск згас, не беремо; якщо 1.5 — беремо по 1.5
+api.mh["SQFUSDT"] = 1.62; run([(60, {"SQFUSDT": 1.3}), (120, {"SQFUSDT": 1.35})]); assert st["sq_last"][-1]["skip"] == "сплеск уже згас", st["sq_last"][-1]
+api.mh["SQGUSDT"] = 1.62; run([(60, {"SQGUSDT": 1.3}), (120, {"SQGUSDT": 1.5})]); assert st["sq_last"][-1].get("taken") and st["open"][-1]["s"] == "SQGUSDT"
+# не більше 2 одночасно; повторний сплеск у тій самій монеті протягом 72 год — ігнорується
+run([(60, {"SQHUSDT": 1.3}), (300, {"SQHUSDT": 1.7})]); run([(60, {"SQIUSDT": 1.3}), (300, {"SQIUSDT": 1.7})])
+assert [p["s"] for p in st["open"]] == ["SQGUSDT", "SQHUSDT"] and st["sq_last"][-1]["skip"] == "максимум угод SQ", st["sq_last"][-1]
+n0 = len(st["sq_last"]); run([(60, {"SQBUSDT": 1.3}), (300, {"SQBUSDT": 1.7})], SQH * H + 3 * H); assert len(st["sq_last"]) == n0
+# дві угоди до стопу (+150%) -> SQ вимикається сам
+f.px.update(SQGUSDT=3.8, SQHUSDT=4.3); b.tick(); b.tick(); assert not st["open"] and st["off"].get("SQ"), (st["open"], st["off"])
+assert "SQ вимкнено" in msgs[-1] or any("SQ вимкнено" in m for m in msgs[-3:]), msgs[-3:]
+run([(60, {"SQJUSDT": 1.3}), (300, {"SQJUSDT": 1.7})]); assert st["sq_last"][-1]["skip"] == "SQ вимкнено умовою зупинки"
+assert "Шорт сплесків SQ" in b.status(); json.loads(json.dumps(st)); json.loads(b.report()["status.json"])
+# біржа не додала маржу -> позицію одразу закрито (без маржі ліквідація була б раніше за стоп)
+f, st, b = mk(); st["sq_on"] = True; f.fail_margin = True; sw = B.SpikeWatch(api, b); sw.info = {"SQMUSDT": {"tick": "0.0001", "step": "1", "min_notional": 5, "delist": False, "onboard": 0}}
+names = ["SQMUSDT"]; run([(60, {"SQMUSDT": 1.3}), (300, {"SQMUSDT": 1.7})]); b.tick()
+assert not st["open"] and f.pos["SQMUSDT"][0] == 0 and st["sq_last"][-1]["skip"] == "маржу не додано", (st["open"], f.pos)
+# холостий брокер: тейк-лімітка шорту (BUY) виконується, коли ціна опускається до неї
+class PxApi:
+    def __init__(self): self.v = 1.65
+    def pub(self, path, **p): return {"price": str(self.v)}
+pa = PxApi(); dst = {}; db = B.DryBroker(pa, dst); db.market_short("DRYUSDT", 10); oid = db.limit_close("DRYUSDT", 10, 1.3, "BUY")
+assert db.positions() == {"DRYUSDT": -10.0}; pa.v = 1.29; assert db.positions() == {} and dst["dry"]["pos"]["DRYUSDT"]["net"] > 3, dst
+print("шорт сплесків SQ (епізод, швидкість, OI, голка, ліміти, стоп, зупинка, маржа): ок")

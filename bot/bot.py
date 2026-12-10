@@ -10,8 +10,12 @@
 без позначки Binance Monitoring і без оголошеного делістингу (якщо делістинг оголосили під час угоди — закриття по ринку);
 вхід по ринку, стоп 30%, тейк +100% звичайною ліміткою в стакані, 30 діб. Розмір і ліміти: L1_USD (500), L1_MAX (8), L1_LEV (2).
 Сам вимикається, якщо після L1_KILL_N (20) угод середнє < 0 або сумарний збиток досяг L1_KILL_USD ($1000).
+Шорт швидкого сплеску SQ (окремий потік, щосекунди; вмикається лише командою /sqz, вимикається /sqzoff): ціна за <= 25.5 хв пройшла
+від +25% до +60% від закриття попередньої години, а OI за цей час виріс не більше ніж на 5% -> шорт по ринку, плече 1x, ізольована маржа
+1.6× позиції (ліквідація далі за стоп), стоп +150%, тейк ліміткою на +30% від бази, до 7 діб. Розмір SQ_USD ($50), не більше SQ_MAX (2) угод.
+Сам вимикається після SQ_KILL_LIQ (2) угод зі збитком понад 100% позиції або сумарного збитку SQ_KILL_USD ($150).
 Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає."""
-import base64, calendar, hashlib, hmac, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, calendar, hashlib, hmac, json, os, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, ROUND_DOWN
 
@@ -60,6 +64,14 @@ L1 = {"usd": float(E("L1_USD", "500")), "max": int(E("L1_MAX", "8")), "lev": int
 L1S = []            # сигнали лонгу L1 з останнього скану
 SPOT_URL = "https://api.binance.com"
 L1_EXCL = {"PAXGUSDT", "XAUTUSDT"}
+# Шорт швидкого сплеску SQ (research/HYPOTHESES.md, 10.12.2026, SQZ4–SQZ5; рішення користувача «тест на меншу суму»).
+# База — остання ціна попередньої години. Епізод: ціна >= base × 1.25; вхід, якщо за <= fast_min хв ціна дійшла до base × 1.6 і OI
+# (5-хвилинна історія) від початку години виріс не більше ніж на oi_max. Захисні відхилення від перевірки: не входимо, якщо ціна вже
+# > base × max_over (втекла) або < base × min_in (сплеск згас), монета молодша за 30 днів, з оголошеним делістингом чи позначкою Monitoring.
+SQ = {"usd": float(E("SQ_USD", "50")), "margin_x": float(E("SQ_MARGIN_X", "1.6")), "max": int(E("SQ_MAX", "2")), "lo": 1.25, "hi": 1.6,
+      "fast_min": float(E("SQ_FAST_MIN", "25.5")), "oi_max": float(E("SQ_OI_MAX", "0.05")), "tp_base": 1.3, "stop": float(E("SQ_STOP", "1.5")),
+      "hold_h": float(E("SQ_HOLD_H", "168")), "cool_h": 72, "max_over": 2.0, "min_in": 1.4, "kill_liq": int(E("SQ_KILL_LIQ", "2")),
+      "kill_usd": float(E("SQ_KILL_USD", "150")), "poll": float(E("SQ_POLL", "1.0"))}
 
 
 def log(*a):
@@ -254,6 +266,15 @@ class LiveBroker:
     def market_sell(self, sym, qty):
         self.a.post("/fapi/v1/order", symbol=sym, side="SELL", type="MARKET", quantity=qty)
 
+    def market_short(self, sym, qty):
+        """Шорт по ринку. Повертає (середня ціна, виконана кількість)."""
+        o = self.a.post("/fapi/v1/order", symbol=sym, side="SELL", type="MARKET", quantity=qty, newOrderRespType="RESULT")
+        return float(o.get("avgPrice") or 0), float(o.get("executedQty") or 0)
+
+    def add_margin(self, sym, usd):
+        """Додає маржу до ізольованої позиції (ліквідація відсувається далі)."""
+        self.a.post("/fapi/v1/positionMargin", symbol=sym, amount="%.2f" % usd, type=1)
+
     def net_usd(self, sym, since):
         inc = self.a.get("/fapi/v1/income", symbol=sym, startTime=since, limit=1000)
         return sum(float(x["income"]) for x in inc if x.get("asset", "USDT") == "USDT")
@@ -278,6 +299,13 @@ class DryBroker:
         px = self.px(sym)
         self.st["dry"]["pos"][sym] = {"amt": float(qty), "entry": px, "t": now(), "prot": {}}
         return px, float(qty)
+
+    def market_short(self, sym, qty):
+        px = self.px(sym)
+        self.st["dry"]["pos"][sym] = {"amt": -float(qty), "entry": px, "t": now(), "prot": {}}
+        return px, float(qty)
+
+    def add_margin(self, sym, usd): pass
 
     def px(self, sym):
         return float(self.a.pub("/fapi/v1/ticker/price", symbol=sym)["price"])
@@ -312,10 +340,10 @@ class DryBroker:
             if p["amt"] == 0:
                 continue
             px = self.px(sym); pr = p["prot"]; lg = p["amt"] > 0
-            if lg:
-                lim = [o for o in self.st["dry"]["orders"].values() if o.get("close") and o["s"] == sym and o["status"] == "NEW" and px >= o["price"]]
-                if lim:
-                    lim[0]["status"] = "FILLED"; self._close(sym, lim[0]["price"]); continue
+            lim = [o for o in self.st["dry"]["orders"].values() if o.get("close") and o["s"] == sym and o["status"] == "NEW"
+                   and ((lg and o.get("side", "SELL") == "SELL" and px >= o["price"]) or (not lg and o.get("side") == "BUY" and px <= o["price"]))]
+            if lim:
+                lim[0]["status"] = "FILLED"; self._close(sym, lim[0]["price"]); continue
             hs = pr.get("STOP_MARKET") and (px <= pr["STOP_MARKET"] if lg else px >= pr["STOP_MARKET"])
             ht = pr.get("TAKE_PROFIT_MARKET") and (px >= pr["TAKE_PROFIT_MARKET"] if lg else px <= pr["TAKE_PROFIT_MARKET"])
             hit = pr["STOP_MARKET"] if hs else pr["TAKE_PROFIT_MARKET"] if ht else None
@@ -772,14 +800,24 @@ def paper_run(api, st, tg):
 class Bot:
     def __init__(self, api, broker, st, tg=None):
         self.api, self.b, self.st, self.tg = api, broker, st, tg or (lambda m: None)
+        self.lock = threading.RLock()                       # основний цикл і потік SQ не змінюють стан одночасно
         for k, v in (("pending", []), ("open", []), ("closed_at", {}), ("paused", False), ("day", ""), ("day_pnl", 0.0), ("last_scan", 0), ("off", {})):
             st.setdefault(k, v)
 
     def save(self):
-        tmp = STATE + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(self.st, f)
-        os.replace(tmp, STATE)
+        with self.lock:
+            for _ in range(5):
+                try:
+                    txt = json.dumps(self.st)
+                    break
+                except RuntimeError:                        # словник змінився під час запису (інший потік) — ще раз
+                    time.sleep(0.05)
+            else:
+                return
+            tmp = STATE + ".tmp"
+            with open(tmp, "w") as f:
+                f.write(txt)
+            os.replace(tmp, STATE)
 
     # ---- нові входи
     def can_enter(self):
@@ -790,7 +828,7 @@ class Bot:
             return "пауза (команда /stop)"
         if self.st["day_pnl"] <= -DAILY_LOSS:
             return "денний ліміт збитку"
-        shorts = [x for x in self.st["pending"] + self.st["open"] if x.get("side") != "L"]      # лонги L1 мають окремі ліміти
+        shorts = [x for x in self.st["pending"] + self.st["open"] if x.get("side") != "L" and "SQ" not in (x.get("tags") or [])]   # лонги L1 і шорти SQ мають окремі ліміти
         if len(shorts) >= MAX_POS:
             return "максимум позицій"
         used = sum(x["usd"] for x in shorts)
@@ -884,6 +922,71 @@ class Bot:
             self.tg("🟦 Лонг L1 %s відкрито по %s ($%.0f), OI = %.0f%% капіталізації, від дна 90 днів %+.0f%%. Стоп %s, тейк %s, до %d діб"
                     % (s, entry, p["usd"], (g.get("om") or 0) * 100, (g.get("lo90r") or 0) * 100, p.get("stop"), p.get("tp"), L1["hold_h"] // 24))
 
+    def on_sq(self, s, ep, px, t, info, oi_fn, mon_fn=None):
+        """Шорт швидкого сплеску SQ (виклик із потоку SpikeWatch). ep: {"p0", "s0", "hour"}; px — остання ціна; info: tick/step/min_notional/delist/onboard.
+        Кожен кандидат пишеться в журнал сигналів — і взятий, і пропущений (з причиною)."""
+        st = self.st; p0 = ep["p0"]
+        g = {"s": s, "px": px, "p0": p0, "lvl": round(px / p0, 3), "dur": round((t - ep["s0"]) / 60000, 2), "t_sig": t}
+        base_why = ("монета виключена" if s in EXCLUDE or s in L1_EXCL or s in SKIP else "оголошено делістинг" if info.get("delist")
+                    else "монета молодша за 30 днів" if info.get("onboard", 0) > t - 30 * 86400_000
+                    else "ціна вже втекла" if px > SQ["max_over"] * p0 else "сплеск уже згас" if px < SQ["min_in"] * p0 else None)
+        if not base_why:
+            g["oi_sq"] = oi_fn(s, ep["hour"])
+        with self.lock:
+            d = time.strftime("%Y-%m-%d", time.gmtime())
+            if st["day"] != d:
+                st["day"], st["day_pnl"] = d, 0.0
+            busy = {x["s"] for x in st["pending"] + st["open"]}
+            oi = g.get("oi_sq")
+            why = (base_why or ("шорт сплесків не ввімкнено (/sqz)" if not st.get("sq_on") else "SQ вимкнено умовою зупинки" if st["off"].get("SQ")
+                   else "пауза (команда /stop)" if st["paused"] else "денний ліміт збитку" if st["day_pnl"] <= -DAILY_LOSS
+                   else "максимум угод SQ" if sum(1 for x in st["open"] if "SQ" in (x.get("tags") or [])) >= SQ["max"]
+                   else "уже в роботі" if s in busy else "немає даних OI" if oi is None
+                   else "OI виріс на %.0f%%" % (oi * 100) if oi > SQ["oi_max"] else None))
+            if not why and mon_fn is not None:
+                mon = mon_fn()
+                why = "немає списку Monitoring" if mon is None else "позначка Binance Monitoring" if asset_of(s) in mon else None
+            qty = rnd(SQ["usd"] / px, info["step"])
+            if not why and (float(qty) <= 0 or float(qty) * px < info["min_notional"]):
+                why = "замала сума"
+            if not why:
+                try:
+                    if s in self.b.positions():
+                        why = "позиція користувача"
+                except Exception as e:  # noqa: BLE001
+                    log("positions", e); why = "немає позицій акаунта"
+            avg = filled = 0
+            if not why:
+                try:
+                    self.b.prepare(s, 1)
+                    avg, filled = self.b.market_short(s, qty)
+                except Exception as e:  # noqa: BLE001
+                    log("шорт SQ не відкрито", s, e); why = "помилка заявки"
+            if not why and filled <= 0:
+                why = "не виконано"
+            p = None
+            if not why:
+                entry = avg or px
+                p = {"s": s, "side": "S", "tags": ["SQ"], "qty": filled, "entry": entry, "usd": round(filled * entry, 2), "t_sig": t, "t_open": now(),
+                     "tick": info["tick"], "step": info["step"], "hold_h": SQ["hold_h"], "stop_pct": SQ["stop"], "tp_px": p0 * SQ["tp_base"],
+                     "sig": {k: g.get(k) for k in ("px", "p0", "lvl", "dur", "oi_sq")}}
+                st["open"].append(p)
+                try:
+                    self.b.add_margin(s, round(p["usd"] * (SQ["margin_x"] - 1), 2))
+                except Exception as e:  # noqa: BLE001
+                    log("маржу SQ не додано", s, e); self.close(p, "маржу не додано"); self.save()
+                    self.tg("⚠️ Шорт сплеску %s закрито одразу: біржа не додала маржу (%s)" % (s, str(e)[:80])); why = "маржу не додано"
+            if not why:
+                self.protect(p); self.save(); g["taken"] = True
+                self.tg("🟥 Шорт сплеску %s по %s ($%.0f, маржа ≈ $%.0f): за %.1f хв +%.0f%% від закриття години, OI %+.0f%%. Стоп %s, тейк %s, до %d діб"
+                        % (s, p["entry"], p["usd"], p["usd"] * SQ["margin_x"], g["dur"], (px / p0 - 1) * 100, (oi or 0) * 100, p.get("stop"), p.get("tp"), SQ["hold_h"] // 24))
+            if why:
+                g["skip"] = why
+            last = st.setdefault("sq_last", []); last.append({k: g.get(k) for k in ("s", "px", "p0", "lvl", "dur", "oi_sq", "taken", "skip", "t_sig")}); del last[:-30]
+            sig_journal([dict(last[-1], tags=["SQ"])]); st["dirty"] = True
+            log("SQ кандидат", s, "взято" if g.get("taken") else why)
+        return g
+
     def dip_note(self, p):
         """Запис для журналу: наскільки ціна впала після сигналу, перш ніж дійти до лімітки. На угоду не впливає."""
         try:
@@ -898,8 +1001,11 @@ class Bot:
     # ---- супровід
     def protect(self, p):
         """Ставить стоп і тейк. Якщо якийсь спрацював би одразу — закриває по ринку."""
+        sq = "SQ" in (p.get("tags") or [])
         if p.get("side") == "L":
             stop = rnd(p["entry"] * (1 - p.get("stop_pct", L1["stop"])), p["tick"]); tp = rnd(p["entry"] * (1 + p.get("tp_pct", L1["tp"])), p["tick"]); cs = "SELL"
+        elif sq:
+            stop = rnd(p["entry"] * (1 + p.get("stop_pct", SQ["stop"])), p["tick"]); tp = rnd(p["tp_px"], p["tick"]); cs = "BUY"   # тейк — повернення до +30% від бази
         else:
             stop = rnd(p["entry"] * (1 + STOP) + float(p["tick"]), p["tick"]); tp = rnd(p["entry"] * (1 - TP), p["tick"]); cs = "BUY"
         qty = rnd(p["qty"], p["step"]); p["algo"] = []
@@ -907,9 +1013,9 @@ class Bot:
             self.b.cancel(p["s"], p.pop("tp_oid"))                              # стара лімітка-тейк (ставимо заново)
         try:
             p["algo"].append(self.b.protect(p["s"], "STOP_MARKET", stop, qty, cs))
-            if cs == "SELL":
+            if cs == "SELL" or sq:
                 try:
-                    p["tp_oid"] = self.b.limit_close(p["s"], qty, tp, "SELL"); p["tp_chk"] = now()
+                    p["tp_oid"] = self.b.limit_close(p["s"], qty, tp, cs); p["tp_chk"] = now()
                 except Exception as e:  # noqa: BLE001
                     log("тейк ліміткою не став, ставлю по тригеру", p["s"], e)
                     p["algo"].append(self.b.protect(p["s"], "TAKE_PROFIT_MARKET", tp, qty, cs))
@@ -1007,12 +1113,14 @@ class Bot:
                 st["open"].remove(p); st["closed_at"][p["s"]] = now(); st["day_pnl"] += net
                 rec = {"s": p["s"], "side": p.get("side", "S"), "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
-                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "dep2oi", "d180", "d365", "btc24")},
+                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "dep2oi", "d180", "d365", "btc24",
+                                                                                     "p0", "lvl", "dur", "oi_sq")},
                        "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 self.autodisable(); self.save(); st["dirty"] = True
-                self.tg("%s %s%s закрито: %+.2f$ (%+.1f%%), %s. За добу %+.2f$" % ("🟢" if net > 0 else "⚪", "лонг L1 " if p.get("side") == "L" else "", p["s"], net, rec["net_pct"], rec["reason"], st["day_pnl"]))
+                self.tg("%s %s%s закрито: %+.2f$ (%+.1f%%), %s. За добу %+.2f$" % ("🟢" if net > 0 else "⚪", "лонг L1 " if p.get("side") == "L" else "шорт сплеску " if "SQ" in (p.get("tags") or []) else "",
+                                                                         p["s"], net, rec["net_pct"], rec["reason"], st["day_pnl"]))
             elif not p.get("protected") and not p.get("closing"):
                 self.b.cancel_protect(p["s"], p.get("algo")); self.protect(p); self.save()
             elif p.get("side") == "L" and p["s"] in {x[0] for x in DELIST} and not p.get("closing"):
@@ -1036,6 +1144,11 @@ class Bot:
         if not self.st["off"].get("L1") and ((len(r) >= L1["kill_n"] and avg < 0) or tot <= -L1["kill_usd"]):
             self.st["off"]["L1"] = True
             self.tg("⛔ Лонг L1 вимкнено: %d угод, у середньому %+.2f%%, разом %+.0f$ (умова: після %d угод середнє < 0 або збиток $%.0f)" % (len(r), avg, tot, L1["kill_n"], L1["kill_usd"]))
+        r = [x for x in rows if "SQ" in x["tags"] and x.get("mode") == MODE]           # шорт сплесків: 2 «ліквідації» або сумарний збиток SQ_KILL_USD
+        nliq = sum(1 for x in r if x["net_pct"] <= -100); tot = sum(x["net_usd"] for x in r)
+        if not self.st["off"].get("SQ") and (nliq >= SQ["kill_liq"] or tot <= -SQ["kill_usd"]):
+            self.st["off"]["SQ"] = True
+            self.tg("⛔ Шорт сплесків SQ вимкнено: %d угод, зі збитком понад 100%% — %d, разом %+.0f$ (умова: %d таких угод або збиток $%.0f)" % (len(r), nliq, tot, SQ["kill_liq"], SQ["kill_usd"]))
 
     def watch_text(self, items):
         if not items:
@@ -1070,13 +1183,14 @@ class Bot:
             bal = self.b.balance()
         except Exception:  # noqa: BLE001
             bal = None
-        keep = ("s", "side", "tags", "entry", "price", "stop", "tp", "qty", "usd", "t_sig", "t_open", "hold_h", "protected", "closing", "sig")
+        keep = ("s", "side", "tags", "entry", "price", "stop", "tp", "tp_px", "qty", "usd", "t_sig", "t_open", "hold_h", "protected", "closing", "sig")
         rep = {"updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "mode": MODE, "capital": CAPITAL, "trade_usd": TRADE_USD, "max_pos": MAX_POS,
                "lev": LEV, "stop": STOP, "tp": TP, "lim": LIM, "fund_min": FUND_MIN, "exclude": sorted(EXCLUDE), "paused": st["paused"],
                "day": st["day"], "day_pnl": round(st["day_pnl"], 4), "balance": bal, "regime": st.get("regime"), "off": st["off"],
                "open": [{k: p.get(k) for k in keep if k in p} for p in st["open"]],
                "pending": [{k: p.get(k) for k in keep if k in p} for p in st["pending"]],
-               "last_signals": st.get("last_sigs"), "rules": st.get("cfg") or {}, "l1": dict(L1, on=bool(st.get("l1_on")), last=st.get("last_l1")), "watch": st.get("watch"), "paper": (st.get("paper") or {}).get("items"), "log": RECENT[-100:]}
+               "last_signals": st.get("last_sigs"), "rules": st.get("cfg") or {}, "l1": dict(L1, on=bool(st.get("l1_on")), last=st.get("last_l1")),
+               "sq": dict(SQ, on=bool(st.get("sq_on")), last=st.get("sq_last")), "watch": st.get("watch"), "paper": (st.get("paper") or {}).get("items"), "log": RECENT[-100:]}
         try:
             trades = open(TRADES).read()
         except Exception:  # noqa: BLE001
@@ -1110,8 +1224,100 @@ class Bot:
         l1 = [x for x in rows if "L1" in x["tags"]]
         lines.append("Лонг L1: %s, відкрито %d з %d по $%.0f, закрито %d, разом %+.2f$" % ("вимкнено умовою зупинки" if st["off"].get("L1") else "увімкнено" if st.get("l1_on") else "вимкнено (/l1 — увімкнути)",
                      sum(1 for p in st["open"] if p.get("side") == "L"), L1["max"], L1["usd"], len(l1), sum(x["net_usd"] for x in l1)))
-        lines += ["  %s%s вхід %s стоп %s тейк %s" % ("лонг " if p.get("side") == "L" else "", p["s"], p["entry"], p.get("stop"), p.get("tp")) for p in st["open"]]
+        sq = [x for x in rows if "SQ" in x["tags"]]; cand = st.get("sq_last") or []
+        lines.append("Шорт сплесків SQ: %s, відкрито %d з %d по $%.0f (маржа $%.0f), закрито %d, разом %+.2f$; кандидатів у журналі %d%s" % (
+                     "вимкнено умовою зупинки" if st["off"].get("SQ") else "увімкнено" if st.get("sq_on") else "вимкнено (/sqz — увімкнути)",
+                     sum(1 for p in st["open"] if "SQ" in (p.get("tags") or [])), SQ["max"], SQ["usd"], SQ["usd"] * SQ["margin_x"], len(sq), sum(x["net_usd"] for x in sq),
+                     len(cand), (", останній %s: %s" % (cand[-1]["s"], "взято" if cand[-1].get("taken") else cand[-1].get("skip"))) if cand else ""))
+        lines += ["  %s%s вхід %s стоп %s тейк %s" % ("лонг " if p.get("side") == "L" else "сплеск " if "SQ" in (p.get("tags") or []) else "", p["s"], p["entry"], p.get("stop"), p.get("tp")) for p in st["open"]]
         return "\n".join(lines)
+
+
+class SpikeWatch:
+    """Потік шорту сплесків SQ: ціни всіх ф'ючерсів щосекунди одним запитом; для монет у сплеску — ще й максимум поточної хвилини,
+    щоб не пропустити голку між опитуваннями. Ордерів сам не ставить — передає кандидата в Bot.on_sq."""
+    def __init__(self, api, bot, clock=None):
+        self.api, self.bot, self.clock = api, bot, clock or now
+        self.last, self.base, self.ep, self.cool, self.info = {}, {}, {}, {}, {}
+        self.t_info, self.pause_until = 0, 0.0
+
+    def refresh(self):
+        info = {}
+        for s in self.api.pub("/fapi/v1/exchangeInfo")["symbols"]:
+            if s.get("status") != "TRADING" or s.get("contractType") != "PERPETUAL" or s.get("quoteAsset") != "USDT" or s.get("underlyingType") not in (None, "COIN"):
+                continue
+            f = {x["filterType"]: x for x in s["filters"]}
+            info[s["symbol"]] = {"tick": f["PRICE_FILTER"]["tickSize"], "step": f["LOT_SIZE"]["stepSize"], "min_notional": float(f.get("MIN_NOTIONAL", {}).get("notional", 5)),
+                                 "delist": int(s.get("deliveryDate") or 4133404800000) < now() + 365 * 86400_000, "onboard": int(s.get("onboardDate") or 0)}
+        if info:
+            self.info = info
+        self.t_info = self.clock()
+
+    def oi(self, s, hour):
+        """Зміна OI від початку години hour до останнього 5-хвилинного значення (як у перевірці на історії)."""
+        try:
+            rows = self.api.pub("/futures/data/openInterestHist", symbol=s, period="5m", limit=30)
+            pre = [float(r["sumOpenInterest"]) for r in rows if int(r["timestamp"]) <= hour * 3600_000]
+            cur = float(rows[-1]["sumOpenInterest"])
+            return cur / pre[-1] - 1 if pre and pre[-1] > 0 else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def minute_high(self, s):
+        try:
+            return float(self.api.pub("/fapi/v1/klines", symbol=s, interval="1m", limit=1)[-1][2])
+        except Exception:  # noqa: BLE001
+            return None
+
+    def step(self, prices, t):
+        """prices: {символ: остання ціна}; t: мс. Повертає список кандидатів, переданих у Bot.on_sq."""
+        hour = t // 3600_000; trig = []; act = []
+        for s, px in prices.items():
+            if s not in self.info or not px > 0:
+                continue
+            lp = self.last.get(s)
+            if lp and lp[1] == hour - 1:
+                self.base[s] = (hour, lp[0])                       # база: остання ціна попередньої години
+            self.last[s] = (px, hour)
+            e = self.ep.get(s)
+            if e is None:
+                b = self.base.get(s)
+                if b and b[0] == hour and px >= SQ["lo"] * b[1] and t - self.cool.get(s, -10 ** 15) > SQ["cool_h"] * 3600_000:
+                    self.ep[s] = {"p0": b[1], "s0": t, "hour": hour}; self.cool[s] = t
+                continue
+            if t - e["s0"] > SQ["fast_min"] * 60_000:
+                self.ep.pop(s, None); continue                     # повільний сплеск — не беремо
+            if px >= SQ["hi"] * e["p0"]:
+                self.ep.pop(s, None); trig.append((s, e, px))
+            else:
+                act.append((px / e["p0"], s, e, px))
+        for _, s, e, px in sorted(act, reverse=True)[:8]:          # голка між опитуваннями: максимум поточної хвилини (не більше 8 запитів)
+            mh = self.minute_high(s)
+            if mh and mh >= SQ["hi"] * e["p0"]:
+                self.ep.pop(s, None); trig.append((s, e, px))
+        for s, e, px in trig:
+            try:
+                self.bot.on_sq(s, e, px, t, self.info[s], self.oi, lambda: monitoring(self.bot.st))
+            except Exception as ex:  # noqa: BLE001
+                log("SQ:", s, type(ex).__name__, str(ex)[:120])
+        return trig
+
+    def run(self):
+        while True:
+            t0 = time.time()
+            try:
+                if self.clock() - self.t_info > 3600_000:
+                    self.refresh()
+                if t0 >= self.pause_until:
+                    self.step({r["symbol"]: float(r["price"]) for r in self.api.pub("/fapi/v1/ticker/price")}, self.clock())
+            except ApiError as e:
+                if e.code in (429, 418, -1003):
+                    self.pause_until = time.time() + 60; log("SQ: ліміт запитів Binance, пауза 60 с")
+                else:
+                    log("SQ:", e)
+            except Exception as e:  # noqa: BLE001
+                log("SQ:", type(e).__name__, str(e)[:120]); time.sleep(5)
+            time.sleep(max(0.05, SQ["poll"] - (time.time() - t0)))
 
 
 def sig_journal(rows):
@@ -1256,47 +1462,37 @@ def main():
     bot = Bot(data_api, broker, st, send)
     broker.check()
     send("▶️ Бот запущено. " + bot.status())
+    threading.Thread(target=SpikeWatch(Api(LIVE_URL), bot).run, daemon=True, name="sq").start()   # шорт сплесків: стежить завжди, торгує лише після /sqz
     t_upd, told = 0, False
     while True:
         try:
             for c in poll():
-                if c == "/stop":
-                    st["paused"] = True; send("⏸ Нових входів не буде. Відкриті позиції лишаються зі стопами й тейками.")
-                elif c == "/start":
-                    st["paused"] = False; send("▶️ Входи дозволено.")
-                elif c == "/v2":
-                    st["cfg"] = dict(V2); send("✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції не змінюються, а лімітки старих сетапів бот зніме до того, як вони наллються. Назад: /v1")
-                elif c == "/l1":
-                    st["l1_on"] = True; st["off"].pop("L1", None)
-                    send("✅ Лонг L1 увімкнено: по $%.0f, не більше %d одночасно, плече %dx, стоп %d%%, тейк +%d%%, до %d діб. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /l1off"
-                         % (L1["usd"], L1["max"], L1["lev"], L1["stop"] * 100, L1["tp"] * 100, L1["hold_h"] // 24, L1["kill_n"], L1["kill_usd"]))
-                elif c == "/l1off":
-                    st["l1_on"] = False; send("⏹ Лонг L1 вимкнено для нових входів. Відкриті лонги лишаються зі стопами й тейками.")
-                elif c == "/v1":
-                    st["cfg"] = {}; send("↩️ " + rules_text(st) + ".")
-                elif c == "/status":
-                    send(bot.status())
-                elif c == "/watch":
-                    send(bot.watch_text(st.get("watch") or []))
-                elif c == "/update":
-                    git_update(send, force=True); send("Оновлень немає.")
+                bot.lock.acquire()
+                try:
+                    command(c, st, bot, send)
+                finally:
+                    bot.lock.release()
                 bot.save()
             hour = now() // 3600_000
             if hour != st["last_scan"] and 1 <= time.gmtime().tm_min < 12:      # лише на початку години, поки ціна сигналу свіжа
                 st["last_scan"] = hour
                 sigs, regime = scan(data_api)
                 log("скан:", len(sigs), "сигналів", regime)
-                bot.on_signals(sigs, regime)
-                l1 = list(L1S); bot.on_l1(l1)
-                st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "imb2", "dep2oi", "d180", "d365", "btc24", "taken", "skip")} for g in l1]
-                if l1:
-                    sig_journal([dict(x, tags=["L1"]) for x in st["last_l1"]])
-                st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "oiusd", "imb2", "a5v", "b5v", "taken", "skip")} for g in sigs]
-                sig_journal(st["last_sigs"])
+                with bot.lock:
+                    bot.on_signals(sigs, regime)
+                    l1 = list(L1S); bot.on_l1(l1)
+                    st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "imb2", "dep2oi", "d180", "d365", "btc24", "taken", "skip")} for g in l1]
+                    if l1:
+                        sig_journal([dict(x, tags=["L1"]) for x in st["last_l1"]])
+                    st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "oiusd", "imb2", "a5v", "b5v", "taken", "skip")} for g in sigs]
+                    sig_journal(st["last_sigs"])
                 bot.on_watch(); paper_run(data_api, st, bot.tg); bot.save(); st["dirty"] = True
-            bot.tick()
+            with bot.lock:
+                bot.tick()
             if st.pop("dirty", None):
-                pub.push(bot.report())
+                with bot.lock:
+                    rep = bot.report()
+                pub.push(rep)
             if time.time() - t_upd > 600:
                 t_upd = time.time()
                 if MODE != "dry":
@@ -1308,6 +1504,39 @@ def main():
         except Exception as e:  # noqa: BLE001
             log("помилка циклу:", type(e).__name__, str(e)[:200])
         time.sleep(20 if MODE == "dry" else 5)
+
+
+def command(c, st, bot, send):
+    """Команда з твого Telegram."""
+    if c == "/stop":
+        st["paused"] = True; send("⏸ Нових входів не буде. Відкриті позиції лишаються зі стопами й тейками.")
+    elif c == "/start":
+        st["paused"] = False; send("▶️ Входи дозволено.")
+    elif c == "/v2":
+        st["cfg"] = dict(V2); send("✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції не змінюються, а лімітки старих сетапів бот зніме до того, як вони наллються. Назад: /v1")
+    elif c == "/l1":
+        st["l1_on"] = True; st["off"].pop("L1", None)
+        send("✅ Лонг L1 увімкнено: по $%.0f, не більше %d одночасно, плече %dx, стоп %d%%, тейк +%d%%, до %d діб. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /l1off"
+             % (L1["usd"], L1["max"], L1["lev"], L1["stop"] * 100, L1["tp"] * 100, L1["hold_h"] // 24, L1["kill_n"], L1["kill_usd"]))
+    elif c == "/l1off":
+        st["l1_on"] = False; send("⏹ Лонг L1 вимкнено для нових входів. Відкриті лонги лишаються зі стопами й тейками.")
+    elif c == "/sqz":
+        st["sq_on"] = True; st["off"].pop("SQ", None)
+        send("✅ Шорт сплесків SQ увімкнено: ціна за <= %.1f хв пройшла від +%d%% до +%d%% від закриття години і OI виріс не більше ніж на %d%% -> шорт $%.0f по ринку, "
+             "плече 1x, маржа ≈ $%.0f, стоп +%d%%, тейк — повернення до +%d%% від закриття години, до %d діб, не більше %d угод одночасно. "
+             "Зупиниться сам після %d угод зі збитком понад 100%% або збитку $%.0f. Вимкнути: /sqzoff"
+             % (SQ["fast_min"], (SQ["lo"] - 1) * 100, (SQ["hi"] - 1) * 100, SQ["oi_max"] * 100, SQ["usd"], SQ["usd"] * SQ["margin_x"], SQ["stop"] * 100,
+                (SQ["tp_base"] - 1) * 100, SQ["hold_h"] // 24, SQ["max"], SQ["kill_liq"], SQ["kill_usd"]))
+    elif c == "/sqzoff":
+        st["sq_on"] = False; send("⏹ Шорт сплесків SQ вимкнено для нових входів. Відкриті угоди лишаються зі стопом і тейком.")
+    elif c == "/v1":
+        st["cfg"] = {}; send("↩️ " + rules_text(st) + ".")
+    elif c == "/status":
+        send(bot.status())
+    elif c == "/watch":
+        send(bot.watch_text(st.get("watch") or []))
+    elif c == "/update":
+        git_update(send, force=True); send("Оновлень немає.")
 
 
 if __name__ == "__main__":
