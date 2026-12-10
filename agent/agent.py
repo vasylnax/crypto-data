@@ -49,6 +49,7 @@ MAX_OPEN = int(num("AGENT_MAX_OPEN", 8))           # паперових пози
 FAST3, FAST10 = num("AGENT_FAST3", 4) / 100, num("AGENT_FAST10", 8) / 100     # різкий рух: за 3 хв і за 10 хв
 MIN_QV = num("AGENT_MIN_QV", 5e6)                  # мінімальний обсяг монети за добу, $
 MOVER_COOL = num("AGENT_MOVER_COOL", 480)          # монету зі списку «памп/обвал доби» без нового руху розбирати не частіше ніж раз на стільки хвилин
+FAST_COOL = num("AGENT_FAST_COOL", 180)            # різкий рух тієї самої монети — не частіше ніж раз на стільки хвилин, якщо ціна від минулого розбору не пройшла 12%
 LIQ_USD = num("AGENT_LIQ_USD", 150000)             # сплеск ліквідацій за 5 хв, що будить агента (і не менше 0.4% обсягу за добу)
 REPLAY_MODELS = [m.strip() for m in (E("AGENT_REPLAY_MODELS") or ",".join(TRADERS)).split(",") if m.strip()]
 REPLAY_USD = num("AGENT_REPLAY_USD", 25)           # межа витрат на один прогін тренажера, $
@@ -699,13 +700,16 @@ class Sensor:
                 old = self.seen.get(key + s) or [0, 0, ""]
                 old = old if isinstance(old, list) else [old, 0, ""]
                 age = (t - old[0]) / 60_000
+                moved = old[1] > 0 and abs(last / old[1] - 1) >= 0.12
                 if kind == "mover":   # монета, що просто висить у списку, — раз на MOVER_COOL; раніше лише якщо ціна пішла на 12% чи памп змінився обвалом
-                    moved = (old[1] > 0 and abs(last / old[1] - 1) >= 0.12) or (old[2] not in ("", tag))
-                    fire = age > MOVER_COOL or (age > cool and moved)
-                else:
-                    fire = age > cool
+                    fire = age > MOVER_COOL or (age > cool and (moved or old[2] not in ("", tag)))
+                else:                 # різкі рухи тієї самої монети йдуть серіями — раз на FAST_COOL, раніше лише після нового руху на 12%
+                    fire = age > FAST_COOL or (age > cool and moved)
+                anyk = self.seen.get("a:" + s) or [0, 0]          # будь-який розбір цієї монети за останню годину (і як памп, і як різкий рух)
+                if fire and (t - anyk[0]) < 3600_000 and not (anyk[1] > 0 and abs(last / anyk[1] - 1) >= 0.08):
+                    fire = False
                 if fire:
-                    self.seen[key + s] = [t, last, tag]; self.out.append({"kind": kind, "s": s, "note": note, "t": t})
+                    self.seen[key + s] = [t, last, tag]; self.seen["a:" + s] = [t, last]; self.out.append({"kind": kind, "s": s, "note": note, "t": t})
         rows_ = liq if liq is not None else liq_rows(5)
         if rows_:
             agg = collections.defaultdict(lambda: [0.0, 0.0])
@@ -1051,6 +1055,8 @@ def hourly(st):
 def main():
     if not KEY:
         raise SystemExit("Немає CLAUDE_KEY у середовищі")
+    if E("AGENT_HL", "1") != "0":
+        threading.Thread(target=hl_loop, daemon=True).start()
     st = load_state(); mt = os.path.getmtime(__file__); t_news = t_tick = 0.0; sensor = Sensor(); sensor.seen.update(st.get("sensor_seen") or {}); sensor.start(); told = None   # пам'ять сенсора переживає перезапуск
     tg("🧠 Агент v1 запущено (паперовий режим). Трейдери: %s; сортування: %s; межа витрат на API $%.0f на добу." % (
         ", ".join(short(t) + (" (лише: %s)" % ", ".join(sorted(ONLY[t])) if t in ONLY else "") for t in TRADERS), short(TRIAGE), BUDGET))
@@ -1158,6 +1164,59 @@ def gh_put(name, raw):
     if sha:
         body["sha"] = sha
     gh("PUT", path, body); return True
+
+
+HL_LIST = "https://raw.githubusercontent.com/%s/hl-wallets/wallets.json"
+
+
+def hl_once(st, fetch=None, put=None, mod=None):
+    """Знімок позицій прибуткових гаманців Hyperliquid (hl_snap.py) → гілка bot-log: botlog/hl/РРРР-ММ-ДД/ГГ.json.gz.
+    Список гаманців — із гілки hl-wallets (оновлює GitHub Actions); якщо він старший за 3 доби — відбір тут же, не частіше ніж раз на 12 год."""
+    if mod is None:
+        sys.path.insert(0, os.path.dirname(HERE)); import hl_snap as mod
+    fetch = fetch or (lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "altagent"}), timeout=60).read())
+    put = put or gh_put; t = time.time()
+    if t - st.get("hl_list_t", 0) > 6 * 3600:
+        try:
+            j = json.loads(fetch(HL_LIST % E("GH_REPO", "vasylnax/crypto-data")))
+            if j.get("t", 0) > t - 3 * 86400 and j.get("wallets"):
+                st["hl_w"], st["hl_list_t"] = j["wallets"], t
+        except Exception as e:  # noqa: BLE001
+            log("hyperliquid: список гаманців недоступний (%s)" % str(e)[:80])
+    if not st.get("hl_w") or t - st.get("hl_list_t", 0) > 3 * 86400:
+        if t - st.get("hl_own_t", 0) > 12 * 3600:
+            st["hl_own_t"] = t; st["hl_w"] = mod.wallets(); st["hl_list_t"] = t
+    if not st.get("hl_w"):
+        return None
+    path, S, _ = mod.snap(os.path.join(SDIR, "hl"), st["hl_w"]); rel = os.path.relpath(path, os.path.join(SDIR, "hl", "snap"))
+    for i in range(2):
+        try:
+            put("hl/" + rel.replace(os.sep, "/"), open(path, "rb").read()); break
+        except Exception as e:  # noqa: BLE001
+            if i:
+                log("hyperliquid: не викладено (%s)" % str(e)[:80])
+            time.sleep(5)
+    for root, _, files in os.walk(os.path.join(SDIR, "hl", "snap")):      # на диску — лише 3 доби
+        for f in files:
+            if os.path.getmtime(os.path.join(root, f)) < t - 3 * 86400:
+                os.remove(os.path.join(root, f))
+    return path, len(S)
+
+
+def hl_loop():
+    """Окремий потік: раз на годину (з 9-ї хвилини) знімок Hyperliquid. Помилки лише в журнал — агента не зупиняють."""
+    st = {}; done = None
+    while True:
+        g = time.gmtime(); h = time.strftime("%Y-%m-%d %H", g)
+        if h != done and g.tm_min >= 9:
+            done = h
+            try:
+                r = hl_once(st)
+                if r:
+                    log("hyperliquid: знімок %s, гаманців зі станом %d" % (os.path.basename(r[0]), r[1]))
+            except Exception as e:  # noqa: BLE001
+                log("hyperliquid: %s" % str(e)[:160])
+        time.sleep(30)
 
 
 def replay(name, limit=None):

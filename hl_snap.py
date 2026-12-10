@@ -47,20 +47,40 @@ def state(w):
     return {"a": w["a"], "acct": round(float(j.get("marginSummary", {}).get("accountValue", 0))), "pos": pos}
 
 
-if __name__ == "__main__":
-    t = int(time.time()); W = pick(get("https://stats-data.hyperliquid.xyz/Mainnet/leaderboard").get("leaderboardRows", []))
+LB = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
+
+
+def wallets():
+    """Відбір гаманців за рейтингом (важкий запит ~20 МБ — не частіше ніж кілька разів на добу)."""
+    return pick(get(LB).get("leaderboardRows", []))
+
+
+def snap(out, W, t=None):
+    """Знімок позицій гаманців W → out/snap/РРРР-ММ-ДД/ГГ.json.gz. Повертає (шлях, стани, ціни)."""
+    t = t or int(time.time())
     with ThreadPoolExecutor(6) as ex:
         S = [s for s in ex.map(state, W) if s]
     ctx = post({"type": "metaAndAssetCtxs"}) or [{}, []]
     px = {u["name"]: [float(c.get("markPx") or 0), float(c.get("openInterest") or 0), float(c.get("funding") or 0)] for u, c in zip(ctx[0].get("universe", []), ctx[1])}
-    net = {}
+    d = os.path.join(out, "snap", time.strftime("%Y-%m-%d", time.gmtime(t))); os.makedirs(d, exist_ok=True); path = os.path.join(d, time.strftime("%H", time.gmtime(t)) + ".json.gz")
+    with gzip.open(path, "wt") as f:
+        json.dump({"t": t, "wallets": W, "states": S, "px": px}, f, separators=(",", ":"))
+    return path, S, px
+
+
+def net(S):
+    n = {}
     for s in S:
         for coin, usd, _, _ in s["pos"]:
-            n = net.setdefault(coin, [0, 0, 0, 0]); n[0 if usd > 0 else 1] += abs(usd); n[2 if usd > 0 else 3] += 1
-    d = os.path.join(OUT, "snap", time.strftime("%Y-%m-%d", time.gmtime(t))); os.makedirs(d, exist_ok=True)
-    with gzip.open(os.path.join(d, time.strftime("%H", time.gmtime(t)) + ".json.gz"), "wt") as f:
-        json.dump({"t": t, "wallets": W, "states": S, "px": px}, f, separators=(",", ":"))
-    top = sorted(net.items(), key=lambda kv: -(kv[1][0] + kv[1][1]))[:14]
-    print("гаманців відібрано %d, зі станом %d, монет із позиціями %d" % (len(W), len(S), len(net)))
+            x = n.setdefault(coin, [0, 0, 0, 0]); x[0 if usd > 0 else 1] += abs(usd); x[2 if usd > 0 else 3] += 1
+    return n
+
+
+if __name__ == "__main__":
+    W = wallets(); path, S, px = snap(OUT, W)
+    with open(os.path.join(OUT, "wallets.json"), "w") as f:
+        json.dump({"t": int(time.time()), "wallets": W}, f)
+    top = sorted(net(S).items(), key=lambda kv: -(kv[1][0] + kv[1][1]))[:14]
+    print("гаманців відібрано %d, зі станом %d, монет із позиціями %d" % (len(W), len(S), len(net(S))))
     for c, (lu, su, ln, sn) in top:
         print("  %-8s лонг $%.1f млн (%d гаманців) | шорт $%.1f млн (%d)" % (c, lu / 1e6, ln, su / 1e6, sn))

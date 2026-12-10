@@ -68,7 +68,14 @@ tick2 = [tk("BBBUSDT", 9e6, 1.55, 0.9, 5) if x["symbol"] == "BBBUSDT" else x for
 assert mv(S2, t0 + 10 * H, tick2, AAA=0.6, BBB=1.1) == [("BBBUSDT", "обвал")]                                                         # памп змінився обвалом (-29% від максимуму доби)
 S3 = A.Sensor(); S3.seen.update(json.loads(json.dumps(S2.seen)))                                                                      # пам'ять сенсора через файл стану
 assert mv(S3, t0 + 10 * H + 300_000, tick2, AAA=0.6, BBB=1.1) == [] and all(isinstance(v, list) for k, v in S3.seen.items() if k[0] == "m")
-S3.seen["m:AAAUSDT"] = t0; assert mv(S3, t0 + 4 * H, tick2, AAA=0.6, BBB=1.1) == [] and mv(S3, t0 + 9 * H, tick2, AAA=0.6, BBB=1.1) == [("AAAUSDT", "обвал")]   # запис старого формату
+S3.seen["m:AAAUSDT"] = t0; S3.seen.pop("a:AAAUSDT", None); assert mv(S3, t0 + 4 * H, tick2, AAA=0.6, BBB=1.1) == [] and mv(S3, t0 + 9 * H, tick2, AAA=0.6, BBB=1.1) == [("AAAUSDT", "обвал")]   # запис старого формату
+# різкий рух тієї самої монети: повтор лише через FAST_COOL або після нового руху на 12% від ціни минулого розбору
+S5 = A.Sensor(); T5 = t0 - 6 * H; base = dict(AAA=0.6, BBB=1.5, CCC=1.0, BTC=100000)
+fast_ev = lambda t, d: (S5.step(px(DDD=d, **base), None if t != T5 else tick, liq=[], t=t), [e["s"] for e in S5.drain() if e["kind"] == "fast"])[1]
+fast_ev(T5, 2.0); assert fast_ev(T5 + 200_000, 2.12) == ["DDDUSDT"]
+fast_ev(T5 + 45 * MIN, 2.12); assert fast_ev(T5 + 45 * MIN + 200_000, 2.25) == []          # 45 хв, нова хвиля +6%, від минулого розбору лише +6% — мовчить
+fast_ev(T5 + 50 * MIN, 2.25); assert fast_ev(T5 + 50 * MIN + 200_000, 2.40) == ["DDDUSDT"]  # від минулого розбору +13% — розбирає
+fast_ev(T5 + 60 * MIN, 2.40); assert fast_ev(T5 + 60 * MIN + 200_000, 2.26) == []          # 10 хв після розбору, лише −6% — мовчить
 
 # ---- сигнали бота й оголошення біржі
 st = A.load_state()
@@ -288,4 +295,23 @@ assert A.rows()[-1]["type"] == "stats" and A.rows()[-1]["triaged"] == 3 and st["
 assert set(journal_types()) == {"triage", "decision", "open", "close", "stats"} and all("t" in r for r in A.rows())
 A.save_state(st); st2 = A.load_state(); assert st2["spend"] == st["spend"] and json.loads(json.dumps(st2))
 assert "EVAA" not in open(A.PLAYBOOK).read() and "EVAA" not in A.SYSTEM and "tool_choice\": {" not in open(A.__file__).read()
+# Hyperliquid: знімок раз на годину, список гаманців — із гілки hl-wallets, власний відбір лише коли списку немає понад 3 доби
+import types
+calls = {"wallets": 0, "snap": 0}; put_log = []
+def fake_snap(out, W, t=None):
+    calls["snap"] += 1; d = os.path.join(out, "snap", "2026-12-10"); os.makedirs(d, exist_ok=True); pth = os.path.join(d, "07.json.gz")
+    open(pth, "wb").write(b"x"); return pth, [{"a": w["a"], "pos": []} for w in W], {}
+HLM = types.SimpleNamespace(wallets=lambda: calls.__setitem__("wallets", calls["wallets"] + 1) or [{"a": "0xown"}], snap=fake_snap)
+fresh = lambda u: json.dumps({"t": time.time() - 3600, "wallets": [{"a": "0x1"}, {"a": "0x2"}]}).encode()
+hs = {}; r = A.hl_once(hs, fetch=fresh, put=lambda n, raw: put_log.append(n), mod=HLM)
+assert r[1] == 2 and put_log == ["hl/2026-12-10/07.json.gz"] and calls == {"wallets": 0, "snap": 1}, (r, put_log, calls)
+def down(u):
+    raise OSError("нема мережі")
+hs2 = {}; r = A.hl_once(hs2, fetch=down, put=lambda n, raw: None, mod=HLM); assert r[1] == 1 and calls["wallets"] == 1      # списку немає — власний відбір
+r = A.hl_once(hs2, fetch=down, put=lambda n, raw: None, mod=HLM); assert calls["wallets"] == 1                                  # але не частіше ніж раз на 12 год
+stale = lambda u: json.dumps({"t": time.time() - 5 * 86400, "wallets": [{"a": "0x9"}]}).encode()
+hs3 = {"hl_own_t": time.time()}; assert A.hl_once(hs3, fetch=stale, put=lambda n, raw: None, mod=HLM) is None                 # старий список не беремо, свіжого відбору ще не можна
+def bad_put(n, raw):
+    raise OSError("409")
+r = A.hl_once(hs, fetch=fresh, put=bad_put, mod=HLM); assert r is not None                                                       # не вдалось викласти — знімок лишається, агент живе
 print("агент: усі тести пройдено (%d записів у журналі, %d повідомлень)" % (len(A.rows()), len(msgs)))
