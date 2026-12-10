@@ -1,0 +1,15 @@
+name: coingecko-history
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: CoinGecko 365-day market caps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 cg_collect.py
