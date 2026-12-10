@@ -9,41 +9,75 @@ jobs:
       - run: |
           python3 - <<'PY'
           import urllib.request, urllib.error, json
-          UA={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36","Accept":"application/json","Accept-Language":"ko-KR,ko;q=0.9,en;q=0.8"}
-          def get(u, t=40):
+          UA={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36","Accept":"application/json"}
+          def get(u, t=40, data=None):
               try:
-                  with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t) as r: return r.status, r.read()
+                  h = dict(UA)
+                  if data is not None: h["Content-Type"] = "application/json"
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=h, data=data), timeout=t) as r: return r.status, r.read()
               except urllib.error.HTTPError as e: return e.code, e.read()[:300]
               except Exception as e: return str(e)[:80], b""
-          import time
+          A, B = 1704067200, 1704153600          # 01.01.2024 00:00 - 02.01.2024 00:00 UTC
+          M, MB = 1717200000, 1717286400         # 01.06.2024
+          R = 1764547200                         # 01.12.2025
           tests = [
-            ("bybit api tickers", "https://api.bybit.com/v5/market/tickers?category=linear"),
-            ("bybit alt domain", "https://api.bytick.com/v5/market/tickers?category=linear"),
-            ("bybit OI hist", "https://api.bybit.com/v5/market/open-interest?category=linear&symbol=BTCUSDT&intervalTime=1h&limit=3"),
-            ("bybit public archive", "https://public.bybit.com/trading/"),
-            ("okx instruments", "https://www.okx.com/api/v5/public/instruments?instType=SWAP"),
-            ("okx funding hist", "https://www.okx.com/api/v5/public/funding-rate-history?instId=BTC-USDT-SWAP&limit=3"),
-            ("okx OI hist (rubik)", "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=1H&limit=3"),
-            ("bitget tickers", "https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES"),
-            ("bitget funding hist", "https://api.bitget.com/api/v2/mix/market/history-fund-rate?symbol=BTCUSDT&productType=USDT-FUTURES&pageSize=3"),
-            ("gate tickers", "https://api.gateio.ws/api/v4/futures/usdt/tickers"),
-            ("gate OI hist", "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=BTC_USDT&interval=1h&limit=3"),
-            ("mexc tickers", "https://contract.mexc.com/api/v1/contract/ticker"),
-            ("hyperliquid", None),
+            ("gate candles 2024", "https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=WIF_USDT&interval=1h&from=%d&to=%d" % (A, B)),
+            ("gate candles 2024-06", "https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=WIF_USDT&interval=1h&from=%d&to=%d" % (M, MB)),
+            ("gate funding from/to", "https://api.gateio.ws/api/v4/futures/usdt/funding_rate?contract=WIF_USDT&from=%d&to=%d&limit=1000" % (A, B)),
+            ("gate funding plain", "https://api.gateio.ws/api/v4/futures/usdt/funding_rate?contract=WIF_USDT&limit=1000"),
+            ("gate OI hist 2024", "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=WIF_USDT&from=%d&interval=1h&limit=100" % A),
+            ("gate OI hist 2025-12", "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=WIF_USDT&from=%d&interval=1h&limit=100" % R),
+            ("gate contracts", "https://api.gateio.ws/api/v4/futures/usdt/contracts"),
+            ("mexc kline 2024", "https://contract.mexc.com/api/v1/contract/kline/WIF_USDT?interval=Min60&start=%d&end=%d" % (A, B)),
+            ("mexc funding p1", "https://contract.mexc.com/api/v1/contract/funding_rate/history?symbol=WIF_USDT&page_num=1&page_size=1000"),
+            ("mexc detail", "https://contract.mexc.com/api/v1/contract/detail"),
+            ("bitget candles 2024", "https://api.bitget.com/api/v2/mix/market/history-candles?symbol=WIFUSDT&productType=USDT-FUTURES&granularity=1H&startTime=%d&endTime=%d&limit=200" % (A * 1000, B * 1000)),
+            ("bitget candles 2024-06", "https://api.bitget.com/api/v2/mix/market/history-candles?symbol=WIFUSDT&productType=USDT-FUTURES&granularity=1H&startTime=%d&endTime=%d&limit=200" % (M * 1000, MB * 1000)),
+            ("bitget funding p1", "https://api.bitget.com/api/v2/mix/market/history-fund-rate?symbol=WIFUSDT&productType=USDT-FUTURES&pageSize=100&pageNo=1"),
+            ("bitget funding p20", "https://api.bitget.com/api/v2/mix/market/history-fund-rate?symbol=WIFUSDT&productType=USDT-FUTURES&pageSize=100&pageNo=20"),
+            ("bitget contracts", "https://api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES"),
+            ("okx candles 2024", "https://www.okx.com/api/v5/market/history-candles?instId=WIF-USDT-SWAP&bar=1H&after=%d&limit=100" % (B * 1000)),
+            ("okx funding 2024", "https://www.okx.com/api/v5/public/funding-rate-history?instId=WIF-USDT-SWAP&after=%d&limit=100" % (B * 1000)),
+            ("okx funding recent", "https://www.okx.com/api/v5/public/funding-rate-history?instId=WIF-USDT-SWAP&limit=400"),
+            ("hl candles 2024", ("candleSnapshot", {"coin": "WIF", "interval": "1h", "startTime": A * 1000, "endTime": B * 1000})),
+            ("hl candles 2026-06", ("candleSnapshot", {"coin": "WIF", "interval": "1h", "startTime": 1780272000000, "endTime": 1780358400000})),
+            ("hl funding 2024", ("fundingHistory", {"coin": "WIF", "startTime": A * 1000, "endTime": B * 1000})),
           ]
-          for name, u in tests:
-              if u is None:
-                  try:
-                      req = urllib.request.Request("https://api.hyperliquid.xyz/info", data=json.dumps({"type": "metaAndAssetCtxs"}).encode(), headers={"Content-Type": "application/json"})
-                      with urllib.request.urlopen(req, timeout=30) as r: j = json.loads(r.read()); print("TEST", name, 200, "perps", len(j[0]["universe"]))
-                  except Exception as e: print("TEST", name, "ERR", str(e)[:100])
-                  continue
-              c, b = get(u)
-              n = ""
+          def ts(x):
+              import datetime
               try:
-                  j = json.loads(b); d = j.get("result", {}).get("list") if isinstance(j, dict) and isinstance(j.get("result"), dict) else (j.get("data") if isinstance(j, dict) else j)
-                  n = "записів %d" % len(d) if isinstance(d, list) else str(j)[:160]
+                  x = float(x); x = x / 1000 if x > 1e11 else x
+                  return datetime.datetime.utcfromtimestamp(x).strftime("%Y-%m-%d %H:%M")
+              except Exception: return str(x)[:20]
+          for name, u in tests:
+              if isinstance(u, tuple):
+                  kind, q = u
+                  body = {"type": kind, **({"req": q} if kind == "candleSnapshot" else q)}
+                  c, b = get("https://api.hyperliquid.xyz/info", data=json.dumps(body).encode())
+              else:
+                  c, b = get(u)
+              try:
+                  j = json.loads(b)
               except Exception:
-                  n = b[:160]
-              print("TEST", name, c, n)
+                  print("TEST", name, c, b[:200]); continue
+              d = j
+              if isinstance(j, dict):
+                  d = j.get("data", j.get("result", j))
+                  if isinstance(d, dict): d = d.get("resultList", d.get("time", d))
+              info = ""
+              if isinstance(d, list) and d:
+                  f, l = d[0], d[-1]
+                  def tt(z):
+                      if isinstance(z, dict):
+                          for k in ("t", "time", "settleTime", "fundingTime", "T", "create_time", "launch_time"):
+                              if k in z: return ts(z[k])
+                          return str(z)[:120]
+                      if isinstance(z, list): return ts(z[0])
+                      return ts(z)
+                  info = "n=%d first=%s last=%s | %s" % (len(d), tt(f), tt(l), json.dumps(f)[:260])
+                  if isinstance(j, dict) and isinstance(j.get("data"), dict):
+                      info += " | meta " + json.dumps({k: v for k, v in j["data"].items() if not isinstance(v, list)})[:200]
+              else:
+                  info = json.dumps(j)[:300]
+              print("TEST", name, c, info)
           PY
