@@ -10,10 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 E = os.environ.get
 DATA = E("COLLECT_DIR", "/var/lib/altbot/data")
 API = "https://fapi.binance.com"
-# З 23.04.2026 Binance віддає ринкові потоки ф'ючерсів лише під /market; старий /ws приймає з'єднання, але мовчить.
-WS_URLS = ["wss://fstream.binance.com/market/ws/!forceOrder@arr", "wss://fstream.binance.com/market/stream?streams=!forceOrder@arr",
-           "wss://fstream.binance.com/ws/!forceOrder@arr"]
-WS_SILENCE = 1200                    # якщо стільки секунд немає жодної ліквідації — перепідключитись до наступної адреси
+# З 23.04.2026 Binance віддає ринкові потоки ф'ючерсів лише під /market; старий /ws приймає з'єднання, але мовчить,
+# тому його прибрано (10.12.2026): після кожного обриву записувач ішов на /ws і 20 хв нічого не писав.
+WS_URLS = ["wss://fstream.binance.com/market/ws/!forceOrder@arr", "wss://fstream.binance.com/market/stream?streams=!forceOrder@arr"]
+WS_SILENCE = 300                     # якщо стільки секунд немає жодної ліквідації по всьому ринку — з'єднання мертве, перепідключитись
+ME = os.path.abspath(__file__); ME_MTIME = os.path.getmtime(ME)
 MIN_QV = float(E("MIN_QV", "3000000"))
 EVERY = 300; OFFSET = 180            # раунди о xx:03, xx:08, ... (не збігаються зі сканом бота)
 KEEP_DAYS = 45
@@ -186,6 +187,14 @@ def publish():
         err("publish: %s %s" % (type(e).__name__, getattr(e, "code", "")))
 
 
+def code_changed():
+    """True, якщо файл записувача на диску новіший за той, з яким процес стартував (бот підтягнув оновлення)."""
+    try:
+        return os.path.getmtime(ME) != ME_MTIME
+    except OSError:
+        return False
+
+
 def main():
     os.makedirs(DATA, exist_ok=True)
     threading.Thread(target=lambda: asyncio.run(liq_loop()), daemon=True).start()
@@ -204,6 +213,8 @@ def main():
             err("book: %s %s" % (type(e).__name__, str(e)[:100]))
         if time.time() - t_pub > 3500:
             t_pub = time.time(); publish()
+        if code_changed():
+            log("код записувача оновлено (/update) — перезапуск"); publish(); os._exit(0)      # systemd (Restart=always) запустить нову версію
 
 
 if __name__ == "__main__":

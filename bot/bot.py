@@ -1376,7 +1376,7 @@ def git_update(tg, force=False):
     Оновленням вважається і випадок, коли код уже стягнули вручну (git pull): файл на диску новіший за запущений процес."""
     try:
         subprocess.run(["git", "-C", REPO, "fetch", "-q", "origin", "main"], timeout=60, check=True)
-        diff = subprocess.run(["git", "-C", REPO, "diff", "--name-only", "HEAD", "origin/main", "--", "bot/", "agent/"], capture_output=True, text=True, timeout=30).stdout.strip()   # агент оновлюється разом із ботом
+        diff = subprocess.run(["git", "-C", REPO, "diff", "--name-only", "HEAD", "origin/main", "--", "bot/", "agent/", "collector/"], capture_output=True, text=True, timeout=30).stdout.strip()   # агент і записувач оновлюються разом із ботом
     except Exception:  # noqa: BLE001
         return False
     try:
