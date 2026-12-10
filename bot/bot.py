@@ -383,7 +383,7 @@ def book(api, s, qv):
         a2, b2, a5, b5 = side(aa, 0.02), side(bb, 0.02), side(aa, 0.05), side(bb, 0.05)
         full = abs(aa[-1][0] / mid - 1) >= 0.05 and abs(bb[-1][0] / mid - 1) >= 0.05   # чи знімок дістає до 5%
         return {"imb2": round(a2 / b2, 2) if b2 > 0 else None, "a5v": round(a5 / qv, 4) if qv > 0 else None,
-                "b5v": round(b5 / qv, 4) if qv > 0 else None, "full5": full}
+                "b5v": round(b5 / qv, 4) if qv > 0 else None, "full5": full, "a2": round(a2), "b2": round(b2)}
     except Exception:  # noqa: BLE001
         return {}
 
@@ -574,7 +574,10 @@ def l1_scan(api, syms, dk, tick, info):
             if lo90r >= L1["lo90"] and mp <= L1["pump"] and om >= L1["om"]:
                 lu, ld, lr = liq_ratio(k[-200:], oi)
                 if lr > L1["liq"]:
-                    out.append(dict(info[s], s=s, px=c[-1], om=round(om, 3), lo90r=round(lo90r, 3), mp=round(mp, 3), liq=round(min(lr, 99), 2), qv24=float(tick[s]["quoteVolume"])))
+                    bk = book(api, s, float(tick[s]["quoteVolume"]))                  # стакан — лише в журнал (на історії ознака непевна, 10.12.2026)
+                    dep = (bk["a2"] + bk["b2"]) / (soi * c[-1]) if bk.get("a2") is not None and soi > 0 else None
+                    out.append(dict(info[s], s=s, px=c[-1], om=round(om, 3), lo90r=round(lo90r, 3), mp=round(mp, 3), liq=round(min(lr, 99), 2), qv24=float(tick[s]["quoteVolume"]),
+                                    imb2=bk.get("imb2"), dep2oi=round(dep, 4) if dep is not None else None))
     L1S[:] = out
 
 
@@ -826,7 +829,7 @@ class Bot:
             entry = avg or g["px"]; last[s] = now(); g["taken"] = True; busy.add(s)
             p = {"s": s, "side": "L", "tags": ["L1"], "qty": filled, "entry": entry, "usd": round(filled * entry, 2), "t_sig": now(), "t_open": now(),
                  "tick": g["tick"], "step": g["step"], "hold_h": L1["hold_h"], "stop_pct": L1["stop"], "tp_pct": L1["tp"],
-                 "sig": {k: g.get(k) for k in ("px", "om", "lo90r", "mp", "liq", "qv24")}}
+                 "sig": {k: g.get(k) for k in ("px", "om", "lo90r", "mp", "liq", "qv24", "imb2", "dep2oi")}}
             st["open"].append(p); self.protect(p); self.save()
             self.tg("🟦 Лонг L1 %s відкрито по %s ($%.0f), OI = %.0f%% капіталізації, від дна 90 днів %+.0f%%. Стоп %s, тейк %s, до %d діб"
                     % (s, entry, p["usd"], (g.get("om") or 0) * 100, (g.get("lo90r") or 0) * 100, p.get("stop"), p.get("tp"), L1["hold_h"] // 24))
@@ -931,7 +934,7 @@ class Bot:
                 st["open"].remove(p); st["closed_at"][p["s"]] = now(); st["day_pnl"] += net
                 rec = {"s": p["s"], "side": p.get("side", "S"), "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
-                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq")},
+                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "dep2oi")},
                        "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -1210,7 +1213,7 @@ def main():
                 log("скан:", len(sigs), "сигналів", regime)
                 bot.on_signals(sigs, regime)
                 l1 = list(L1S); bot.on_l1(l1)
-                st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "taken", "skip")} for g in l1]
+                st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "imb2", "dep2oi", "taken", "skip")} for g in l1]
                 if l1:
                     sig_journal([dict(x, tags=["L1"]) for x in st["last_l1"]])
                 st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "oiusd", "imb2", "a5v", "b5v", "taken", "skip")} for g in sigs]
