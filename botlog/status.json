@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10T13:01:27Z",
+ "updated": "2026-12-10T14:01:46Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -14,14 +14,14 @@
  "day": "2026-12-10",
  "day_pnl": 118.3812,
  "balance": [
-  4857.67496697,
-  2864.40291189
+  7206.67970133,
+  4206.90723726
  ],
  "regime": {
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 233
+  "universe": 234
  },
  "off": {},
  "open": [
@@ -144,6 +144,122 @@
     "full5": true,
     "taken": true
    }
+  },
+  {
+   "s": "SKYAIUSDT",
+   "side": "L",
+   "tags": [
+    "L1"
+   ],
+   "entry": 0.04668,
+   "stop": 0.03267,
+   "tp": 0.09336,
+   "qty": 10711.0,
+   "usd": 499.99,
+   "t_sig": 1796911296699,
+   "t_open": 1796911296699,
+   "hold_h": 720.0,
+   "protected": true,
+   "sig": {
+    "px": 0.04668,
+    "om": 0.223,
+    "lo90r": 1.521,
+    "mp": 0.411,
+    "liq": 1.23,
+    "qv24": 87759943.21078,
+    "imb2": 0.24,
+    "dep2oi": 0.0313,
+    "d180": -0.903,
+    "d365": -0.946,
+    "btc24": -0.0281
+   }
+  },
+  {
+   "s": "ELSAUSDT",
+   "side": "L",
+   "tags": [
+    "L1"
+   ],
+   "entry": 0.1061,
+   "stop": 0.07426,
+   "tp": 0.2122,
+   "qty": 4712.0,
+   "usd": 499.94,
+   "t_sig": 1796911297991,
+   "t_open": 1796911297991,
+   "hold_h": 720.0,
+   "protected": true,
+   "sig": {
+    "px": 0.1061,
+    "om": 0.404,
+    "lo90r": 1.224,
+    "mp": 0.875,
+    "liq": 0.59,
+    "qv24": 6169338.16026,
+    "imb2": 0.86,
+    "dep2oi": 0.0105,
+    "d180": -0.175,
+    "d365": -0.587,
+    "btc24": -0.0281
+   }
+  },
+  {
+   "s": "STARUSDT",
+   "side": "L",
+   "tags": [
+    "L1"
+   ],
+   "entry": 0.03553,
+   "stop": 0.02487,
+   "tp": 0.07106,
+   "qty": 14072.0,
+   "usd": 499.98,
+   "t_sig": 1796911299305,
+   "t_open": 1796911299305,
+   "hold_h": 720.0,
+   "protected": true,
+   "sig": {
+    "px": 0.03553,
+    "om": 0.607,
+    "lo90r": 1.356,
+    "mp": 0.344,
+    "liq": 3.43,
+    "qv24": 6003527.22039,
+    "imb2": 0.73,
+    "dep2oi": 0.0116,
+    "d180": -0.849,
+    "d365": -0.892,
+    "btc24": -0.0281
+   }
+  },
+  {
+   "s": "ACEUSDT",
+   "side": "L",
+   "tags": [
+    "L1"
+   ],
+   "entry": 0.07687,
+   "stop": 0.0538,
+   "tp": 0.15374,
+   "qty": 6504.48,
+   "usd": 500.0,
+   "t_sig": 1796911300599,
+   "t_open": 1796911300599,
+   "hold_h": 720.0,
+   "protected": true,
+   "sig": {
+    "px": 0.07687,
+    "om": 0.265,
+    "lo90r": 1.416,
+    "mp": 0.376,
+    "liq": 0.57,
+    "qv24": 4534673.355734,
+    "imb2": 0.72,
+    "dep2oi": 0.0513,
+    "d180": -0.797,
+    "d365": -0.797,
+    "btc24": -0.0281
+   }
   }
  ],
  "pending": [
@@ -189,17 +305,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.01796,
+   "px": 0.01802,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.008,
-   "r168": 0.614,
-   "oi24": -0.14,
-   "oi6": -0.025,
-   "oiusd": 7335412,
-   "imb2": 0.69,
+   "r24": 0.018,
+   "r168": 0.622,
+   "oi24": -0.138,
+   "oi6": -0.014,
+   "oiusd": 7320804,
+   "imb2": 0.84,
    "a5v": 0.0021,
-   "b5v": 0.0033,
+   "b5v": 0.0032,
    "taken": null,
    "skip": "перерва після угоди"
   }
@@ -210,21 +326,114 @@
   ],
   "max_oi": 11000000
  },
+ "l1": {
+  "usd": 500.0,
+  "max": 8,
+  "lev": 2,
+  "stop": 0.3,
+  "tp": 1.0,
+  "hold_h": 720.0,
+  "om": 0.2,
+  "lo90": 0.865,
+  "pump": 0.895,
+  "cool_h": 168.0,
+  "kill_n": 20,
+  "kill_usd": 1000.0,
+  "liq": 0.39,
+  "on": true,
+  "last": [
+   {
+    "s": "SKYAIUSDT",
+    "px": 0.04668,
+    "om": 0.223,
+    "lo90r": 1.521,
+    "mp": 0.411,
+    "liq": 1.23,
+    "imb2": 0.24,
+    "dep2oi": 0.0313,
+    "d180": -0.903,
+    "d365": -0.946,
+    "btc24": -0.0281,
+    "taken": true,
+    "skip": null
+   },
+   {
+    "s": "ACTUSDT",
+    "px": 0.011645,
+    "om": 0.576,
+    "lo90r": 0.897,
+    "mp": 0.424,
+    "liq": 0.91,
+    "imb2": 24.59,
+    "dep2oi": 0.3435,
+    "d180": -0.257,
+    "d365": -0.76,
+    "btc24": -0.0281,
+    "taken": null,
+    "skip": "позначка Binance Monitoring"
+   },
+   {
+    "s": "ELSAUSDT",
+    "px": 0.1061,
+    "om": 0.404,
+    "lo90r": 1.224,
+    "mp": 0.875,
+    "liq": 0.59,
+    "imb2": 0.86,
+    "dep2oi": 0.0105,
+    "d180": -0.175,
+    "d365": -0.587,
+    "btc24": -0.0281,
+    "taken": true,
+    "skip": null
+   },
+   {
+    "s": "STARUSDT",
+    "px": 0.03553,
+    "om": 0.607,
+    "lo90r": 1.356,
+    "mp": 0.344,
+    "liq": 3.43,
+    "imb2": 0.73,
+    "dep2oi": 0.0116,
+    "d180": -0.849,
+    "d365": -0.892,
+    "btc24": -0.0281,
+    "taken": true,
+    "skip": null
+   },
+   {
+    "s": "ACEUSDT",
+    "px": 0.07687,
+    "om": 0.265,
+    "lo90r": 1.416,
+    "mp": 0.376,
+    "liq": 0.57,
+    "imb2": 0.72,
+    "dep2oi": 0.0513,
+    "d180": -0.797,
+    "d365": -0.797,
+    "btc24": -0.0281,
+    "taken": true,
+    "skip": null
+   }
+  ]
+ },
  "watch": [
   {
    "s": "MOVRUSDT",
    "kind": "B",
-   "a5v": 0.0032,
-   "b5v": 0.01,
+   "a5v": 0.0039,
+   "b5v": 0.0095,
    "serial": 73,
    "delist": true,
    "hi72": 0.7024,
-   "px": 0.4025,
-   "oi72": 0.99,
+   "px": 0.4015,
+   "oi72": 1.02,
    "from_lo": 0.01,
    "rng3": 0.77,
    "nospot": false,
-   "f": 0.0492
+   "f": 0.0489
   }
  ],
  "paper": [
@@ -232,20 +441,20 @@
    "rule": "DL",
    "s": "MOVRUSDT",
    "t_sig": 1796738487877,
-   "t_last": 1796907599999,
+   "t_last": 1796911199999,
    "state": "open",
    "entry": 0.4441,
    "t_open": 1796738487877,
    "peak": 0.4441,
    "end": 1797238800000,
    "late": true,
-   "last_px": 0.4036
+   "last_px": 0.4022
   },
   {
    "rule": "SD",
    "s": "PORTALUSDT",
    "t_sig": 1796752887825,
-   "t_last": 1796907599999,
+   "t_last": 1796911199999,
    "state": "open",
    "level": 0.0166345,
    "px_sig": 0.01751,
@@ -260,7 +469,7 @@
     "b5v": 0.0027,
     "serial": 12
    },
-   "last_px": 0.01796,
+   "last_px": 0.01802,
    "entry": 0.0166345,
    "t_open": 1796756400000,
    "peak": 0.01928
@@ -269,7 +478,7 @@
    "rule": "SB",
    "s": "PORTALUSDT",
    "t_sig": 1796752887825,
-   "t_last": 1796907599999,
+   "t_last": 1796911199999,
    "state": "open",
    "level": 0.0186749,
    "px_sig": 0.01751,
@@ -284,35 +493,18 @@
     "b5v": 0.0027,
     "serial": 12
    },
-   "last_px": 0.01796,
+   "last_px": 0.01802,
    "entry": 0.0186749,
    "t_open": 1796832000000,
    "peak": 0.01887
   }
  ],
  "log": [
-  "2026-12-10 07:37:10 TG: ▶️ Бот запущено. Режим: live\nБаланс: 4857.88 / вільно 3364.40\nВідкрито: 3, ліміток: 0, угода $1000, ліміт $8000\nЗакрито угод: 6, у плюсі 3, разом +64.41$, за добу +118.38$\nРинок: {\"btc_up\": false, \"breadth\": 0.0, \"shorts_on\": true, \"universe\": 228}\nПравила: v2 (сетапи S1b, OI монети < $11 млн)\n  SLXUSDT вхід 0.02486 стоп 0.02685 тейк 0.02187\n  BMTUSDT вхід 0.01373 стоп 0.01",
-  "2026-12-10 07:50:28 positions -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 08:01:43 скан: 3 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 228}",
-  "2026-12-10 08:01:44 TG: 🟡 Лімітка на шорт NILUSDT 23894.8 по 0.041850 ($1000), сетап S1b",
-  "2026-12-10 08:18:07 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 09:01:18 скан: 3 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 229}",
-  "2026-12-10 09:21:16 protect_state BMTUSDT -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 09:33:15 protect_state JOEUSDT -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 09:42:41 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 09:43:14 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 09:47:20 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 09:53:21 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 10:01:20 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 235}",
-  "2026-12-10 10:12:59 order NILUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "2026-12-10 10:13:12 positions -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 11:01:21 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 235}",
-  "2026-12-10 11:15:13 order NILUSDT <urlopen error EOF occurred in violation of protocol (_ssl.c:2418)>",
-  "2026-12-10 12:01:21 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 232}",
-  "2026-12-10 12:28:20 TG: ℹ️ Є оновлення бота. Щоб поставити: /update",
-  "2026-12-10 12:52:43 protect_state BMTUSDT <urlopen error EOF occurred in violation of protocol (_ssl.c:2418)>",
-  "2026-12-10 12:53:36 protect_state JOEUSDT <urlopen error EOF occurred in violation of protocol (_ssl.c:2418)>",
-  "2026-12-10 13:01:23 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 233}",
-  "2026-12-10 13:01:23 TG: 👀 Кандидати на ракету (це НЕ сигнал: у ~95% випадків ракети не буде):\n🔁🅱 MOVR ціна 0.4025 | OI за 3 доби +99% | від дна +1% | розмах 3 діб 77% | є спот | фандинг +0.049% | ракета 73 дн. тому | ⚠️ ДЕЛІСТИНГ ф'ючерсу\n🔁 серійна: ця монета вже давала +100% за 3 доби протягом 90 днів — шанс приблизно вдвічі вищий (🅰 ~8–10%, 🅱 ~6–7%).\n🅰 без споту + OI росте + далеко від дна (раке"
+  "2026-12-10 13:57:25 TG: ▶️ Бот запущено. Режим: live\nБаланс: 7207.67 / вільно 5214.40\nВідкрито: 3, ліміток: 1, угода $1000, ліміт $8000\nЗакрито угод: 6, у плюсі 3, разом +64.41$, за добу +118.38$\nРинок: {\"btc_up\": false, \"breadth\": 0.0, \"shorts_on\": true, \"universe\": 233}\nПравила: v2 (сетапи S1b, OI монети < $11 млн)\nЛонг L1: увімкнено, відкрито 0 з 8 по $500, закрито 0, разом +0.00$\n  SLXUSDT вхі",
+  "2026-12-10 14:01:34 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 234}",
+  "2026-12-10 14:01:37 TG: 🟦 Лонг L1 SKYAIUSDT відкрито по 0.04668 ($500), OI = 22% капіталізації, від дна 90 днів +152%. Стоп 0.03267, тейк 0.09336, до 30 діб",
+  "2026-12-10 14:01:38 TG: 🟦 Лонг L1 ELSAUSDT відкрито по 0.1061 ($500), OI = 40% капіталізації, від дна 90 днів +122%. Стоп 0.07426, тейк 0.2122, до 30 діб",
+  "2026-12-10 14:01:39 TG: 🟦 Лонг L1 STARUSDT відкрито по 0.03553 ($500), OI = 61% капіталізації, від дна 90 днів +136%. Стоп 0.02487, тейк 0.07106, до 30 діб",
+  "2026-12-10 14:01:41 TG: 🟦 Лонг L1 ACEUSDT відкрито по 0.07687 ($500), OI = 26% капіталізації, від дна 90 днів +142%. Стоп 0.0538, тейк 0.15374, до 30 діб"
  ]
 }
