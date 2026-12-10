@@ -8,7 +8,7 @@ B.bithumb_get = lambda path: None
 class Fake:
     def __init__(self): self.px = {}; self.orders = {}; self.pos = {}; self.prot = {}; self.net = {}; self.n = 0; self.fail_protect = False; self.log = []; self.done = set()
     def check(self): pass
-    def prepare(self, s, lev=None): self.log.append(("prepare", s))
+    def prepare(self, s, lev=None): self.log.append(("prepare", s)); self.levs = getattr(self, "levs", {}); self.levs[s] = lev
     def limit_sell(self, s, qty, price, cid): self.n += 1; self.orders[self.n] = dict(s=s, qty=float(qty), price=float(price), status="NEW", filled=0.0); return self.n
     def limit_close(self, s, qty, price, side="SELL"):
         self.n += 1; self.orders[self.n] = dict(s=s, qty=float(qty), price=float(price), status="NEW", filled=0.0, close=True, side=side); return self.n
@@ -420,13 +420,18 @@ N = 2600; steady = [1.0 * _m.exp(_m.log(2.2) * i / (N - 1)) for i in range(N)]  
 pumped = list(steady); pumped[N - 700:] = [x * 2.0 for x in pumped[N - 700:]]                       # стрибок x2 за годину ~29 днів тому
 flat = [1.0] * N
 ser = {"GOODUSDT": steady, "PUMPDUSDT": pumped, "LOWOIUSDT": steady, "FLATLUSDT": flat}
-sup = {"GOODUSDT": (300, 1000), "PUMPDUSDT": (300, 1000), "LOWOIUSDT": (100, 1000), "FLATLUSDT": (300, 1000), "BROKENUSDT": (300000, 1000)}
+sup = {"GOODUSDT": (450, 1000), "PUMPDUSDT": (450, 1000), "LOWOIUSDT": (300, 1000), "FLATLUSDT": (450, 1000), "BROKENUSDT": (300000, 1000)}   # поріг OI/кап. 0.40: 0.30 уже не проходить
 ser["BROKENUSDT"] = steady                                                                                          # OI у 300 разів більший за капіталізацію — зламані дані
 inf = {s: {"tick": "0.0001", "step": "1", "min_notional": 5, "delist": False} for s in ser}
 dk = {s: [[0, x, x, x * 0.99, x] for x in c[-2160::24]] for s, c in ser.items()}
 tk = {s: {"lastPrice": str(c[-1]), "quoteVolume": "9000000"} for s, c in ser.items()}
 B.l1_scan(L1Api(ser, sup), list(ser), dk, tk, inf)
-assert [g["s"] for g in B.L1S] == ["GOODUSDT"] and abs(B.L1S[0]["om"] - 0.3) < 1e-9 and B.L1S[0]["lo90r"] >= 0.865 and B.L1S[0]["mp"] < 0.2, B.L1S
+assert [g["s"] for g in B.L1S] == ["GOODUSDT"] and abs(B.L1S[0]["om"] - 0.45) < 1e-9 and B.L1["om"] == 0.4 and B.L1S[0]["lo90r"] >= 0.865 and B.L1S[0]["mp"] < 0.2, B.L1S
+# плече шортів: за замовчуванням LEVERAGE (2), після /lev3 — 3 для нових шортів; L1 лишається на своєму плечі
+f, st, b = mk(); b.on_signals([sig("LVAUSDT", 1.0)], {"shorts_on": True}); assert f.levs["LVAUSDT"] == B.LEV == 2, f.levs
+out = []; B.command("/lev3", st, b, out.append); assert st["lev"] == 3 and "3x" in out[0] and "$%.0f" % (B.TRADE_USD / 3) in out[0], out
+b.on_signals([sig("LVBUSDT", 1.0)], {"shorts_on": True}); assert f.levs["LVBUSDT"] == 3 and "плече нових шортів 3x" in b.status() and json.loads(b.report()["status.json"])["lev"] == 3, f.levs
+st["l1_on"] = True; b.on_l1([l1sig("LVLUSDT", 1.0)]); assert f.levs.get("LVLUSDT") == B.L1["lev"] == 2, f.levs
 print("скан L1: ок", B.L1S[0]["s"], B.L1S[0]["om"], B.L1S[0]["lo90r"], B.L1S[0]["mp"], B.L1S[0]["liq"])
 # теплова карта: рівна ціна й ріст OI -> зверху і знизу порівну; провал знімає лонг-рівні знизу; сплеск угору знімає шорт-рівні
 H = 3600_000; T0 = (B.now() // H) * H

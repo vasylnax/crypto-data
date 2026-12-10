@@ -5,7 +5,7 @@
 Сетапи: S8 (фандинг повернувся до нуля після пампу), S1b (мінусовий фандинг + OI росте + ціна тримається), S5 (+20% за добу, OI падає).
 Вхід: лімітка на LIM вище ціни сигналу, чекає LIM_WAIT_H годин. Одразу після виконання — стоп і тейк на біржі (закривають усю позицію).
 Вихід по часу через HOLD_H годин. Пауза COOL_H годин на монету. Бот керує лише тими монетами, які відкрив сам.
-Лонг L1 (окремо від шортів, вмикається лише командою /l1, вимикається /l1off): OI >= 20% капіталізації, ціна >= +86.5% від мінімуму 90 днів,
+Лонг L1 (окремо від шортів, вмикається лише командою /l1, вимикається /l1off): OI >= 40% капіталізації (до 11.12.2026 було 20%; SP2 у HYPOTHESES.md), ціна >= +86.5% від мінімуму 90 днів,
 без пампу > +89.5% за 72 год у попередні 90 днів, оцінених шорт-ліквідацій зверху більше за 0.39 від лонг-ліквідацій знизу,
 без позначки Binance Monitoring і без оголошеного делістингу (якщо делістинг оголосили під час угоди — закриття по ринку);
 вхід по ринку, стоп 30%, тейк +100% звичайною ліміткою в стакані, 30 діб. Розмір і ліміти: L1_USD (500), L1_MAX (8), L1_LEV (2).
@@ -57,11 +57,11 @@ UPB = []            # монети, якими щойно почали торг�
 PAPER = os.path.join(SDIR, "paper.jsonl")   # паперові угоди (без грошей)
 SIGNALS = os.path.join(SDIR, "signals.jsonl")   # усі сигнали сканів: і взяті, і пропущені (з причиною)
 V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмикаються лише командою /v2 (див. research/HYPOTHESES.md, 09.12.2026)
-# Лонг L1 (research/HYPOTHESES.md, 10.12.2026, «кандидат A»): OI >= 20% капіталізації в обігу, ціна >= +86.5% від мінімуму 90 днів,
+# Лонг L1 (research/HYPOTHESES.md, 10.12.2026, «кандидат A»; поріг OI/кап. піднято з 20% до 40% 11.12.2026, розділ SP2, за згодою користувача): OI >= 40% капіталізації в обігу, ціна >= +86.5% від мінімуму 90 днів,
 # за 90 днів (без останнього тижня) не було росту > +89.5% за 72 год. Вхід по ринку, стоп 30%, тейк +100% (лімітка в стакані), 30 діб
 # (рішення користувача 10.12.2026 після порівняння 14/30/60/90 днів). Вмикається лише командою /l1.
 L1 = {"usd": float(E("L1_USD", "500")), "max": int(E("L1_MAX", "8")), "lev": int(E("L1_LEV", "2")), "stop": float(E("L1_STOP", "0.30")),
-      "tp": float(E("L1_TP", "1.0")), "hold_h": float(E("L1_HOLD_H", "720")), "om": float(E("L1_OM", "0.2")), "lo90": float(E("L1_LO90", "0.865")),
+      "tp": float(E("L1_TP", "1.0")), "hold_h": float(E("L1_HOLD_H", "720")), "om": float(E("L1_OM", "0.4")), "lo90": float(E("L1_LO90", "0.865")),
       "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_n": int(E("L1_KILL_N", "20")), "kill_usd": float(E("L1_KILL_USD", "1000")),
       "liq": float(E("L1_LIQ", "0.39"))}    # фільтр теплової карти: шорт-ліквідацій зверху / лонг-ліквідацій знизу > 0.39 (погоджено 10.12.2026)
 L1S = []            # сигнали лонгу L1 з останнього скану
@@ -1067,7 +1067,7 @@ class Bot:
             if s in held or s in EXCLUDE:
                 g["skip"] = "позиція користувача"; continue        # на акаунті вже є позиція в цій монеті (твоя) — не чіпаємо
             try:
-                self.b.prepare(s)
+                self.b.prepare(s, self.st.get("lev") or LEV)             # плече шортів: /lev2 … /lev5 з Telegram або LEVERAGE із середовища
                 oid = self.b.limit_sell(s, qty, price, "ab%d" % (now() % 10 ** 12))
             except Exception as e:  # noqa: BLE001
                 log("вхід не поставлено", s, e); g["skip"] = "помилка заявки"; continue
@@ -1382,7 +1382,7 @@ class Bot:
             bal = None
         keep = ("s", "side", "tags", "entry", "price", "stop", "tp", "tp_px", "qty", "usd", "t_sig", "t_open", "hold_h", "protected", "closing", "sig")
         rep = {"updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "mode": MODE, "capital": CAPITAL, "trade_usd": TRADE_USD, "max_pos": MAX_POS,
-               "lev": LEV, "stop": STOP, "tp": TP, "lim": LIM, "fund_min": FUND_MIN, "exclude": sorted(EXCLUDE), "paused": st["paused"],
+               "lev": st.get("lev") or LEV, "stop": STOP, "tp": TP, "lim": LIM, "fund_min": FUND_MIN, "exclude": sorted(EXCLUDE), "paused": st["paused"],
                "day": st["day"], "day_pnl": round(st["day_pnl"], 4), "balance": bal, "regime": st.get("regime"), "off": st["off"],
                "open": [{k: p.get(k) for k in keep if k in p} for p in st["open"]],
                "pending": [{k: p.get(k) for k in keep if k in p} for p in st["pending"]],
@@ -1415,7 +1415,7 @@ class Bot:
         rows = [x for x in rows if x.get("mode") == MODE]
         tot = sum(x["net_usd"] for x in rows); win = sum(1 for x in rows if x["net_usd"] > 0)
         lines = ["Режим: %s%s" % (MODE, " (ПАУЗА)" if st["paused"] else ""), "Баланс: " + bal,
-                 "Відкрито: %d, ліміток: %d, угода $%.0f, ліміт $%.0f" % (len(st["open"]), len(st["pending"]), TRADE_USD, CAPITAL),
+                 "Відкрито: %d, ліміток: %d, угода $%.0f, ліміт $%.0f, плече нових шортів %dx" % (len(st["open"]), len(st["pending"]), TRADE_USD, CAPITAL, st.get("lev") or LEV),
                  "Закрито угод: %d, у плюсі %d, разом %+.2f$, за добу %+.2f$" % (len(rows), win, tot, st["day_pnl"]),
                  "Ринок: %s" % json.dumps(st.get("regime", {}), ensure_ascii=False), rules_text(st)]
         l1 = [x for x in rows if "L1" in x["tags"]]
@@ -1730,6 +1730,11 @@ def command(c, st, bot, send):
                 (SQ["tp_base"] - 1) * 100, SQ["hold_h"] // 24, SQ["max"], SQ["kill_liq"], SQ["kill_usd"]))
     elif c == "/sqzoff":
         st["sq_on"] = False; send("⏹ Шорт сплесків SQ вимкнено для нових входів. Відкриті угоди лишаються зі стопом і тейком.")
+    elif c in ("/lev2", "/lev3", "/lev4", "/lev5"):
+        st["lev"] = int(c[-1])
+        send("✅ Плече нових шортів v2: %dx (застава $%.0f на угоду $%.0f, ліквідація приблизно на +%.0f%%, стоп як і був %.0f%%). "
+             "Відкриті позиції й уже виставлені лімітки не змінюються. Лонг L1 (%dx) і шорт сплесків SQ (1x) — без змін."
+             % (st["lev"], TRADE_USD / st["lev"], TRADE_USD, 100 / st["lev"] - 2, STOP * 100, L1["lev"]))
     elif c == "/v1":
         st["cfg"] = {}; send("↩️ " + rules_text(st) + ".")
     elif c == "/status":
