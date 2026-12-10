@@ -1,0 +1,40 @@
+name: venues
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  trades:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: v2 trades on Gate, MEXC, Bitget, OKX, Hyperliquid
+        run: python3 venue_collect.py trades
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/vc
+          git init -q -b bt-venues
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "venues $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-venues
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: all Gate futures - candles, funding, OI for 180 days
+        run: python3 venue_collect.py gate
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/vg
+          git init -q -b bt-gate
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "gate $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-gate
