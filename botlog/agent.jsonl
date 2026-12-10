@@ -249,3 +249,4 @@
 {"type": "open", "trader": "claude-sonnet-5-5", "id": 3, "s": "SAPIENUSDT", "side": -1, "entry": 0.03235, "t": 1796918580000, "px_seen": 0.03247, "px_dec": 0.03244, "lag_s": 80}
 {"type": "stats", "hour": "2026-12-10 16", "spend_day": 2.8823, "open": 1, "queue": 0, "ev_signal": 3, "triaged": 3, "escalated": 3, "decisions": 3, "entries": 1, "t": 1796922000460}
 {"type": "stats", "hour": "2026-12-10 17", "spend_day": 2.8823, "open": 1, "queue": 0, "t": 1796925603111}
+{"type": "stats", "hour": "2026-12-10 18", "spend_day": 2.8823, "open": 1, "queue": 0, "t": 1796929201088}
