@@ -52,7 +52,7 @@ def last_rate(F, a):
 
 def hourly(c, t, ref, F, cost):
     """Шорт v2 на годинних свічках: лімітка ref*1.02 у годинах t+1..t+6, стоп 8 / тейк 12 / 72 год (стоп і тейк в одній годині — стоп).
-    c: {година: (h, l, c)}. Повертає (результат, налилось?) або None, якщо даних замало."""
+    c: {година: (h, l, c)}. Повертає (результат, налилось?, година виходу) або None, якщо даних замало."""
     if sum(1 for q in range(t, t + 80) if q in c) < 70:
         return None
     L = ref * 1.02; kf = None
@@ -61,7 +61,7 @@ def hourly(c, t, ref, F, cost):
         if x and x[0] >= L:
             kf = q; break
     if kf is None:
-        return 0.0, False
+        return 0.0, False, t + 6
     S, T = L * 1.08, L * 0.88; pn = None; kind = 'time'; ke = kf + 72
     if c[kf][0] >= S:
         pn, kind, ke = -0.08, 'stop', kf
@@ -80,7 +80,7 @@ def hourly(c, t, ref, F, cost):
     f = fund_sum(F, a, b)
     if f is None:
         return None
-    return pn - cost - (SLIP if kind == 'stop' else 0) + f, True
+    return pn - cost - (SLIP if kind == 'stop' else 0) + f, True, ke
 
 
 def main():
@@ -125,7 +125,7 @@ def main():
                     o = hourly(cc, int(r.t), ref, F, cost)
                     cb, Fb = bn(r.sym, int(r.t)); ob = hourly(cb, int(r.t), r.px, Fb, COST_BN)
                     if o is not None and ob is not None:
-                        res2, fill2 = o; b2, fillb = ob
+                        res2, fill2 = o[:2]; b2, fillb = ob[:2]
             rows.append(dict(i=i, sym=r.sym, t=int(r.t), ok=e.get('k') is not None, n=n, cost=cost, f_x=f1, res1=res1, res_bn=r.res_bn, f_bn=r.f_bn,
                              last_x=last_rate(F, r.a), res2=res2, b2=b2, fill2=fill2, fillb=fillb))
         R = pd.DataFrame(rows); out[v] = R
