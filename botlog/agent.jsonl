@@ -236,3 +236,4 @@
 {"type": "close", "trader": "claude-sonnet-5-5", "id": 1, "s": "ALLOUSDT", "side": -1, "entry": 0.15117, "t_open": 1796861700000, "t": 1796897160000, "gross_pct": 13.0, "pnl_pct": 12.71, "usd": 127.13, "why": "тейк", "event": "памп: за 24 год +40%, зараз -22% від максимуму доби", "kind": "mover", "confidence": 0.42, "mins": 591, "fund_pct": -0.037}
 {"type": "stats", "hour": "2026-12-10 10", "spend_day": 2.8001, "open": 0, "queue": 0, "t": 1796900400848}
 {"type": "stats", "hour": "2026-12-10 11", "spend_day": 2.8001, "open": 0, "queue": 0, "t": 1796904002115}
+{"type": "stats", "hour": "2026-12-10 12", "spend_day": 2.8001, "open": 0, "queue": 0, "t": 1796907600603}
