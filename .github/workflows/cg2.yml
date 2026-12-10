@@ -1,0 +1,17 @@
+name: coingecko-history-dead
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: CoinGecko 365-day market caps, coins outside top 4000
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CG_ONLY: noid
+          CG_BRANCH: bt-cg2
+        run: python3 cg_collect.py

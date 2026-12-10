@@ -33,8 +33,9 @@ def push(res, final=False):
     tok = os.environ.get("GH_TOKEN"); repo = os.environ.get("GITHUB_REPOSITORY")
     if not tok or not repo:
         return
-    cmds = [["git", "init", "-q", "-b", "bt-cg"], ["git", "config", "user.name", "crypto-data-bot"], ["git", "config", "user.email", "actions@users.noreply.github.com"],
-            ["git", "add", "-A"], ["git", "commit", "-q", "-m", "cg %d" % len(res)], ["git", "push", "-q", "-f", "https://x-access-token:%s@github.com/%s.git" % (tok, repo), "bt-cg"]]
+    br = os.environ.get("CG_BRANCH", "bt-cg")
+    cmds = [["git", "init", "-q", "-b", br], ["git", "config", "user.name", "crypto-data-bot"], ["git", "config", "user.email", "actions@users.noreply.github.com"],
+            ["git", "add", "-A"], ["git", "commit", "-q", "-m", "cg %d" % len(res)], ["git", "push", "-q", "-f", "https://x-access-token:%s@github.com/%s.git" % (tok, repo), br]]
     for c in cmds:
         subprocess.run(c, cwd=OUT, capture_output=True)
 
@@ -51,6 +52,8 @@ def match(chart, mult, daily):
 
 def main():
     T = json.load(open("research/replay/cg_targets.json"))
+    if os.environ.get("CG_ONLY") == "noid":                                # окремий прогін: лише монети, яких немає в топ-4000 (мертві/малі)
+        T = [t for t in T if not t["ids"]]
     allc = get("https://api.coingecko.com/api/v3/coins/list") or []
     bysym = {}
     for c in allc:
