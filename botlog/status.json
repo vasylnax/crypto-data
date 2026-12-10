@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10T06:01:27Z",
+ "updated": "2026-12-10T07:01:28Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -21,7 +21,7 @@
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 227
+  "universe": 228
  },
  "off": {},
  "open": [
@@ -153,16 +153,16 @@
    "tags": [
     "S8"
    ],
-   "px": 0.01855,
+   "px": 0.01819,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.035,
-   "r168": 0.486,
+   "r24": 0.019,
+   "r168": 0.474,
    "oi24": -0.184,
    "oi6": -0.017,
    "oiusd": 7746872,
-   "imb2": 0.97,
-   "a5v": 0.0019,
+   "imb2": 0.75,
+   "a5v": 0.0017,
    "b5v": 0.0017,
    "taken": null,
    "skip": "перерва після угоди"
@@ -172,17 +172,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.1522,
+   "px": 0.1533,
    "f": 0.0002,
    "fint": 4,
-   "r24": 0.062,
-   "r168": 0.395,
-   "oi24": 0.018,
-   "oi6": 0.009,
-   "oiusd": 1985423,
-   "imb2": 0.69,
-   "a5v": 0.0197,
-   "b5v": 0.0235,
+   "r24": 0.07,
+   "r168": 0.403,
+   "oi24": 0.023,
+   "oi6": -0.005,
+   "oiusd": 1989630,
+   "imb2": 0.38,
+   "a5v": 0.0194,
+   "b5v": 0.0336,
    "taken": null,
    "skip": "перерва після угоди"
   }
@@ -197,17 +197,17 @@
   {
    "s": "MOVRUSDT",
    "kind": "B",
-   "a5v": 0.0027,
-   "b5v": 0.0111,
+   "a5v": 0.0029,
+   "b5v": 0.0094,
    "serial": 73,
    "delist": true,
    "hi72": 0.7024,
-   "px": 0.4507,
-   "oi72": 0.97,
-   "from_lo": 0.14,
+   "px": 0.4133,
+   "oi72": 0.91,
+   "from_lo": 0.04,
    "rng3": 0.77,
    "nospot": false,
-   "f": 0.1013
+   "f": 0.0869
   }
  ],
  "paper": [
@@ -215,20 +215,20 @@
    "rule": "DL",
    "s": "MOVRUSDT",
    "t_sig": 1796738487877,
-   "t_last": 1796882399999,
+   "t_last": 1796885999999,
    "state": "open",
    "entry": 0.4441,
    "t_open": 1796738487877,
    "peak": 0.4441,
    "end": 1797238800000,
    "late": true,
-   "last_px": 0.4506
+   "last_px": 0.4193
   },
   {
    "rule": "SD",
    "s": "PORTALUSDT",
    "t_sig": 1796752887825,
-   "t_last": 1796882399999,
+   "t_last": 1796885999999,
    "state": "open",
    "level": 0.0166345,
    "px_sig": 0.01751,
@@ -243,7 +243,7 @@
     "b5v": 0.0027,
     "serial": 12
    },
-   "last_px": 0.01855,
+   "last_px": 0.01819,
    "entry": 0.0166345,
    "t_open": 1796756400000,
    "peak": 0.01928
@@ -252,7 +252,7 @@
    "rule": "SB",
    "s": "PORTALUSDT",
    "t_sig": 1796752887825,
-   "t_last": 1796882399999,
+   "t_last": 1796885999999,
    "state": "open",
    "level": 0.0186749,
    "px_sig": 0.01751,
@@ -267,7 +267,7 @@
     "b5v": 0.0027,
     "serial": 12
    },
-   "last_px": 0.01855,
+   "last_px": 0.01819,
    "entry": 0.0186749,
    "t_open": 1796832000000,
    "peak": 0.01887
@@ -300,6 +300,9 @@
   "2026-12-10 03:01:22 скан: 4 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 227}",
   "2026-12-10 04:01:22 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 227}",
   "2026-12-10 05:02:09 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 226}",
-  "2026-12-10 06:01:22 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 227}"
+  "2026-12-10 06:01:22 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 227}",
+  "2026-12-10 06:18:24 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-10 06:19:28 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-10 07:01:24 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 228}"
  ]
 }
