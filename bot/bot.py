@@ -14,7 +14,10 @@
 від +25% до +60% від закриття попередньої години, а OI за цей час виріс не більше ніж на 5% -> шорт по ринку, плече 1x, ізольована маржа
 1.6× позиції (ліквідація далі за стоп), стоп +150%, тейк ліміткою на +30% від бази, до 7 діб. Розмір SQ_USD ($50), не більше SQ_MAX (2) угод.
 Сам вимикається після SQ_KILL_LIQ (2) угод зі збитком понад 100% позиції або сумарного збитку SQ_KILL_USD ($150).
-Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає."""
+Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає.
+Папір WS2 (N3, без грошей): три правила з широкого пошуку 11.12.2026 — CR (шорт «натовп у лонгах»), PS (шорт «серійний памп, який продають
+на споті»), LF (лонг «малий OI + підвищений фандинг»). Рахуються у фоні після щогодинного скану, пишуться в paper.jsonl; команда /paper.
+"""
 import base64, calendar, hashlib, hmac, json, os, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, ROUND_DOWN
@@ -62,6 +65,15 @@ L1 = {"usd": float(E("L1_USD", "500")), "max": int(E("L1_MAX", "8")), "lev": int
       "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_n": int(E("L1_KILL_N", "20")), "kill_usd": float(E("L1_KILL_USD", "1000")),
       "liq": float(E("L1_LIQ", "0.39"))}    # фільтр теплової карти: шорт-ліквідацій зверху / лонг-ліквідацій знизу > 0.39 (погоджено 10.12.2026)
 L1S = []            # сигнали лонгу L1 з останнього скану
+# Три паперові правила з широкого пошуку WS2 (research/HYPOTHESES.md, розділ N3, 11.12.2026). БЕЗ ГРОШЕЙ: лише записи в paper.jsonl.
+N3 = {"on": E("N3", "1") == "1", "cool_h": 168,
+      "cr_crowd": 2.873, "cr_oi": 12.6e6,                      # CR шорт: лонг/шорт рахунків >= 2.873 (74% рахунків у лонгу) і OI >= $12.6 млн
+      "ps_dtop": 0.2069, "ps_snet": -0.042, "ps_pumps": 3,     # PS шорт: топ-трейдери за добу +0.2069, спот продають (<= -4.2% обігу), >= 3 ростів на +50% за 90 днів
+      "lf_oi": 3.454e6, "lf_cap": 102.3e6, "lf_fund": 0.287}   # LF лонг: OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%
+N3_RULES = ("CR", "PS", "LF")
+N3_NAMES = {"CR": "шорт «натовп у лонгах»", "PS": "шорт «серійний памп, який продають на споті»", "LF": "лонг «малий OI + підвищений фандинг»"}
+SCAN = {}           # дані останнього скану для паперових правил N3: syms, tick, info, dk
+N3T = [None]        # фоновий потік N3
 SPOT_URL = "https://api.binance.com"
 L1_EXCL = {"PAXGUSDT", "XAUTUSDT"}
 # Шорт швидкого сплеску SQ (research/HYPOTHESES.md, 10.12.2026, SQZ4–SQZ5; рішення користувача «тест на меншу суму»).
@@ -483,6 +495,7 @@ def scan(api):
     pre = sorted(set(pre) | {s for s in syms if prem.get(s, 0) <= -0.04}, key=lambda s: -float(tick[s]["quoteVolume"]))[:80]
     wpre = [s for s in sorted(wl, key=lambda s: -float(tick[s]["quoteVolume"])) if s not in pre][:40]
     l1_scan(api, syms, dk, tick, info)
+    SCAN.clear(); SCAN.update(syms=list(syms), tick=tick, info=info, dk=dk)
     spots = spot_set(); watch = []
     breadth = base_brk / n if n else 0.0
     regime = {"btc_up": btc_up, "breadth": round(breadth, 3), "shorts_on": not (btc_up and breadth >= 0.10), "universe": n}
@@ -551,6 +564,10 @@ PAPER_RULES = {
     "BH": {"side": -1, "stop": 0.15, "tp": 0.15, "trail": 0, "hold": 24, "fee": 0.0025},  # те саме для Bithumb (ефект удвічі слабший: +1.5…1.8% проти +2.7…2.9%)
     "SD": {"side": 1, "stop": 0.10, "trail": 0.25, "hold": 168, "fee": 0.001},         # серійна: лімітка -5% від ціни сигналу, чекати 24 год
     "SB": {"side": 1, "stop": 0.15, "trail": 0.30, "hold": 168, "fee": 0.001},         # серійна: пробій максимуму 72 год +1%, чекати 24 год
+    # WS2 / N3 (11.12.2026): комісія 0.25%, на стопі ще 0.3%, фандинг додається окремо (pnl_f_pct)
+    "CR": {"side": -1, "stop": 0.50, "tp": 0.50, "trail": 0, "hold": 720, "fee": 0.0025, "slip": 0.003, "fund": True},
+    "PS": {"side": -1, "stop": 0.50, "tp": 0.15, "trail": 0, "hold": 336, "fee": 0.0025, "slip": 0.003, "fund": True},
+    "LF": {"side": 1, "stop": 0.50, "tp": 1.00, "trail": 0, "hold": 720, "fee": 0.0025, "slip": 0.003, "fund": True},
 }
 
 
@@ -741,8 +758,12 @@ def paper_step(it, candles, t_now):
     R = PAPER_RULES[it["rule"]]; sd = R["side"]
     def done(px, reason, t):
         it["state"] = "closed"
-        return {"rule": it["rule"], "s": it["s"], "t_sig": it["t_sig"], "t_open": it["t_open"], "t_close": t, "entry": it["entry"], "exit": px,
-                "pnl_pct": round((sd * (px / it["entry"] - 1) - R["fee"]) * 100, 2), "reason": reason, "late": it.get("late"), "sig": it.get("sig")}
+        rec = {"rule": it["rule"], "s": it["s"], "t_sig": it["t_sig"], "t_open": it["t_open"], "t_close": t, "entry": it["entry"], "exit": px,
+               "pnl_pct": round((sd * (px / it["entry"] - 1) - R["fee"] - (R.get("slip", 0) if reason == "стоп" else 0)) * 100, 2), "reason": reason, "late": it.get("late"), "sig": it.get("sig")}
+        if it.get("hi") and it.get("lo"):                              # найбільший рух за і проти позиції, % від входу (щоб потім оцінити інші стопи й тейки)
+            up, dn = (it["hi"] / it["entry"] - 1) * 100, (it["lo"] / it["entry"] - 1) * 100
+            rec["best_pct"], rec["worst_pct"] = (round(up, 1), round(dn, 1)) if sd > 0 else (round(-dn, 1), round(-up, 1))
+        return rec
     for t, h, l, c in candles:
         it["t_last"] = t + 3600_000 - 1; it["last_px"] = c
         if it["state"] == "wait":
@@ -752,10 +773,12 @@ def paper_step(it, candles, t_now):
             if not hit:
                 continue
             it.update(state="open", entry=it["level"], t_open=t, peak=it["level"]); continue      # вхід; супровід — з наступної свічки
-        e = it["entry"]
+        e = it["entry"]; it["hi"] = max(it.get("hi") or e, h); it["lo"] = min(it.get("lo") or e, l)
         if sd > 0:
             if l <= e * (1 - R["stop"]):
                 return done(e * (1 - R["stop"]), "стоп", t)
+            if R.get("tp") and h >= e * (1 + R["tp"]):
+                return done(e * (1 + R["tp"]), "тейк", t)
             if R["trail"] and it["peak"] >= e * 1.15 and l <= it["peak"] * (1 - R["trail"]):
                 return done(it["peak"] * (1 - R["trail"]), "трейлінг", t)
             it["peak"] = max(it["peak"], h)
@@ -775,6 +798,8 @@ def paper_run(api, st, tg):
     try:
         upbit_starts(st); new = paper_signals(st); pp = st["paper"]; t = now()
         for it in list(pp["items"]):
+            if it["rule"] in N3_RULES:                                 # правила N3 веде фоновий потік n3_job
+                continue
             if it["state"] in ("wait", "open"):
                 try:
                     k = api.pub("/fapi/v1/klines", symbol=it["s"], interval="1h", startTime=it["t_last"] + 1, limit=200)
@@ -795,6 +820,178 @@ def paper_run(api, st, tg):
                 tg("📝 Папір (без грошей): %s %s, рівень входу %.6g, діє 24 год" % (names[it["rule"]], it["s"], it["level"]))
     except Exception as e:  # noqa: BLE001
         log("paper:", type(e).__name__, str(e)[:120])
+
+
+# ---- N3: три паперові правила WS2 (CR, PS, LF). Лише публічні дані й записи на папері; жодних заявок на біржу.
+def n3_pumps(c):
+    """Скільки разів за попередні 90 днів (без останнього тижня) ріст за 72 год перетинав +50% знизу вгору (npump90 у дослідженні). None — замало історії."""
+    hi = len(c) - 1 - 168; lo = max(hi - 1991, 0)
+    if hi - lo + 1 < 1300:
+        return None
+    k = 0
+    for j in range(max(lo, 73), hi + 1):
+        if c[j - 72] > 0 and c[j - 73] > 0 and c[j] / c[j - 72] - 1 >= 0.5 and c[j - 1] / c[j - 73] - 1 < 0.5:
+            k += 1
+    return k
+
+
+def n3_spot_net(s):
+    """Чисті покупки тейкерів на споті Binance за останні 24 закриті години до обігу (snet24). None, якщо пари немає або даних мало."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://api.binance.com/api/v3/klines?symbol=%s&interval=1h&limit=25" % s, headers=UA), timeout=15) as r:
+            k = json.loads(r.read().decode())
+    except Exception:  # noqa: BLE001
+        return None
+    k = [x for x in k if int(x[6]) < now()][-24:]
+    qv = sum(float(x[7]) for x in k)
+    return sum(2 * float(x[10]) - float(x[7]) for x in k) / qv if len(k) >= 18 and qv > 0 else None
+
+
+def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2):
+    """Сигнали CR / PS / LF за даними останнього скану: [(правило, монета, ціна, ознаки)]. Пороги — N3 (research/HYPOTHESES.md, N3)."""
+    sc = SCAN if sc is None else sc; syms, tick, info, dk = sc.get("syms") or [], sc.get("tick") or {}, sc.get("info") or {}, sc.get("dk") or {}
+    spot_net = spot_net or n3_spot_net; out = []; t = now(); h0 = t // 3600_000 * 3600_000; err = [0]
+    ok = [s for s in syms if s in info and s in tick and not info[s].get("delist") and float(tick[s]["lastPrice"]) > 0]
+    px = {s: float(tick[s]["lastPrice"]) for s in ok}
+
+    def call(f, s):
+        if err[0] >= 15:                                               # біржа відмовляє (ліміт запитів) — не наполягаємо
+            return s, None
+        try:
+            time.sleep(pace); return s, f(s)
+        except Exception:  # noqa: BLE001
+            err[0] += 1; return s, None
+    with ThreadPoolExecutor(4) as ex:
+        oiusd = {s: v for s, v in ex.map(lambda s: call(lambda q: float(api.pub("/fapi/v1/openInterest", symbol=q)["openInterest"]) * px[q], s), ok) if v}
+    # CR: натовп у лонгах на монеті з великим OI
+    big = [s for s in ok if oiusd.get(s, 0) >= N3["cr_oi"]]
+    with ThreadPoolExecutor(3) as ex:
+        for s, v in ex.map(lambda s: call(lambda q: float(api.pub("/futures/data/globalLongShortAccountRatio", symbol=q, period="5m", limit=1)[-1]["longShortRatio"]), s), big):
+            if v is not None and v >= N3["cr_crowd"]:
+                out.append(("CR", s, px[s], {"crowd": round(v, 3), "oiusd": round(oiusd[s])}))
+    # LF: малий OI + фандинг за 7 діб вищий за базовий + мала капіталізація
+    def fund7(q):
+        fh = api.pub("/fapi/v1/fundingRate", symbol=q, startTime=h0 - 169 * 3600_000, limit=1000)
+        return sum(float(x["fundingRate"]) for x in fh if h0 - 168 * 3600_000 <= int(x["fundingTime"]) < h0) * 100
+    small = [s for s in ok if 0 < oiusd.get(s, 0) <= N3["lf_oi"] and 0 < info[s].get("onboard", 0) < t - 5 * 86400_000]
+    with ThreadPoolExecutor(3) as ex:
+        hot = [(s, v) for s, v in ex.map(lambda s: call(fund7, s), small) if v is not None and v >= N3["lf_fund"]]
+    for s, fs in hot:
+        _, v = call(lambda q: api.pub("/futures/data/openInterestHist", symbol=q, period="5m", limit=1), s)
+        sup = float(v[-1].get("CMCCirculatingSupply") or 0) if v else 0.0
+        if 0 < sup * px[s] <= N3["lf_cap"]:
+            out.append(("LF", s, px[s], {"oiusd": round(oiusd[s]), "cap": round(sup * px[s]), "fsum7": round(fs, 3)}))
+    # PS: серійний памп, який продають на споті, а топ-трейдери додають лонги
+    spots = spot_set() if spots is None else spots
+
+    def dtop(q):
+        d = sorted(api.pub("/futures/data/topLongShortPositionRatio", symbol=q, period="5m", limit=289), key=lambda x: int(x["timestamp"]))
+        if len(d) < 200 or not 23.5 * 3600_000 <= int(d[-1]["timestamp"]) - int(d[0]["timestamp"]) <= 24.5 * 3600_000:
+            return None
+        return float(d[-1]["longShortRatio"]) - float(d[0]["longShortRatio"])
+    cand = []
+    for s in ok:
+        d = dk.get(s) or []
+        if spots and s[:-4] in spots and len(d) >= 62 and min(float(x[3]) for x in d) > 0 and max(float(x[2]) for x in d) / min(float(x[3]) for x in d) >= 1.5:
+            cand.append(s)
+    with ThreadPoolExecutor(3) as ex:
+        up = [(s, v) for s, v in ex.map(lambda s: call(dtop, s), cand) if v is not None and v >= N3["ps_dtop"]]
+    for s, dv in up:
+        sn = spot_net(s)
+        if sn is None or sn > N3["ps_snet"]:
+            continue
+
+        def closes(q):
+            k2 = api.pub("/fapi/v1/klines", symbol=q, interval="1h", limit=1500)
+            k1 = api.pub("/fapi/v1/klines", symbol=q, interval="1h", endTime=int(k2[0][0]) - 1, limit=1500) if k2 else []
+            return [float(x[4]) for x in k1 + k2 if int(x[6]) < t]
+        _, c = call(closes, s); n = n3_pumps(c) if c else None
+        if n is not None and n >= N3["ps_pumps"]:
+            out.append(("PS", s, px[s], {"dtop24": round(dv, 3), "snet24": round(sn, 4), "pumps": n, "oiusd": round(oiusd.get(s, 0))}))
+    if err[0]:
+        log("N3: помилок запитів %d%s" % (err[0], " — скан обірвано" if err[0] >= 15 else ""))
+    return out
+
+
+def n3_add(st, sigs):
+    """Нові паперові позиції N3: по монеті й правилу не частіше ніж раз на 7 діб і не поки така вже відкрита."""
+    pp = st.setdefault("paper", {"items": [], "seen": {}, "dl_init": False}); t = now(); new = []
+    for rule, s, px, sig in sigs:
+        key = rule + ":" + s
+        if t - pp["seen"].get(key, 0) < N3["cool_h"] * 3600_000 or any(x["s"] == s and x["rule"] == rule for x in pp["items"]):
+            continue
+        pp["seen"][key] = t; it = dict(rule=rule, s=s, t_sig=t, t_last=t, state="open", entry=px, t_open=t, peak=px, sig=sig); pp["items"].append(it); new.append(it)
+    return new
+
+
+def n3_stats():
+    """Закриті паперові угоди N3 по правилах: {правило: (кількість, середнє з фандингом %, плюсових)}."""
+    out = {}
+    try:
+        rows = [json.loads(x) for x in open(PAPER) if x.strip()]
+    except Exception:  # noqa: BLE001
+        rows = []
+    for r in N3_RULES:
+        v = [x.get("pnl_f_pct", x["pnl_pct"]) for x in rows if x.get("rule") == r]
+        out[r] = (len(v), sum(v) / len(v) if v else 0.0, sum(1 for x in v if x > 0))
+    return out
+
+
+def n3_text(st):
+    pp = st.get("paper") or {}; S = n3_stats(); lines = ["📝 Папір WS2 (без грошей)%s:" % ("" if N3["on"] else " — ВИМКНЕНО")]
+    for r in N3_RULES:
+        op = [x for x in pp.get("items", []) if x["rule"] == r and x["state"] == "open"]
+        fl = [(PAPER_RULES[r]["side"] * (x["last_px"] / x["entry"] - 1)) * 100 for x in op if x.get("last_px")]
+        n, m, w = S[r]
+        lines.append("%s %s: відкрито %d%s; закрито %d%s" % (r, N3_NAMES[r], len(op), (" (зараз у середньому %+.1f%%)" % (sum(fl) / len(fl))) if fl else "",
+                                                             n, (", у середньому %+.1f%% на угоду, плюсових %d" % (m, w)) if n else ""))
+    return "\n".join(lines)
+
+
+def n3_job(api, st, lock, tg, scan_fn=None, delay=60):
+    """Фоновий потік після щогодинного скану: супровід паперових позицій N3, нові сигнали, раз на добу — підсумок у Telegram.
+    Усі зміни стану — під замком бота. Помилки тут не зачіпають живу торгівлю. Починає через хвилину після скану і йде повільно,
+    щоб не ділити з живим сканом ліміт запитів біржі."""
+    try:
+        time.sleep(delay)
+        t = now(); pp = st.setdefault("paper", {"items": [], "seen": {}, "dl_init": False})
+        for it in [x for x in list(pp["items"]) if x["rule"] in N3_RULES and x["state"] == "open"]:
+            try:
+                k = api.pub("/fapi/v1/klines", symbol=it["s"], interval="1h", startTime=it["t_last"] + 1, limit=200)
+            except Exception:  # noqa: BLE001
+                continue
+            with lock:
+                rec = paper_step(it, [(int(x[0]), float(x[2]), float(x[3]), float(x[4])) for x in k if int(x[6]) < t], t)
+            if rec:
+                try:                                                       # фактичний фандинг за час угоди: лонг платить додатну ставку, шорт отримує
+                    fh = api.pub("/fapi/v1/fundingRate", symbol=rec["s"], startTime=rec["t_open"], endTime=rec["t_close"] + 3600_000, limit=1000)
+                    rec["fund_pct"] = round(-PAPER_RULES[rec["rule"]]["side"] * sum(float(x["fundingRate"]) for x in fh) * 100, 2); rec["pnl_f_pct"] = round(rec["pnl_pct"] + rec["fund_pct"], 2)
+                except Exception:  # noqa: BLE001
+                    pass
+                with lock:
+                    with open(PAPER, "a") as f:
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    if it in pp["items"]:
+                        pp["items"].remove(it)
+                    pp.setdefault("n3_closed", []).append("%s %s %+.1f%% (%s)" % (rec["rule"], rec["s"][:-4], rec.get("pnl_f_pct", rec["pnl_pct"]), rec["reason"]))
+                    st["dirty"] = True
+        sigs = (scan_fn or n3_scan)(api)
+        with lock:
+            new = n3_add(st, sigs)
+            if new:
+                sig_journal([dict(it["sig"], s=it["s"], px=it["entry"], tags=[it["rule"]], taken=True, paper=True) for it in new])
+                pp.setdefault("n3_new", []).extend("%s %s" % (it["rule"], it["s"][:-4]) for it in new); st["dirty"] = True
+            day = time.strftime("%Y-%m-%d", time.gmtime())
+            if pp.get("n3_day") != day and time.gmtime().tm_hour >= 6 and (pp.get("n3_new") or pp.get("n3_closed")):     # підсумок раз на добу (після 08:00 за Києвом)
+                msg = n3_text(st) + "\nЗа добу нових: %s\nЗакрито: %s" % (", ".join(pp.get("n3_new") or []) or "немає", ", ".join(pp.get("n3_closed") or []) or "немає")
+                pp["n3_day"] = day; pp["n3_new"] = []; pp["n3_closed"] = []
+            else:
+                msg = None
+        if msg:
+            tg(msg)
+        log("N3: сигналів %d, нових паперових %d" % (len(sigs), len(new)))
+    except Exception as e:  # noqa: BLE001
+        log("n3:", type(e).__name__, str(e)[:120])
 
 
 class Bot:
@@ -1229,6 +1426,8 @@ class Bot:
                      "вимкнено умовою зупинки" if st["off"].get("SQ") else "увімкнено" if st.get("sq_on") else "вимкнено (/sqz — увімкнути)",
                      sum(1 for p in st["open"] if "SQ" in (p.get("tags") or [])), SQ["max"], SQ["usd"], SQ["usd"] * SQ["margin_x"], len(sq), sum(x["net_usd"] for x in sq),
                      len(cand), (", останній %s: %s" % (cand[-1]["s"], "взято" if cand[-1].get("taken") else cand[-1].get("skip"))) if cand else ""))
+        pi = (st.get("paper") or {}).get("items") or []
+        lines.append("Папір WS2 (без грошей): відкрито %s; подробиці: /paper" % ", ".join("%s %d" % (r, sum(1 for x in pi if x.get("rule") == r)) for r in N3_RULES))
         lines += ["  %s%s вхід %s стоп %s тейк %s" % ("лонг " if p.get("side") == "L" else "сплеск " if "SQ" in (p.get("tags") or []) else "", p["s"], p["entry"], p.get("stop"), p.get("tp")) for p in st["open"]]
         return "\n".join(lines)
 
@@ -1487,6 +1686,8 @@ def main():
                     st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "oiusd", "imb2", "a5v", "b5v", "taken", "skip")} for g in sigs]
                     sig_journal(st["last_sigs"])
                 bot.on_watch(); paper_run(data_api, st, bot.tg); bot.save(); st["dirty"] = True
+                if N3["on"] and not (N3T[0] and N3T[0].is_alive()):               # паперові правила WS2 — у фоні, щоб не затримувати супровід живих позицій
+                    N3T[0] = threading.Thread(target=n3_job, args=(Api(LIVE_URL), st, bot.lock, bot.tg), daemon=True, name="n3"); N3T[0].start()
             with bot.lock:
                 bot.tick()
             if st.pop("dirty", None):
@@ -1535,6 +1736,8 @@ def command(c, st, bot, send):
         send(bot.status())
     elif c == "/watch":
         send(bot.watch_text(st.get("watch") or []))
+    elif c == "/paper":
+        send(n3_text(st))
     elif c == "/update":
         git_update(send, force=True); send("Оновлень немає.")
 

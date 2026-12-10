@@ -207,6 +207,82 @@ class KApi:
 pm = []; B.paper_run(KApi(), st, pm.append); assert len(st["paper"]["items"]) == 4 and not pm, (st["paper"], pm)
 json.loads(json.dumps(st))                                                                                      # стан серіалізується
 print("паперовий облік: ок")
+# ---- N3: три паперові правила WS2 (CR, PS, LF) — без грошей
+import threading
+assert B.n3_pumps([1.0] * 1400) is None                                                                         # замало історії
+cc = [1.0] * 3000
+for a in (500, 1200, 2000, 2900):                                                                               # чотири сплески +60% за 72 год; останній — у межах останнього тижня, не рахується
+    for j in range(a, a + 100): cc[j] = 1.6
+assert B.n3_pumps(cc) == 2 and B.n3_pumps(cc[400:]) == 2, (B.n3_pumps(cc), B.n3_pumps(cc[400:]))               # у вікно 90 днів (без останнього тижня) потрапляють два
+cc2 = list(cc)
+for j in range(1500, 1600): cc2[j] = 1.6
+assert B.n3_pumps(cc2) == 3
+it = dict(rule="LF", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.3, 0.8, 1.2), (2.05, 1.1, 1.9)]), B.now()); assert r and r["reason"] == "тейк" and abs(r["pnl_pct"] - 99.75) < 1e-6 and r["best_pct"] == 105.0 and r["worst_pct"] == -20.0, r
+it = dict(rule="LF", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(2.1, 0.49, 1.0)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 50.55) < 1e-6, r        # стоп раніше за тейк; комісія 0.25% + 0.3% на стопі
+it = dict(rule="CR", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.2, 0.9, 1.0), (1.1, 0.5, 0.6)]), B.now()); assert r and r["reason"] == "тейк" and abs(r["pnl_pct"] - 49.75) < 1e-6 and r["best_pct"] == 50.0 and r["worst_pct"] == -20.0, r
+it = dict(rule="PS", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.51, 0.84, 1.0)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 50.55) < 1e-6, r
+it = dict(rule="PS", s="X", state="open", entry=1.0, t_open=T - 400 * H, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.05, 0.9, 0.95)]), B.now()); assert r and r["reason"] == "час" and abs(r["pnl_pct"] - 4.75) < 1e-6, r          # 14 діб минуло
+NOW = B.now(); H0 = NOW // H * H
+class N3Api:
+    OI = {"BIGUSDT": 2e7, "BIG2USDT": 2e7, "SMALLUSDT": 2e6, "SMALL2USDT": 2e6, "SMALL3USDT": 2e6, "PUMPUSDT": 5e6, "PUMP2USDT": 5e6, "DELUSDT": 2e7, "MIDUSDT": 5e6}
+    CROWD = {"BIGUSDT": 3.0, "BIG2USDT": 2.5, "DELUSDT": 4.0}; FUND = {"SMALLUSDT": 0.30, "SMALL2USDT": 0.20, "SMALL3USDT": 0.40}; SUP = {"SMALLUSDT": 5e7, "SMALL3USDT": 2e8}
+    DTOP = {"PUMPUSDT": 0.3, "PUMP2USDT": 0.3, "MIDUSDT": 0.1}
+    def __init__(self): self.calls = []
+    def pub(self, path, **p):
+        s = p.get("symbol"); self.calls.append((path, s))
+        if path == "/fapi/v1/openInterest": return {"openInterest": str(self.OI[s])}                           # ціна в тесті = 1
+        if path.endswith("globalLongShortAccountRatio"): return [{"longShortRatio": str(self.CROWD[s]), "timestamp": NOW}]
+        if path == "/fapi/v1/fundingRate":                                                                      # 21 виплата за 7 діб + одна рівно на межі години (не рахується)
+            n = 21; return [{"fundingRate": str(self.FUND[s] / 100 / n), "fundingTime": H0 - (k + 1) * 8 * H + 5} for k in range(n)] + [{"fundingRate": "0.01", "fundingTime": H0}]
+        if path.endswith("openInterestHist"): return [{"CMCCirculatingSupply": str(self.SUP.get(s, 0)), "sumOpenInterest": "1", "sumOpenInterestValue": "1"}]
+        if path.endswith("topLongShortPositionRatio"):
+            return [{"longShortRatio": str(1.0 + (self.DTOP[s] if k == 288 else 0.0)), "timestamp": NOW - (288 - k) * 300_000} for k in range(289)][::-1]     # зворотний порядок — сортуємо самі
+        if path == "/fapi/v1/klines": return [[H0 - (3000 - k) * H if "endTime" not in p else H0 - (4500 - k) * H, "0", "0", "0", str(cc2[1500 + k] if "endTime" not in p else cc2[k]), "0", (H0 - (3000 - k) * H if "endTime" not in p else H0 - (4500 - k) * H) + H - 1] for k in range(1500)]
+        raise KeyError(path)
+names3 = list(N3Api.OI); dkk = [[0, "1", "1", "1", "1"]] * 91; dkp = [[0, "1", "1.7", "1", "1"]] * 91
+sc = dict(syms=names3, tick={s: {"lastPrice": "1", "quoteVolume": "5000000"} for s in names3},
+          info={s: {"delist": s == "DELUSDT", "onboard": NOW - 100 * 86400_000} for s in names3}, dk={s: (dkp if s.startswith("PUMP") or s == "MIDUSDT" else dkk) for s in names3})
+na = N3Api(); sg = B.n3_scan(na, sc, spots={"PUMP", "PUMP2", "MID", "BIG"}, spot_net=lambda s: {"PUMPUSDT": -0.05, "PUMP2USDT": -0.01}.get(s), pace=0)
+assert sorted((r, s) for r, s, _, _ in sg) == [("CR", "BIGUSDT"), ("LF", "SMALLUSDT"), ("PS", "PUMPUSDT")], sg
+d3 = {r: g for r, s, _, g in sg}; assert d3["CR"]["crowd"] == 3.0 and abs(d3["LF"]["fsum7"] - 0.30) < 1e-6 and d3["LF"]["cap"] == 5e7 and d3["PS"]["pumps"] == 3 and d3["PS"]["snet24"] == -0.05, d3
+assert not any(s == "DELUSDT" for _, s in na.calls) and ("/futures/data/topLongShortPositionRatio", "BIGUSDT") not in na.calls           # делістинг не чіпаємо; без «розмаху 90 днів» PS не перевіряємо
+st = {"paper": {"items": [], "seen": {}, "dl_init": True}}; new = B.n3_add(st, sg); assert len(new) == 3 and all(x["state"] == "open" and x["entry"] == 1.0 for x in new)
+assert B.n3_add(st, sg) == [] and len(st["paper"]["items"]) == 3                                                # повторно — ні: позиція відкрита
+st["paper"]["items"].clear(); assert B.n3_add(st, sg) == []                                                     # і після закриття — пауза 7 діб
+for k in st["paper"]["seen"]: st["paper"]["seen"][k] -= 169 * H
+assert len(B.n3_add(st, sg)) == 3
+pm = []; B.DELIST[:] = []; B.WATCH[:] = []; B.NEWL[:] = []; B.UPB[:] = []; B.paper_run(KApi(), st, pm.append)   # звичайний паперовий цикл правила N3 не чіпає
+assert all("last_px" not in x for x in st["paper"]["items"]) and len(st["paper"]["items"]) == 3 and not pm, (st["paper"]["items"], pm)
+class N3Run:                                                                                                    # супровід: PS закривається тейком, решта лишаються
+    def pub(self, path, **p):
+        if path == "/fapi/v1/klines": return [[p["startTime"] + 1, "0", "1.02", "0.84" if p["symbol"] == "PUMPUSDT" else "0.98", "0.9", "0", p["startTime"] + H]]
+        if path == "/fapi/v1/fundingRate": return [{"fundingRate": "0.001", "fundingTime": 1}, {"fundingRate": "0.002", "fundingTime": 2}]
+        raise KeyError(path)
+for x in st["paper"]["items"]: x["t_last"] = NOW - 3 * H; x["t_open"] = NOW - 3 * H
+n0 = len(open(B.PAPER).read().splitlines()) if os.path.exists(B.PAPER) else 0; lk = threading.RLock(); st["paper"]["n3_day"] = time.strftime("%Y-%m-%d", time.gmtime())
+B.n3_job(N3Run(), st, lk, pm.append, scan_fn=lambda api: [], delay=0); assert not pm, pm                         # підсумок сьогодні вже був — без повідомлень
+rec = json.loads(open(B.PAPER).read().splitlines()[-1]); assert len(open(B.PAPER).read().splitlines()) == n0 + 1 and rec["rule"] == "PS" and rec["reason"] == "тейк", rec
+assert abs(rec["pnl_pct"] - 14.75) < 1e-6 and abs(rec["fund_pct"] - 0.3) < 1e-6 and abs(rec["pnl_f_pct"] - 15.05) < 1e-6, rec                # шорт отримує додатний фандинг
+assert sorted(x["rule"] for x in st["paper"]["items"]) == ["CR", "LF"] and st["paper"]["n3_closed"] == ["PS PUMP +15.1% (тейк)"], st["paper"]
+assert all(x.get("last_px") == 0.9 for x in st["paper"]["items"]), st["paper"]["items"]                          # відкриті позиції супроводжуються
+txt = B.n3_text(st); assert "CR" in txt and "закрито 1" in txt and "відкрито 1" in txt and "+10.0%" in txt, txt  # шорт CR: ціна 1.0 -> 0.9
+out = []; B.command("/paper", st, None, out.append); assert out and out[0] == txt
+g0 = time.gmtime; st["paper"]["n3_day"] = "x"                                                                    # новий день, 08:00 UTC: підсумок за добу один раз
+try:
+    time.gmtime = lambda *a: g0(*a) if a else g0(8 * 3600)
+    B.n3_job(N3Run(), st, lk, pm.append, scan_fn=lambda api: [("CR", "NEWUSDT", 2.0, {"crowd": 3.1, "oiusd": 2e7})], delay=0)
+    assert len(pm) == 1 and "За добу нових: CR NEW" in pm[0] and "PS PUMP +15.1% (тейк)" in pm[0] and st["paper"]["n3_closed"] == [] and st["paper"]["n3_new"] == [], pm
+    B.n3_job(N3Run(), st, lk, pm.append, scan_fn=lambda api: [], delay=0); assert len(pm) == 1                   # удруге за добу — ні
+finally:
+    time.gmtime = g0
+assert json.loads(open(B.SIGNALS).read().splitlines()[-1])["tags"] == ["CR"]                                     # сигнал записано в журнал
+json.loads(json.dumps(st)); print("паперові правила WS2 (CR, PS, LF): ок")
+
 
 class DApi:
     def pub(self, path, **p): return [[0, "1", "1.01", "0.96", "1.0"], [0, "1", "1.02", "0.99", "1.02"]]
