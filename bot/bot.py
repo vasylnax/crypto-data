@@ -8,7 +8,7 @@
 Лонг L1 (окремо від шортів, вмикається лише командою /l1, вимикається /l1off): OI >= 20% капіталізації, ціна >= +86.5% від мінімуму 90 днів,
 без пампу > +89.5% за 72 год у попередні 90 днів, оцінених шорт-ліквідацій зверху більше за 0.39 від лонг-ліквідацій знизу,
 без позначки Binance Monitoring і без оголошеного делістингу (якщо делістинг оголосили під час угоди — закриття по ринку);
-вхід по ринку, стоп 30%, тейк +100%, 14 діб. Розмір і ліміти: L1_USD (500), L1_MAX (6), L1_LEV (2).
+вхід по ринку, стоп 30%, тейк +100% звичайною ліміткою в стакані, 30 діб. Розмір і ліміти: L1_USD (500), L1_MAX (8), L1_LEV (2).
 Сам вимикається, якщо після L1_KILL_N (20) угод середнє < 0 або сумарний збиток досяг L1_KILL_USD ($1000).
 Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає."""
 import base64, calendar, hashlib, hmac, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
@@ -51,9 +51,10 @@ PAPER = os.path.join(SDIR, "paper.jsonl")   # паперові угоди (бе�
 SIGNALS = os.path.join(SDIR, "signals.jsonl")   # усі сигнали сканів: і взяті, і пропущені (з причиною)
 V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмикаються лише командою /v2 (див. research/HYPOTHESES.md, 09.12.2026)
 # Лонг L1 (research/HYPOTHESES.md, 10.12.2026, «кандидат A»): OI >= 20% капіталізації в обігу, ціна >= +86.5% від мінімуму 90 днів,
-# за 90 днів (без останнього тижня) не було росту > +89.5% за 72 год. Вхід по ринку, стоп 30%, тейк +100%, 14 діб. Вмикається лише командою /l1.
-L1 = {"usd": float(E("L1_USD", "500")), "max": int(E("L1_MAX", "6")), "lev": int(E("L1_LEV", "2")), "stop": float(E("L1_STOP", "0.30")),
-      "tp": float(E("L1_TP", "1.0")), "hold_h": float(E("L1_HOLD_H", "336")), "om": float(E("L1_OM", "0.2")), "lo90": float(E("L1_LO90", "0.865")),
+# за 90 днів (без останнього тижня) не було росту > +89.5% за 72 год. Вхід по ринку, стоп 30%, тейк +100% (лімітка в стакані), 30 діб
+# (рішення користувача 10.12.2026 після порівняння 14/30/60/90 днів). Вмикається лише командою /l1.
+L1 = {"usd": float(E("L1_USD", "500")), "max": int(E("L1_MAX", "8")), "lev": int(E("L1_LEV", "2")), "stop": float(E("L1_STOP", "0.30")),
+      "tp": float(E("L1_TP", "1.0")), "hold_h": float(E("L1_HOLD_H", "720")), "om": float(E("L1_OM", "0.2")), "lo90": float(E("L1_LO90", "0.865")),
       "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_n": int(E("L1_KILL_N", "20")), "kill_usd": float(E("L1_KILL_USD", "1000")),
       "liq": float(E("L1_LIQ", "0.39"))}    # фільтр теплової карти: шорт-ліквідацій зверху / лонг-ліквідацій знизу > 0.39 (погоджено 10.12.2026)
 L1S = []            # сигнали лонгу L1 з останнього скану
@@ -246,6 +247,10 @@ class LiveBroker:
     def market_close(self, sym, qty, side="BUY"):
         self.a.post("/fapi/v1/order", symbol=sym, side=side, type="MARKET", quantity=qty, reduceOnly="true")
 
+    def limit_close(self, sym, qty, price, side="SELL"):
+        """Тейк звичайною ліміткою в стакані (reduceOnly): виконується саме за цією ціною, щойно ціна до неї дійде."""
+        return self.a.post("/fapi/v1/order", symbol=sym, side=side, type="LIMIT", timeInForce="GTC", quantity=qty, price=price, reduceOnly="true")["orderId"]
+
     def market_sell(self, sym, qty):
         self.a.post("/fapi/v1/order", symbol=sym, side="SELL", type="MARKET", quantity=qty)
 
@@ -284,6 +289,8 @@ class DryBroker:
 
     def order(self, sym, oid):
         o = self.st["dry"]["orders"][str(oid)]
+        if o.get("close"):
+            return {"status": o["status"], "filled": o["qty"] if o["status"] == "FILLED" else 0.0, "avg": o["price"]}
         if o["status"] == "NEW" and self.px(sym) >= o["price"]:
             o["status"] = "FILLED"
             self.st["dry"]["pos"][sym] = {"amt": -o["qty"], "entry": o["price"], "t": now(), "prot": {}}
@@ -294,12 +301,21 @@ class DryBroker:
         if o and o["status"] == "NEW":
             o["status"] = "CANCELED"
 
+    def limit_close(self, sym, qty, price, side="SELL"):
+        d = self.st["dry"]; d["seq"] += 1
+        d["orders"][str(d["seq"])] = {"s": sym, "qty": float(qty), "price": float(price), "status": "NEW", "close": True, "side": side}
+        return d["seq"]
+
     def positions(self):
         out = {}
         for sym, p in self.st["dry"]["pos"].items():
             if p["amt"] == 0:
                 continue
             px = self.px(sym); pr = p["prot"]; lg = p["amt"] > 0
+            if lg:
+                lim = [o for o in self.st["dry"]["orders"].values() if o.get("close") and o["s"] == sym and o["status"] == "NEW" and px >= o["price"]]
+                if lim:
+                    lim[0]["status"] = "FILLED"; self._close(sym, lim[0]["price"]); continue
             hs = pr.get("STOP_MARKET") and (px <= pr["STOP_MARKET"] if lg else px >= pr["STOP_MARKET"])
             ht = pr.get("TAKE_PROFIT_MARKET") and (px >= pr["TAKE_PROFIT_MARKET"] if lg else px <= pr["TAKE_PROFIT_MARKET"])
             hit = pr["STOP_MARKET"] if hs else pr["TAKE_PROFIT_MARKET"] if ht else None
@@ -886,9 +902,18 @@ class Bot:
         else:
             stop = rnd(p["entry"] * (1 + STOP) + float(p["tick"]), p["tick"]); tp = rnd(p["entry"] * (1 - TP), p["tick"]); cs = "BUY"
         qty = rnd(p["qty"], p["step"]); p["algo"] = []
+        if p.get("tp_oid"):
+            self.b.cancel(p["s"], p.pop("tp_oid"))                              # стара лімітка-тейк (ставимо заново)
         try:
             p["algo"].append(self.b.protect(p["s"], "STOP_MARKET", stop, qty, cs))
-            p["algo"].append(self.b.protect(p["s"], "TAKE_PROFIT_MARKET", tp, qty, cs))
+            if cs == "SELL":
+                try:
+                    p["tp_oid"] = self.b.limit_close(p["s"], qty, tp, "SELL"); p["tp_chk"] = now()
+                except Exception as e:  # noqa: BLE001
+                    log("тейк ліміткою не став, ставлю по тригеру", p["s"], e)
+                    p["algo"].append(self.b.protect(p["s"], "TAKE_PROFIT_MARKET", tp, qty, cs))
+            else:
+                p["algo"].append(self.b.protect(p["s"], "TAKE_PROFIT_MARKET", tp, qty, cs))
             p["stop"], p["tp"], p["protected"] = float(stop), float(tp), True
         except Exception as e:  # noqa: BLE001
             log("захист не поставлено", p["s"], e)
@@ -898,6 +923,8 @@ class Bot:
         """Закриває по ринку тільки кількість бота (reduceOnly) і знімає тільки його захисні ордери."""
         try:
             self.b.cancel_protect(p["s"], p.get("algo")); p["protected"] = False
+            if p.get("tp_oid"):
+                self.b.cancel(p["s"], p["tp_oid"])
             amt = self.b.positions().get(p["s"], 0.0)
             if p.get("side") == "L" and amt > 0:
                 self.b.market_close(p["s"], rnd(min(amt, p["qty"]), p["step"]), "SELL")
@@ -958,8 +985,20 @@ class Bot:
                     log("protect_state", p["s"], e); continue
                 if ps == "lost":
                     self.b.cancel_protect(p["s"], p.get("algo")); p["protected"] = False     # захист зник — нижче поставимо заново
+            if amt != 0 and p.get("tp_oid") and p.get("protected") and now() - p.get("tp_chk", 0) > 60_000 and ps == "open":
+                p["tp_chk"] = now()
+                try:
+                    if self.b.order(p["s"], p["tp_oid"])["status"] in ("CANCELED", "EXPIRED", "REJECTED"):
+                        p["protected"] = False                                     # лімітку-тейк зняли — нижче поставимо захист заново
+                except Exception as e:  # noqa: BLE001
+                    log("tp order", p["s"], e)
             if amt == 0 or ps == "done" or p.get("gone"):
                 self.b.cancel_protect(p["s"], p.get("algo"))
+                if p.get("tp_oid"):
+                    try:
+                        self.b.cancel(p["s"], p["tp_oid"])
+                    except Exception:  # noqa: BLE001
+                        pass
                 try:
                     net = self.b.net_usd(p["s"], p["t_open"] - 60_000)
                 except Exception:  # noqa: BLE001
@@ -974,7 +1013,7 @@ class Bot:
                 self.autodisable(); self.save(); st["dirty"] = True
                 self.tg("%s %s%s закрито: %+.2f$ (%+.1f%%), %s. За добу %+.2f$" % ("🟢" if net > 0 else "⚪", "лонг L1 " if p.get("side") == "L" else "", p["s"], net, rec["net_pct"], rec["reason"], st["day_pnl"]))
             elif not p.get("protected") and not p.get("closing"):
-                self.protect(p); self.save()
+                self.b.cancel_protect(p["s"], p.get("algo")); self.protect(p); self.save()
             elif p.get("side") == "L" and p["s"] in {x[0] for x in DELIST} and not p.get("closing"):
                 self.close(p, "оголошено делістинг"); self.save()                 # не чекати стопу: після оголошення ціна зазвичай падає
             elif now() - p["t_open"] > p.get("hold_h", HOLD_H) * 3600_000 and not p.get("closing"):

@@ -10,8 +10,12 @@ class Fake:
     def check(self): pass
     def prepare(self, s, lev=None): self.log.append(("prepare", s))
     def limit_sell(self, s, qty, price, cid): self.n += 1; self.orders[self.n] = dict(s=s, qty=float(qty), price=float(price), status="NEW", filled=0.0); return self.n
+    def limit_close(self, s, qty, price, side="SELL"):
+        self.n += 1; self.orders[self.n] = dict(s=s, qty=float(qty), price=float(price), status="NEW", filled=0.0, close=True, side=side); return self.n
     def order(self, s, oid):
         o = self.orders[oid]
+        if o.get("close"):
+            return {"status": o["status"], "filled": o["filled"], "avg": o["price"]}
         if o["status"] == "NEW" and self.px[s] >= o["price"]:
             o["status"] = "FILLED"; o["filled"] = o["qty"]; self.pos[s] = (self.pos.get(s, (0.0, 0.0))[0] - o["qty"], o["price"])
         return {"status": o["status"], "filled": o["filled"], "avg": o["price"]}
@@ -19,6 +23,9 @@ class Fake:
     def positions(self):
         out = {}
         for s, (amt, e) in list(self.pos.items()):
+            for o in self.orders.values():                                   # лімітки-тейки лонгу в стакані
+                if o.get("close") and o["s"] == s and o["status"] == "NEW" and amt > 0 and self.px[s] >= o["price"]:
+                    q = min(o["qty"], amt); self.net[s] = self.net.get(s, 0) + (o["price"] - e) * q; amt -= q; self.pos[s] = (amt, e); o["status"] = "FILLED"; o["filled"] = q
             pr = self.prot.get(s, {})
             for kind, v in list(pr.items()):
                 trig, qty, aid = v[:3]; lg = len(v) > 3 and v[3] == "SELL"
@@ -277,21 +284,23 @@ f, st, b = mk(); f.px["LONGUSDT"] = 1.0
 g = l1sig("LONGUSDT", 1.0); b.on_l1([g]); assert not st["open"] and g["skip"].startswith("лонг L1 не ввімкнено"), g          # без /l1 нічого
 st["l1_on"] = True; g = l1sig("LONGUSDT", 1.0); b.on_l1([g]); p = st["open"][0]
 assert g.get("taken") and p["side"] == "L" and p["qty"] == 500 and abs(p["stop"] - 0.7) < 1e-9 and abs(p["tp"] - 2.0) < 1e-9, p
-assert f.prot["LONGUSDT"]["STOP_MARKET"][3] == "SELL" and ("prepare", "LONGUSDT") in f.log and ("buy", "LONGUSDT", 500.0) in f.log
+assert f.prot["LONGUSDT"]["STOP_MARKET"][3] == "SELL" and "TAKE_PROFIT_MARKET" not in f.prot["LONGUSDT"] and ("prepare", "LONGUSDT") in f.log and ("buy", "LONGUSDT", 500.0) in f.log
+tpo = f.orders[p["tp_oid"]]; assert tpo["close"] and abs(tpo["price"] - 2.0) < 1e-9 and tpo["qty"] == 500, tpo                    # тейк — лімітка в стакані
 f.px["LONGUSDT"] = 2.05; b.tick(); assert not st["open"], st["open"]                                                             # тейк +100%
 rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert rec["side"] == "L" and rec["tags"] == ["L1"] and rec["net_pct"] > 99, rec
 g = l1sig("LONGUSDT", 1.0); b.on_l1([g]); assert g["skip"] == "перерва L1 по монеті", g                                           # 7 діб по монеті
 f.px["LSTOPUSDT"] = 1.0; b.on_l1([l1sig("LSTOPUSDT", 1.0)]); f.px["LSTOPUSDT"] = 0.69; b.tick()
 rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["net_pct"] < -29, rec              # стоп 30%
-f.px["LTIMEUSDT"] = 1.0; b.on_l1([l1sig("LTIMEUSDT", 1.0)]); st["open"][0]["t_open"] -= 335 * 3600_000; b.tick(); assert st["open"]   # 14 діб ще не минуло
-st["open"][0]["t_open"] -= 2 * 3600_000; f.px["LTIMEUSDT"] = 1.1; b.tick(); b.tick()
+f.px["LTIMEUSDT"] = 1.0; b.on_l1([l1sig("LTIMEUSDT", 1.0)]); st["open"][0]["t_open"] -= 719 * 3600_000; b.tick(); assert st["open"]   # 30 діб ще не минуло
+oid_t = st["open"][0]["tp_oid"]; st["open"][0]["t_open"] -= 2 * 3600_000; f.px["LTIMEUSDT"] = 1.1; b.tick(); b.tick()
+assert f.orders[oid_t]["status"] == "CANCELED"                                                                                # лімітку-тейк знято при закритті по часу
 rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["reason"] == "час" and f.pos["LTIMEUSDT"][0] == 0 and rec["net_pct"] > 9, rec
 # ліміти: не більше L1_MAX лонгів; лонги не забирають місця в шортів; позиція користувача не чіпається
 f, st, b = mk(); st["l1_on"] = True
 for i in range(9): f.px["L%dUSDT" % i] = 1.0
 f.pos["L8USDT"] = (3.0, 1.0)
 gs = [l1sig("L%dUSDT" % i, 1.0) for i in range(9)]; b.on_l1(gs)
-assert sum(1 for p in st["open"] if p["side"] == "L") == 6 and gs[6]["skip"] == "максимум лонгів L1" and gs[8]["skip"] == "максимум лонгів L1", [g.get("skip") for g in gs]
+assert sum(1 for p in st["open"] if p["side"] == "L") == 8 and gs[8]["skip"] == "максимум лонгів L1", [g.get("skip") for g in gs]
 f2 = [l1sig("L8USDT", 1.0)]; st["open"].pop(); b.on_l1(f2); assert f2[0]["skip"] == "позиція користувача", f2
 f.px["SHRTUSDT"] = 1.0; b.on_signals([sig("SHRTUSDT", 1.0)], REG); assert [q["s"] for q in st["pending"]] == ["SHRTUSDT"]            # шорт ставиться, хоч лонгів 5
 st["paused"] = True; g = l1sig("PAUSEUSDT", 1.0); f.px["PAUSEUSDT"] = 1.0; b.on_l1([g]); assert g["skip"] == "пауза (команда /stop)"
@@ -304,6 +313,10 @@ f, st, b = mk(); open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags":
 b.autodisable(); assert st["off"]["L1"] and "збиток $1000" in msgs[-1], msgs[-1]
 open(B.TRADES, "w").write("")
 assert "Лонг L1" in b.status(); json.loads(json.dumps(st))
+# лімітку-тейк скасували вручну — бот ставить захист заново
+f, st, b = mk(); st["l1_on"] = True; f.px["RETPUSDT"] = 1.0; b.on_l1([l1sig("RETPUSDT", 1.0)]); o1 = st["open"][0]["tp_oid"]
+f.orders[o1]["status"] = "CANCELED"; st["open"][0]["tp_chk"] = 0; b.tick(); b.tick()
+o2 = st["open"][0]["tp_oid"]; assert o2 != o1 and f.orders[o2]["status"] == "NEW" and len(f.prot["RETPUSDT"]) == 1, (o1, o2, f.prot)
 print("лонг L1 (вхід, стоп, тейк, час, ліміти, зупинка): ок")
 
 # ---- скан L1 на підставних годинних даних
