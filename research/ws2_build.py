@@ -4,7 +4,7 @@ import os, sys, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file_
 import numpy as np, pandas as pd
 import st_lib as S
 
-OUT = '/tmp/ws2'; os.makedirs(OUT, exist_ok=True)
+OUT = os.environ.get('WS2_OUT', '/tmp/ws2'); os.makedirs(OUT, exist_ok=True)
 H_ST, H_TP, H_HOLD, EMPTY = np.array([0.30]), np.array([1.0, 2.0]), np.array([336, 720]), np.empty(0)     # годинні виходи L1: 30/100/14, 30/100/30, 30/200/14, 30/200/30
 HCOLS = ['om', 'lo90b', 'maxpump90', 'lr', 'up10', 'dn10', 'f', 'r24', 'r168', 'dhi180', 'toppos', 'crowd', 'loi', 'lqv', 'btc24', 'mkt24', 'fsum168', 'vol168', 'npump90', 'oi24', 'oi168', 'lcap']
 

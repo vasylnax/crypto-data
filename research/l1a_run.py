@@ -14,7 +14,7 @@ TH = dict(om=0.2, lo=0.865, mp=0.895, lr=0.39)
 
 
 def load():
-    Z = [np.load('/tmp/ws2/h%d.npz' % k) for k in (0, 1)]
+    Z = [np.load(os.environ.get('WS2_OUT', '/tmp/ws2') + '/h%d.npz' % k) for k in (0, 1)]
     X = {k: np.concatenate([z[k] for z in Z]) for k in Z[0].files if k not in ('M', 'O', 'bs_all', 'bn_all', 'bs_cap', 'bn_cap', 'T0')}
     M = np.concatenate([z['M'] for z in Z]); O = np.concatenate([z['O'] for z in Z]); o = np.lexsort((M[:, 1], M[:, 0]))
     H = pd.DataFrame({k: v[o] for k, v in X.items()}); H['ci'] = M[o, 0]; H['t'] = M[o, 1]

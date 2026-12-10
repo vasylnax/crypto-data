@@ -4,7 +4,7 @@ import math, os, pickle, sys, time; sys.path.insert(0, os.path.dirname(os.path.a
 import numpy as np, pandas as pd
 import st_lib as S
 
-OUT = '/tmp/ws2'
+OUT = os.environ.get('WS2_OUT', '/tmp/ws2')
 QL, QH = (0.10, 0.20, 0.33), (0.67, 0.80, 0.90)
 MIN_N, MIN_Y, T_MIN, TOPK, BEAM = 150, 20, 3.0, 30, 150
 

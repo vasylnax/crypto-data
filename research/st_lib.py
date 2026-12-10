@@ -43,12 +43,15 @@ def load_st(s):
     return df
 
 
+CG3 = os.environ.get('ST_SUP') == 'cg3'      # капіталізація за 3 роки зі зниклими монетами (CoinGecko Analyst, гілка bt-cg3); без заповнення назад
+
+
 def supply_hist():
-    """Монет в обігу (в одиницях контракту) по днях: історія CoinGecko з 11.12.2025 (гілки bt-cg, bt-cg2)."""
+    """Монет в обігу (в одиницях контракту) по днях: історія CoinGecko з 11.12.2025 (гілки bt-cg, bt-cg2) або, з ST_SUP=cg3, з 01.10.2023 (bt-cg3)."""
     S = {}
-    for br in ('bt-cg', 'bt-cg2'):
+    for br, fn in ((('bt-cg3', 'cg3_hist.json.gz'),) if CG3 else (('bt-cg', 'cg_hist.json.gz'), ('bt-cg2', 'cg_hist.json.gz'))):
         try:
-            J = json.loads(gzip.decompress(subprocess.check_output(['git', 'show', 'origin/%s:cg_hist.json.gz' % br], stderr=subprocess.DEVNULL,
+            J = json.loads(gzip.decompress(subprocess.check_output(['git', 'show', 'origin/%s:%s' % (br, fn)], stderr=subprocess.DEVNULL,
                                                                    cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
         except Exception:  # noqa: BLE001
             continue
@@ -128,7 +131,7 @@ def feats(df, ctx, sup=None):
         if sup is not None and len(sup):
             su = sup.reindex(np.arange(day.min(), day.max() + 1)).ffill(limit=3)
             caph = su.reindex(day).notna().values                                   # історична капіталізація є на цю добу
-            su = su.bfill().reindex(day).values                                     # раніше за історію — найраніша відома кількість монет (наближено)
+            su = (su if CG3 else su.bfill()).reindex(day).values                    # раніше за історію — найраніша відома кількість монет (наближено); з CG3 — без значення
             om = oi.values / su; om[~(om <= 5)] = np.nan                            # OI > 5 капіталізацій — зламані дані
             F['om'] = om; F['lcap'] = np.log10(np.clip(su * c.values, 1, None))
         else:
