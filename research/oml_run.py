@@ -77,11 +77,12 @@ def main():
                 if i < free:
                     continue
                 free = i + 168
-                ev[th].append((s, yi, int(t[i]), [long_out(h, l, cv, fr, i, st, tp, hd) for st, tp, hd in EX]))
+                ev[th].append((s, yi, int(t[i]), [long_out(h, l, cv, fr, i, st, tp, hd) for st, tp, hd in EX], float(om[i])))
+    pd.to_pickle(ev, '/tmp/oml_ev.pkl')
     print('\nНАВЧАННЯ:')
     sel = []
     for th, E in ev.items():
-        T = pd.DataFrame([(s, yi, tt) for s, yi, tt, _ in E], columns=['s', 'yi', 't']); V = np.array([v for *_, v in E], float)
+        T = pd.DataFrame([(s, yi, tt) for s, yi, tt, _, _ in E], columns=['s', 'yi', 't']); V = np.array([v for _, _, _, v, _ in E], float)
         tr = T.yi.values < 2; best = None; top = []
         for j in range(len(EX)):
             v = V[tr, j]; g = np.isfinite(v)
