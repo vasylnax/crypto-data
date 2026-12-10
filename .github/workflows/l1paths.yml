@@ -1,0 +1,32 @@
+name: l1-paths
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: L1 events - 1m price paths for 30 days
+        env:
+          SP_SIGNALS: research/replay/l1_events.csv
+          SP_NMIN: "44000"
+          SP_DAYS: "32"
+          SP_OUT: /tmp/l1p
+          SP_CHUNK: "40"
+        run: pip install -q numpy && python sig_paths.py
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/l1p
+          git init -q -b bt-l1paths
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "l1 paths $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-l1paths

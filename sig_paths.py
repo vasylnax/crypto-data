@@ -7,13 +7,14 @@ from datetime import date, timedelta
 import numpy as np
 from liq_collect import klines
 
-OUT = "/tmp/sp"; os.makedirs(OUT, exist_ok=True)
-NMIN = 360 + 7 * 1440            # 6 год на налив + 7 діб утримання
-DAYS = 9
+OUT = os.environ.get("SP_OUT", "/tmp/sp"); os.makedirs(OUT, exist_ok=True)
+NMIN = int(os.environ.get("SP_NMIN", 360 + 7 * 1440))            # 6 год на налив + 7 діб утримання (для v2); L1: 30 діб + 1 год
+DAYS = int(os.environ.get("SP_DAYS", 9))
+SIGNALS = os.environ.get("SP_SIGNALS", "research/replay/v2_signals.csv"); CHUNK = int(os.environ.get("SP_CHUNK", 250))
 
 
 def main():
-    R = sorted(enumerate(csv.DictReader(open("research/replay/v2_signals.csv"))), key=lambda x: (x[1]["sym"], int(x[1]["t"])))
+    R = sorted(enumerate(csv.DictReader(open(SIGNALS))), key=lambda x: (x[1]["sym"], int(x[1]["t"])))
     cache, cur = {}, None; rows = []; nan_share = []; t0 = time.time(); part = 0
     with ThreadPoolExecutor(9) as ex:
         for k, (n, r) in enumerate(R):
@@ -27,7 +28,7 @@ def main():
                 continue
             P = np.concatenate([cache[d] if cache[d] is not None else np.full((1440, 3), np.nan, np.float32) for d in need])[i0:i0 + NMIN] / px
             rows.append((n, s, t, px, P.astype(np.float16))); nan_share.append(float(np.isnan(P[:, 2]).mean()))
-            if len(rows) == 250 or k == len(R) - 1:
+            if len(rows) == CHUNK or (k == len(R) - 1 and rows):
                 np.savez_compressed("%s/paths_%02d.npz" % (OUT, part), idx=np.array([x[0] for x in rows]), sym=np.array([x[1] for x in rows]), t=np.array([x[2] for x in rows]),
                                     px=np.array([x[3] for x in rows]), P=np.stack([x[4] for x in rows]))
                 part += 1; rows = []
