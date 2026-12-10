@@ -668,7 +668,11 @@ def l1_scan(api, syms, dk, tick, info):
                         d180, d365 = c[-1] / max(dd[-180:]) - 1, c[-1] / max(dd) - 1
                     except Exception:  # noqa: BLE001
                         d180 = d365 = None
-                    out.append(dict(info[s], s=s, px=c[-1], om=round(om, 3), lo90r=round(lo90r, 3), mp=round(mp, 3), liq=round(min(lr, 99), 2), qv24=float(tick[s]["quoteVolume"]),
+                    try:                                                        # лонг/шорт рахунків (натовп) — лише в журнал: на історії L1 кращий, коли натовп у шортах (11.12.2026, не фільтр)
+                        crowd = round(float(api.pub("/futures/data/globalLongShortAccountRatio", symbol=s, period="5m", limit=1)[-1]["longShortRatio"]), 3)
+                    except Exception:  # noqa: BLE001
+                        crowd = None
+                    out.append(dict(info[s], s=s, px=c[-1], om=round(om, 3), lo90r=round(lo90r, 3), mp=round(mp, 3), liq=round(min(lr, 99), 2), qv24=float(tick[s]["quoteVolume"]), crowd=crowd,
                                     imb2=bk.get("imb2"), dep2oi=round(dep, 4) if dep is not None else None,
                                     d180=round(d180, 3) if d180 is not None else None, d365=round(d365, 3) if d365 is not None else None,
                                     btc24=round(float(tick["BTCUSDT"]["priceChangePercent"]) / 100, 4) if "BTCUSDT" in tick else None))
@@ -1114,7 +1118,7 @@ class Bot:
             entry = avg or g["px"]; last[s] = now(); g["taken"] = True; busy.add(s)
             p = {"s": s, "side": "L", "tags": ["L1"], "qty": filled, "entry": entry, "usd": round(filled * entry, 2), "t_sig": now(), "t_open": now(),
                  "tick": g["tick"], "step": g["step"], "hold_h": L1["hold_h"], "stop_pct": L1["stop"], "tp_pct": L1["tp"],
-                 "sig": {k: g.get(k) for k in ("px", "om", "lo90r", "mp", "liq", "qv24", "imb2", "dep2oi", "d180", "d365", "btc24")}}
+                 "sig": {k: g.get(k) for k in ("px", "om", "lo90r", "mp", "liq", "qv24", "imb2", "dep2oi", "d180", "d365", "btc24", "crowd")}}
             st["open"].append(p); self.protect(p); self.save()
             self.tg("🟦 Лонг L1 %s відкрито по %s ($%.0f), OI = %.0f%% капіталізації, від дна 90 днів %+.0f%%. Стоп %s, тейк %s, до %d діб"
                     % (s, entry, p["usd"], (g.get("om") or 0) * 100, (g.get("lo90r") or 0) * 100, p.get("stop"), p.get("tp"), L1["hold_h"] // 24))
@@ -1310,7 +1314,7 @@ class Bot:
                 st["open"].remove(p); st["closed_at"][p["s"]] = now(); st["day_pnl"] += net
                 rec = {"s": p["s"], "side": p.get("side", "S"), "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
-                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "dep2oi", "d180", "d365", "btc24",
+                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "crowd", "dep2oi", "d180", "d365", "btc24",
                                                                                      "p0", "lvl", "dur", "oi_sq")},
                        "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
@@ -1680,7 +1684,7 @@ def main():
                 with bot.lock:
                     bot.on_signals(sigs, regime)
                     l1 = list(L1S); bot.on_l1(l1)
-                    st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "imb2", "dep2oi", "d180", "d365", "btc24", "taken", "skip")} for g in l1]
+                    st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "imb2", "dep2oi", "d180", "d365", "btc24", "crowd", "taken", "skip")} for g in l1]
                     if l1:
                         sig_journal([dict(x, tags=["L1"]) for x in st["last_l1"]])
                     st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "oiusd", "imb2", "a5v", "b5v", "taken", "skip")} for g in sigs]
