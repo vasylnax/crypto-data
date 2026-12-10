@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10T11:01:25Z",
+ "updated": "2026-12-10T12:01:25Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -14,14 +14,14 @@
  "day": "2026-12-10",
  "day_pnl": 118.3812,
  "balance": [
-  4857.76416774,
+  4857.67496697,
   2864.40291189
  ],
  "regime": {
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 235
+  "universe": 232
  },
  "off": {},
  "open": [
@@ -189,17 +189,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.01795,
+   "px": 0.01802,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.023,
+   "r24": 0.013,
    "r168": 0.596,
-   "oi24": -0.182,
-   "oi6": -0.024,
-   "oiusd": 7314477,
-   "imb2": 0.72,
-   "a5v": 0.0016,
-   "b5v": 0.0022,
+   "oi24": -0.152,
+   "oi6": -0.018,
+   "oiusd": 7327542,
+   "imb2": 1.03,
+   "a5v": 0.0027,
+   "b5v": 0.0025,
    "taken": null,
    "skip": "перерва після угоди"
   }
@@ -214,17 +214,17 @@
   {
    "s": "MOVRUSDT",
    "kind": "B",
-   "a5v": 0.003,
-   "b5v": 0.007,
+   "a5v": 0.0028,
+   "b5v": 0.0104,
    "serial": 73,
    "delist": true,
    "hi72": 0.7024,
-   "px": 0.4336,
+   "px": 0.4129,
    "oi72": 0.99,
-   "from_lo": 0.09,
+   "from_lo": 0.04,
    "rng3": 0.77,
    "nospot": false,
-   "f": 0.0497
+   "f": 0.0529
   }
  ],
  "paper": [
@@ -232,20 +232,20 @@
    "rule": "DL",
    "s": "MOVRUSDT",
    "t_sig": 1796738487877,
-   "t_last": 1796900399999,
+   "t_last": 1796903999999,
    "state": "open",
    "entry": 0.4441,
    "t_open": 1796738487877,
    "peak": 0.4441,
    "end": 1797238800000,
    "late": true,
-   "last_px": 0.4311
+   "last_px": 0.4111
   },
   {
    "rule": "SD",
    "s": "PORTALUSDT",
    "t_sig": 1796752887825,
-   "t_last": 1796900399999,
+   "t_last": 1796903999999,
    "state": "open",
    "level": 0.0166345,
    "px_sig": 0.01751,
@@ -260,7 +260,7 @@
     "b5v": 0.0027,
     "serial": 12
    },
-   "last_px": 0.01795,
+   "last_px": 0.01802,
    "entry": 0.0166345,
    "t_open": 1796756400000,
    "peak": 0.01928
@@ -269,7 +269,7 @@
    "rule": "SB",
    "s": "PORTALUSDT",
    "t_sig": 1796752887825,
-   "t_last": 1796900399999,
+   "t_last": 1796903999999,
    "state": "open",
    "level": 0.0186749,
    "px_sig": 0.01751,
@@ -284,7 +284,7 @@
     "b5v": 0.0027,
     "serial": 12
    },
-   "last_px": 0.01795,
+   "last_px": 0.01802,
    "entry": 0.0186749,
    "t_open": 1796832000000,
    "peak": 0.01887
@@ -306,6 +306,8 @@
   "2026-12-10 10:01:20 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 235}",
   "2026-12-10 10:12:59 order NILUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-10 10:13:12 positions -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 11:01:21 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 235}"
+  "2026-12-10 11:01:21 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 235}",
+  "2026-12-10 11:15:13 order NILUSDT <urlopen error EOF occurred in violation of protocol (_ssl.c:2418)>",
+  "2026-12-10 12:01:21 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 232}"
  ]
 }
