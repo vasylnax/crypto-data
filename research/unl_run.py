@@ -8,7 +8,9 @@ from tt_run import TRADFI
 from oml_run import tweek
 
 UNL = '/tmp/unl/e'; DAY = 86400; COST, SLIP, STOP = 0.0025, 0.003, 0.30
-WINS = {'D-7→D+3': (-6, 4), 'D-3→D+1': (-2, 2), 'D-1→D+7': (0, 8)}      # межі в днях від початку дня розблокування (закриття дня D−7 = початок D−6)
+WINS = {'D-7→D+3': (-6, 4), 'D-3→D+1': (-2, 2), 'D-1→D+7': (0, 8)}
+if os.environ.get('UNL2'):
+    WINS = {'D-30→D-1': (-29, 0), 'D-14→D-1': (-13, 0), 'D-7→D+3': (-6, 4)}      # межі в днях від початку дня розблокування (закриття дня D−7 = початок D−6)
 INSIDER = {'insiders', 'privateSale', 'privatesale', 'team', 'investors'}
 
 
@@ -152,7 +154,7 @@ def main():
             if r == r:
                 rows.append(dict(sym=ev.sym, day=ev.day, w=w, pct=ev.pct, cat=ev.cat, ins=any(k in ev.cat for k in INSIDER), r=r, b=base(ti, tj), t=ti))
     R = pd.DataFrame(rows); R['x'] = R.r - R.b; R['test'] = R.t >= T_L
-    pickle.dump(dict(E=E, R=R), open('/tmp/unl.pkl', 'wb'))
+    pickle.dump(dict(E=E, R=R), open('/tmp/unl%s.pkl' % ('2' if os.environ.get('UNL2') else ''), 'wb'))
 
     def st(Z):
         if len(Z) < 3:
@@ -165,7 +167,7 @@ def main():
         Z = R[(R.w == w) & (R.pct >= 0.01)]
         print('\n%s, розблокування >= 1%%:' % w)
         print('  навчання  ', st(Z[~Z.test])); print('  перевірка ', st(Z[Z.test]))
-        if w == 'D-7→D+3':
+        if w in ('D-7→D+3', 'D-30→D-1', 'D-14→D-1'):
             V = Z[Z.test]; ok = len(V) >= 30 and V.r.mean() > 0 and V.x.mean() > 0 and tweek(V.x.values, V.t.values) >= 2 and all(V[(V.t < np.median(V.t)) == k].x.mean() > 0 for k in (True, False))
             print('  ГОЛОВНЕ → %s' % ('ЗАРАХОВАНО' if ok else 'не зараховано'))
         for lab, m in (('1–3%', (Z.pct < 0.03)), ('3–10%', (Z.pct >= 0.03) & (Z.pct < 0.10)), ('> 10%', Z.pct >= 0.10), ('команда/інвестори', Z.ins), ('інші', ~Z.ins)):
