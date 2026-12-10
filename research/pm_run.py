@@ -136,6 +136,9 @@ def main():
         else:
             print('%-34s подій %d (навч. %d): жоден вихід не пройшов; найкращий за середнім %s %+.1f%%' % (k, n_all, n_tr, mx[0], mx[1]))
     pd.to_pickle((res, sel, EX, EXN), '/tmp/pm_train.pkl')
+    if os.environ.get('PM2X'):                                  # окрема перевірка одного варіанта (HYPOTHESES.md, PM2X)
+        r = [x for x in res if x[0] == 'PM2 30д >= +100%'][0]
+        sel = [(r[0], dict(j=EX.index((0.5, 0.3, 720))), r[5], r[6])]
     print('\nПЕРЕВІРКА (останній рік, один раз):')
     for k, best, T, V in sel:
         j = best['j']; te = T.yi.values == 2; v = V[te, j]; g = np.isfinite(v); v = v[g]; tt = T.t.values[te][g]; ss = T.s.values[te][g]
