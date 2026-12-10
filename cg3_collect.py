@@ -3,7 +3,7 @@
 Монета зараховується, якщо ціна CoinGecko × множник збігається з денними закриттями Binance (медіана відношення в межах 10%). Вихід: /tmp/cg3 (гілка bt-cg3)."""
 import gzip, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
 
-OUT = "/tmp/cg3"; os.makedirs(OUT, exist_ok=True)
+OUT = os.environ.get("CG_OUT", "/tmp/cg3"); os.makedirs(OUT, exist_ok=True)
 KEY = os.environ.get("COINGECKO_KEY", ""); BASE = "https://pro-api.coingecko.com/api/v3"
 BUDGET = int(os.environ.get("CG_BUDGET", "8000")); LOG = {"req": 0, "429": 0, "fail": 0, "last_err": ""}
 T0 = 1696118400                                                           # 01.10.2023
@@ -71,6 +71,48 @@ def probe():
     json.dump(res, open(OUT + "/_probe.json", "w"), indent=1)
 
 
+def shape(x, depth=0):
+    """Стислий опис відповіді: ключі, довжини, приклади — без великих масивів."""
+    if isinstance(x, dict):
+        return {k: shape(v, depth + 1) for k, v in list(x.items())[:40]} if depth < 3 else "{%d}" % len(x)
+    if isinstance(x, list):
+        return ["n=%d" % len(x)] + ([shape(x[0], depth + 1)] if x and depth < 3 else [])
+    return x if not isinstance(x, str) else x[:60]
+
+
+def probe2():
+    """Що ще дає план Analyst: історичні знімки спільноти, розподіл емісії, обсяги бірж, страх/жадібність, DEX (власники, обсяги, трейдери), деривативи."""
+    res = {}; now = int(time.time()); D = 86400
+
+    def t(name, path, **q):
+        d = get(path, **q); res[name] = shape(d) if d is not None else "ERR " + LOG["last_err"]; print(name, json.dumps(res[name], ensure_ascii=False)[:1500], flush=True); return d
+    t("key", "/key")
+    c = t("coin_pepe", "/coins/pepe", localization="false", tickers="false", market_data="false", community_data="true", developer_data="false", sparkline="false")
+    for dt in ("01-06-2024", "01-06-2025", "01-12-2026"):
+        d = get("/coins/pepe/history", date=dt, localization="false") or {}
+        res["hist_" + dt] = {k: d.get(k) for k in ("community_data", "developer_data", "public_interest_stats")}; print("hist", dt, json.dumps(res["hist_" + dt])[:700], flush=True)
+    t("supply_breakdown", "/coins/pepe/supply_breakdown"); t("supply_breakdown_arb", "/coins/arbitrum/supply_breakdown")
+    t("tickers_iotex", "/coins/iotex/tickers", depth="true")
+    for ex in ("upbit", "bithumb", "binance"):
+        d = get("/exchanges/%s/volume_chart/range" % ex, **{"from": now - 30 * D, "to": now}); res["exvol_" + ex] = ["n=%d" % len(d), d[:1], d[-1:]] if d else "ERR " + LOG["last_err"]; print("exvol", ex, str(res["exvol_" + ex])[:300], flush=True)
+    d = get("/exchanges/upbit/volume_chart/range", **{"from": T0, "to": T0 + 31 * D}); print("exvol upbit 2023", ("n=%d" % len(d)) if d else LOG["last_err"]); res["exvol_upbit_2023"] = len(d) if d else LOG["last_err"]
+    d = get("/global/market_cap_chart", days="max", vs_currency="usd"); res["global_mc"] = shape(d) if d else "ERR " + LOG["last_err"]; print("global_mc", str(res["global_mc"])[:400], flush=True)
+    d = get("/global/fear_and_greed_chart", days="max"); res["fng"] = shape(d) if d else "ERR " + LOG["last_err"]; print("fng", str(res["fng"])[:500], flush=True)
+    t("gainers", "/coins/top_gainers_losers", vs_currency="usd", duration="24h"); t("deriv_underlyings", "/derivatives/underlyings"); t("megafilter", "/coins/megafilter", vs_currency="usd", per_page=5)
+    t("news", "/news"); t("insights", "/insights", coin_id="iotex")
+    plat = (c or {}).get("platforms") or {}; addr = plat.get("ethereum")
+    if addr:
+        base = "/onchain/networks/eth/tokens/%s" % addr
+        t("oc_token", base); t("oc_pools", base + "/pools"); t("oc_holders_chart_max", base + "/holders_chart", days="max"); t("oc_holders_chart_30", base + "/holders_chart", days="30")
+        t("oc_top_holders", base + "/top_holders"); t("oc_top_traders", base + "/top_traders")
+        d = get(base + "/ohlcv/day", limit=1000); L = (((d or {}).get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
+        res["oc_ohlcv_day"] = {"n": len(L), "first": L[-1] if L else None, "last": L[0] if L else None, "err": "" if d else LOG["last_err"]}; print("oc_ohlcv_day", res["oc_ohlcv_day"], flush=True)
+        d = get(base + "/ohlcv/day", limit=1000, before_timestamp=now - 1000 * D); L = (((d or {}).get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []; print("oc_ohlcv_day older", len(L), flush=True); res["oc_ohlcv_older"] = len(L)
+        t("oc_trades", base + "/trades")
+    t("oc_trending_search", "/onchain/pools/trending_search"); t("oc_categories", "/onchain/categories")
+    json.dump(res, open(OUT + "/_probe2.json", "w"), ensure_ascii=False, indent=1)
+
+
 def run():
     T = json.load(gzip.open("research/replay/cg3_targets.json.gz", "rt")); act, ina, by = lists(); inaset = {c["id"] for c in ina}
     print("цілей", len(T), "| активних", len(act), "| знятих", len(ina), flush=True)
@@ -102,5 +144,5 @@ def run():
 if __name__ == "__main__":
     if not KEY:
         print("COINGECKO_KEY не задано: додайте секрет у GitHub → Settings → Secrets and variables → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump(dict(LOG, finished=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())), open(OUT + "/_log.json", "w"))

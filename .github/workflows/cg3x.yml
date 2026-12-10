@@ -1,0 +1,37 @@
+name: coingecko-extra
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe2 або extra"
+        default: "probe2"
+permissions:
+  contents: write
+concurrency:
+  group: cg3x
+  cancel-in-progress: false
+jobs:
+  cg3x:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: CoinGecko Pro extras
+        env:
+          COINGECKO_KEY: ${{ secrets.COINGECKO_KEY }}
+          CG_OUT: /tmp/cg3x
+          CG_BUDGET: "60000"
+        run: python cg3_collect.py ${{ github.event.inputs.mode || 'probe2' }}
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/cg3x
+          git init -q -b bt-cg3x
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "cg3x $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-cg3x
