@@ -6,7 +6,8 @@
 Вхід: лімітка на LIM вище ціни сигналу, чекає LIM_WAIT_H годин. Одразу після виконання — стоп і тейк на біржі (закривають усю позицію).
 Вихід по часу через HOLD_H годин. Пауза COOL_H годин на монету. Бот керує лише тими монетами, які відкрив сам.
 Лонг L1 (окремо від шортів, вмикається лише командою /l1, вимикається /l1off): OI >= 20% капіталізації, ціна >= +86.5% від мінімуму 90 днів,
-без пампу > +89.5% за 72 год у попередні 90 днів, оцінених шорт-ліквідацій зверху більше за 0.39 від лонг-ліквідацій знизу;
+без пампу > +89.5% за 72 год у попередні 90 днів, оцінених шорт-ліквідацій зверху більше за 0.39 від лонг-ліквідацій знизу,
+без позначки Binance Monitoring і без оголошеного делістингу (якщо делістинг оголосили під час угоди — закриття по ринку);
 вхід по ринку, стоп 30%, тейк +100%, 14 діб. Розмір і ліміти: L1_USD (500), L1_MAX (6), L1_LEV (2).
 Сам вимикається, якщо після L1_KILL_N (20) угод середнє < 0 або сумарний збиток досяг L1_KILL_USD ($1000).
 Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає."""
@@ -56,6 +57,7 @@ L1 = {"usd": float(E("L1_USD", "500")), "max": int(E("L1_MAX", "6")), "lev": int
       "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_n": int(E("L1_KILL_N", "20")), "kill_usd": float(E("L1_KILL_USD", "1000")),
       "liq": float(E("L1_LIQ", "0.39"))}    # фільтр теплової карти: шорт-ліквідацій зверху / лонг-ліквідацій знизу > 0.39 (погоджено 10.12.2026)
 L1S = []            # сигнали лонгу L1 з останнього скану
+SPOT_URL = "https://api.binance.com"
 L1_EXCL = {"PAXGUSDT", "XAUTUSDT"}
 
 
@@ -508,6 +510,30 @@ PAPER_RULES = {
 }
 
 
+def asset_of(sym):
+    """Монета без USDT і множника: 1000PEPEUSDT -> PEPE."""
+    b = sym[:-4] if sym.endswith("USDT") else sym
+    for pre in ("1000000", "10000", "1000", "1M"):
+        if b.startswith(pre) and len(b) > len(pre):
+            return b[len(pre):]
+    return b
+
+
+def monitoring(st):
+    """Монети з позначкою Binance Monitoring (підвищений ризик делістингу), оновлення раз на 6 год.
+    Повертає множину або None, якщо списку немає вже понад 24 год (тоді лонг L1 не входить). Без ключа (dry) — порожня множина."""
+    m = st.setdefault("mon", {"t": 0, "assets": []}); key = E("BINANCE_KEY")
+    if not key:
+        return set()
+    if now() - m["t"] > 6 * 3600_000:
+        try:
+            rows = Api(SPOT_URL, key).pub("/sapi/v1/spot/asset/tags")
+            m["assets"] = sorted({str(r["assetCode"]).upper() for r in rows if any("monitor" in str(t).lower() for t in r.get("tags") or [])}); m["t"] = now()
+        except Exception as e:  # noqa: BLE001
+            log("monitoring tags:", e)
+    return set(m["assets"]) if now() - m["t"] <= 24 * 3600_000 else None
+
+
 def liq_ratio(k, oi):
     """Оцінена з OI теплова карта (як research/liq_run.py): нові позиції за 168 год розкладено на плечі 10/25/50;
     рівні, через які ціна вже пройшла, відкинуто. Повертає (шорт-ліквідації в межах +10%, лонг-ліквідації в межах −10%, відношення)."""
@@ -797,7 +823,7 @@ class Bot:
         """Лонг L1: вхід по ринку, одразу стоп і тейк. Лише після /l1; окремі ліміти (L1_MAX позицій по L1_USD)."""
         st = self.st; last = st.setdefault("l1_last", {})
         busy = {x["s"] for x in st["pending"] + st["open"]}
-        held = None
+        held = None; mon = monitoring(st) if sigs else set()
         for g in sigs:
             s = g["s"]
             d = time.strftime("%Y-%m-%d", time.gmtime())
@@ -806,7 +832,8 @@ class Bot:
             why = ("лонг L1 не ввімкнено (/l1)" if not st.get("l1_on") else "сетап L1 вимкнено" if st["off"].get("L1") else "пауза (команда /stop)" if st["paused"]
                    else "денний ліміт збитку" if st["day_pnl"] <= -DAILY_LOSS else "максимум лонгів L1" if sum(1 for x in st["open"] if x.get("side") == "L") >= L1["max"]
                    else "уже в роботі" if s in busy else "монета виключена" if s in EXCLUDE or s in L1_EXCL
-                   else "перерва L1 по монеті" if now() - last.get(s, 0) < L1["cool_h"] * 3600_000 else None)
+                   else "перерва L1 по монеті" if now() - last.get(s, 0) < L1["cool_h"] * 3600_000
+                   else "немає списку Monitoring" if mon is None else "позначка Binance Monitoring" if asset_of(s) in mon else None)
             if why:
                 g["skip"] = why; continue
             qty = rnd(L1["usd"] / g["px"], g["step"])
@@ -942,6 +969,8 @@ class Bot:
                 self.tg("%s %s%s закрито: %+.2f$ (%+.1f%%), %s. За добу %+.2f$" % ("🟢" if net > 0 else "⚪", "лонг L1 " if p.get("side") == "L" else "", p["s"], net, rec["net_pct"], rec["reason"], st["day_pnl"]))
             elif not p.get("protected") and not p.get("closing"):
                 self.protect(p); self.save()
+            elif p.get("side") == "L" and p["s"] in {x[0] for x in DELIST} and not p.get("closing"):
+                self.close(p, "оголошено делістинг"); self.save()                 # не чекати стопу: після оголошення ціна зазвичай падає
             elif now() - p["t_open"] > p.get("hold_h", HOLD_H) * 3600_000 and not p.get("closing"):
                 self.close(p, "час"); self.save()
 

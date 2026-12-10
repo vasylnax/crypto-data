@@ -341,3 +341,22 @@ assert abs(B.liq_ratio(kk(), oi)[2] - 1.0) < 1e-6
 assert abs(B.liq_ratio(kk(lows={199: 0.95}), oi)[2] - 3.0) < 1e-6                     # 0.964 і 0.982 вибито, лишився 0.91
 assert abs(B.liq_ratio(kk(highs={199: 1.05}), oi)[2] - 1 / 3) < 1e-6                  # 1.018 і 1.036 вибито — фільтр відкине (< 0.39)
 print("теплова карта ліквідацій: ок")
+
+# ---- лонг L1: позначка Monitoring і делістинг під час угоди
+assert B.asset_of("1000PEPEUSDT") == "PEPE" and B.asset_of("1MBABYDOGEUSDT") == "BABYDOGE" and B.asset_of("IOTXUSDT") == "IOTX"
+f, st, b = mk(); st["l1_on"] = True; f.px.update(MONIUSDT=1.0, OKMUSDT=1.0)
+import os as _os2
+_os2.environ["BINANCE_KEY"] = "test"; st["mon"] = {"t": B.now(), "assets": ["MONI"]}
+g1, g2 = l1sig("MONIUSDT", 1.0), l1sig("OKMUSDT", 1.0); b.on_l1([g1, g2])
+assert g1["skip"] == "позначка Binance Monitoring" and g2.get("taken"), (g1, g2)
+_real_api = B.Api
+class _BadApi:
+    def __init__(self, *a): pass
+    def pub(self, *a, **k): raise B.ApiError(-2015, "no")
+B.Api = _BadApi; st["mon"] = {"t": B.now() - 30 * 3600_000, "assets": []}; f.px["NOLISTUSDT"] = 1.0
+g3 = l1sig("NOLISTUSDT", 1.0); b.on_l1([g3]); assert g3["skip"] == "немає списку Monitoring", g3                                     # списку немає понад добу — не входимо
+B.Api = _real_api; del _os2.environ["BINANCE_KEY"]
+B.DELIST[:] = [("OKMUSDT", 1.0, B.now() + 5 * 86400_000)]; f.px["OKMUSDT"] = 0.95; b.tick(); b.tick()
+rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert rec["s"] == "OKMUSDT" and rec["reason"] == "оголошено делістинг" and f.pos["OKMUSDT"][0] == 0, rec
+B.DELIST[:] = []
+print("лонг L1: Monitoring і делістинг під час угоди: ок")
