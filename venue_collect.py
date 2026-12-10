@@ -355,36 +355,61 @@ def run_trades():
 
 
 def run_gate():
+    """Swift version: OI only around candidate hours; checkpoint every 100 contracts; stops at the time budget."""
     OUT = "/tmp/vg"; os.makedirs(OUT, exist_ok=True)
-    g = Gate(); names = sorted(g.instruments()); a = NOW - g.fund_days * DAY; b = NOW
+    g = Gate(); Gate.pace = Pacer(float(os.environ.get("GATE_GAP", "0.055"))); names = sorted(g.instruments()); a = NOW - g.fund_days * DAY; b = NOW
+    budget = time.time() + 60 * float(os.environ.get("GATE_MIN", "200"))
     res = {"meta": g.meta, "coins": {}}; n_c = 0
 
-    def one(n):
-        c = g.candles(n, max(a - 2 * DAY, NOW - g.candle_h * HS), b)
-        f = g.funding(n, a, b)
-        if not c or not f:
-            return n, {"c": c or [], "f": f or []}
-        cl = {x[0]: x[4] for x in c}; fs = sorted(f); hit = False; j = 0; last = None
+    def cand_hours(c, f):
+        cl = {x[0]: x for x in c}; fs = sorted(f); j = 0; last = None; out = []
         for t in sorted(cl):
-            while j < len(fs) and fs[j][0] <= t + HS:                      # остання ставка, виплачена до кінця години t
+            while j < len(fs) and fs[j][0] <= t + HS:
                 last = fs[j][1]; j += 1
             p24 = cl.get(t - 24 * HS)
-            if last is not None and last <= -0.0005 and p24 and cl[t] >= p24:
-                hit = True; break
-        e = {"c": c, "f": f}
-        if hit:
-            e["s"] = g.stats(n, a, b)
+            if last is None or not (-0.0015 <= last <= -0.0005) or not p24 or cl[t][4] < p24[4]:
+                continue
+            qv = sum((cl[q][5] or 0) for q in range(t - 23 * HS, t + HS, HS) if q in cl)
+            if qv >= 3e6:
+                out.append(t)
+        return out
+
+    def one(n):
+        if time.time() > budget:
+            return n, None
+        c = g.candles(n, max(a - 2 * DAY, NOW - g.candle_h * HS), b)
+        if not c:
+            return n, {"c": [], "f": []}
+        f = g.funding(n, a, b)
+        e = {"c": c, "f": f or []}
+        hrs = cand_hours(c, f or []) if f else []
+        if hrs:
+            S = {}; covered = -1
+            for t in hrs:
+                if t + HS <= covered:
+                    continue
+                st = max(a, t + HS - 26 * HS)
+                for x in g.stats(n, st, min(b, st + 99 * HS)):
+                    S[x[0]] = x
+                covered = st + 99 * HS
+            e["s"] = sorted(S.values())
         return n, e
 
-    with ThreadPoolExecutor(4) as ex:
+    def dump():
+        with gzip.open(OUT + "/gate.json.gz", "wt") as fh:
+            json.dump(res, fh, separators=(",", ":"))
+        LOG["gate_all"] = {"contracts": len(names), "done": len(res["coins"]), "with_stats": sum(1 for e in res["coins"].values() if "s" in e),
+                           "with_candles": sum(1 for e in res["coins"].values() if e["c"]), "min": round((time.time() - NOW) / 60)}
+        json.dump(LOG, open(OUT + "/_log.json", "w"), indent=1)
+
+    with ThreadPoolExecutor(int(os.environ.get("GATE_THREADS", "8"))) as ex:
         for n, e in ex.map(one, names):
+            if e is None:
+                continue
             res["coins"][n] = e; n_c += 1
             if n_c % 100 == 0:
-                print(n_c, "of", len(names), flush=True)
-    with gzip.open(OUT + "/gate.json.gz", "wt") as f:
-        json.dump(res, f, separators=(",", ":"))
-    LOG["gate_all"] = {"contracts": len(names), "with_stats": sum(1 for e in res["coins"].values() if "s" in e), "with_candles": sum(1 for e in res["coins"].values() if e["c"])}
-    json.dump(LOG, open(OUT + "/_log.json", "w"), indent=1); print(LOG, flush=True)
+                dump(); print(n_c, "of", len(names), LOG["gate_all"], flush=True)
+    dump(); print(LOG, flush=True)
 
 
 if __name__ == "__main__":
