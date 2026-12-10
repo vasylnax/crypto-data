@@ -602,8 +602,14 @@ def l1_scan(api, syms, dk, tick, info):
                 if lr > L1["liq"]:
                     bk = book(api, s, float(tick[s]["quoteVolume"]))                  # стакан — лише в журнал (на історії ознака непевна, 10.12.2026)
                     dep = (bk["a2"] + bk["b2"]) / (soi * c[-1]) if bk.get("a2") is not None and soi > 0 else None
+                    try:                                                        # відстань від максимумів 180 / 365 днів — лише в журнал
+                        dd = [float(x[2]) for x in api.pub("/fapi/v1/klines", symbol=s, interval="1d", limit=366)]
+                        d180, d365 = c[-1] / max(dd[-180:]) - 1, c[-1] / max(dd) - 1
+                    except Exception:  # noqa: BLE001
+                        d180 = d365 = None
                     out.append(dict(info[s], s=s, px=c[-1], om=round(om, 3), lo90r=round(lo90r, 3), mp=round(mp, 3), liq=round(min(lr, 99), 2), qv24=float(tick[s]["quoteVolume"]),
-                                    imb2=bk.get("imb2"), dep2oi=round(dep, 4) if dep is not None else None))
+                                    imb2=bk.get("imb2"), dep2oi=round(dep, 4) if dep is not None else None,
+                                    d180=round(d180, 3) if d180 is not None else None, d365=round(d365, 3) if d365 is not None else None))
     L1S[:] = out
 
 
@@ -856,7 +862,7 @@ class Bot:
             entry = avg or g["px"]; last[s] = now(); g["taken"] = True; busy.add(s)
             p = {"s": s, "side": "L", "tags": ["L1"], "qty": filled, "entry": entry, "usd": round(filled * entry, 2), "t_sig": now(), "t_open": now(),
                  "tick": g["tick"], "step": g["step"], "hold_h": L1["hold_h"], "stop_pct": L1["stop"], "tp_pct": L1["tp"],
-                 "sig": {k: g.get(k) for k in ("px", "om", "lo90r", "mp", "liq", "qv24", "imb2", "dep2oi")}}
+                 "sig": {k: g.get(k) for k in ("px", "om", "lo90r", "mp", "liq", "qv24", "imb2", "dep2oi", "d180", "d365")}}
             st["open"].append(p); self.protect(p); self.save()
             self.tg("🟦 Лонг L1 %s відкрито по %s ($%.0f), OI = %.0f%% капіталізації, від дна 90 днів %+.0f%%. Стоп %s, тейк %s, до %d діб"
                     % (s, entry, p["usd"], (g.get("om") or 0) * 100, (g.get("lo90r") or 0) * 100, p.get("stop"), p.get("tp"), L1["hold_h"] // 24))
@@ -961,7 +967,7 @@ class Bot:
                 st["open"].remove(p); st["closed_at"][p["s"]] = now(); st["day_pnl"] += net
                 rec = {"s": p["s"], "side": p.get("side", "S"), "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
-                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "dep2oi")},
+                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "dep2oi", "d180", "d365")},
                        "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -1242,7 +1248,7 @@ def main():
                 log("скан:", len(sigs), "сигналів", regime)
                 bot.on_signals(sigs, regime)
                 l1 = list(L1S); bot.on_l1(l1)
-                st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "imb2", "dep2oi", "taken", "skip")} for g in l1]
+                st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "imb2", "dep2oi", "d180", "d365", "taken", "skip")} for g in l1]
                 if l1:
                     sig_journal([dict(x, tags=["L1"]) for x in st["last_l1"]])
                 st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "oiusd", "imb2", "a5v", "b5v", "taken", "skip")} for g in sigs]
