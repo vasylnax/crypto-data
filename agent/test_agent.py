@@ -81,6 +81,12 @@ fast_ev(T5 + 60 * MIN, 2.40); assert fast_ev(T5 + 60 * MIN + 200_000, 2.26) == [
 st = A.load_state()
 open(A.SIGNALS, "w").write("".join(json.dumps({"t": now() + i, "s": "AAAUSDT", "tags": ["S1b"], "f": -0.08, "oi24": 0.4, "oiusd": 5e6, "taken": True}) + "\n" for i in (5, 6)))
 ev = A.ev_signals(st); assert len(ev) == 1 and "S1b" in ev[0]["note"] and "поставив" in ev[0]["note"]; assert A.ev_signals(st) == []       # повтор сигналу — раз на 6 год
+# усі сигнали одного скану мають однаковий час — агент бере кожен, а не лише перший; сигнали поза правилами v2 й повтори «уже в роботі» — ні
+T9 = now() + 100; mk = lambda s, **kw: json.dumps(dict({"t": T9, "s": s, "tags": ["S1b"], "f": -0.08, "oi24": 0.3, "oiusd": 4e6, "taken": True}, **kw)) + "\n"
+open(A.SIGNALS, "a").write(mk("PORTALUSDT", tags=["S8"], taken=None, skip="перерва після угоди") + mk("JOEUSDT") + mk("BMTUSDT", taken=None, skip="уже в роботі") + mk("ALLOUSDT") + mk("BIGUSDT", oiusd=2e7))
+ev = A.ev_signals(st); assert sorted(e["s"] for e in ev) == ["ALLOUSDT", "JOEUSDT"], ev
+open(A.SIGNALS, "a").write(mk("NILUSDT")); ev = A.ev_signals(st); assert [e["s"] for e in ev] == ["NILUSDT"], ev                   # дописаний у той самий скан пізніше — теж
+assert A.ev_signals(st) == []
 arts = lambda titles: (lambda url, params, timeout=0: {"data": {"catalogs": [{"articles": [{"id": abs(hash(t)) % 10**8, "title": t, "releaseDate": now()} for t in titles]}]}})
 assert A.ev_news(st, arts(["Binance Will Delist OLD"])) == [] and st["news_init"] and st["news_ok"]                                  # перший запуск лише запам'ятовує
 ev = A.ev_news(st, arts(["Binance Futures Will Delist USDⓈ-M MOVR Perpetual Contract"]))

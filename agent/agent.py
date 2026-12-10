@@ -734,26 +734,40 @@ class Sensor:
         return out
 
 
+def ours(r):
+    """Сигнал правил v2, який бот бере або міг би взяти (не повтор монети, що вже в роботі чи на перерві). AGENT_SIG_ALL=1 — усі сигнали."""
+    if E("AGENT_SIG_ALL") == "1":
+        return True
+    return "S1b" in (r.get("tags") or []) and (r.get("oiusd") or 1e12) < 11e6 and (r.get("taken") or r.get("skip") not in ("уже в роботі", "перерва після угоди"))
+
+
 def ev_signals(st):
+    """Нові сигнали бота з його журналу. Усі сигнали одного скану мають однаковий час — тому пам'ятаємо і час, і монети на ньому."""
     out = []
     try:
         lines = open(SIGNALS, encoding="utf-8").readlines()[-200:]
     except Exception:  # noqa: BLE001
         return out
+    last = st.get("sig_t", 0); done = set(st.get("sig_s") or []); top, at_top = last, set(done)
     for x in lines:
         try:
             r = json.loads(x)
         except ValueError:
             continue
-        if r.get("t", 0) <= st["sig_t"] or not r.get("s"):
+        t, s = r.get("t", 0), r.get("s")
+        if not s or t < last or (t == last and s in done):
             continue
-        st["sig_t"] = r["t"]
-        if now() - st["seen"].get("s:" + r["s"], 0) < 6 * 3600_000:       # бот повторює сигнал щогодини — будимо раз на 6 год
+        if t > top:
+            top, at_top = t, {s}
+        elif t == top:
+            at_top.add(s)
+        if not ours(r) or now() - st["seen"].get("s:" + s, 0) < 6 * 3600_000:      # бот повторює сигнал щогодини — будимо раз на 6 год
             continue
-        st["seen"]["s:" + r["s"]] = now()
+        st["seen"]["s:" + s] = now()
         note = "сигнал бота %s (фандинг %s%%, OI за добу %s, OI $%s). Бот: %s" % (
             "+".join(r.get("tags") or []), r.get("f"), r.get("oi24"), r.get("oiusd"), "поставив лімітку на шорт" if r.get("taken") else "пропустив (%s)" % r.get("skip"))
-        out.append({"kind": "signal", "s": r["s"], "note": note, "t": now()})
+        out.append({"kind": "signal", "s": s, "note": note, "t": now()})
+    st["sig_t"], st["sig_s"] = top, sorted(at_top)
     return out
 
 
