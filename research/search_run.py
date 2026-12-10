@@ -149,10 +149,11 @@ def stats(vals, t, yi):
     n = len(vals); day = (t // 24); u, inv = np.unique(day, return_inverse=True)
     out = []
     for j in range(vals.shape[1]):
-        v = vals[:, j].astype(np.float64); ds = np.bincount(inv, weights=v); nd = len(ds)
+        v = vals[:, j].astype(np.float64); g = np.isfinite(v)                # кілька рядків без виходу (кінець даних) — пропускаю, а не гублю все правило
+        ds = np.bincount(inv[g], weights=v[g], minlength=len(u)); ds = ds[np.bincount(inv[g], minlength=len(u)) > 0]; nd = len(ds)
         tt = ds.mean() / (ds.std(ddof=1) / math.sqrt(nd)) if nd > 2 and ds.std() > 0 else np.nan
-        ym = [v[yi == y].mean() if (yi == y).any() else np.nan for y in (0, 1, 2)]
-        out.append((v.mean(), ym[0], ym[1], ym[2], tt, n))
+        ym = [v[g & (yi == y)].mean() if (g & (yi == y)).any() else np.nan for y in (0, 1, 2)]
+        out.append((v[g].mean(), ym[0], ym[1], ym[2], tt, int(g.sum())))
     return out
 
 
