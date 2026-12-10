@@ -295,6 +295,12 @@ assert A.rows()[-1]["type"] == "stats" and A.rows()[-1]["triaged"] == 3 and st["
 assert set(journal_types()) == {"triage", "decision", "open", "close", "stats"} and all("t" in r for r in A.rows())
 A.save_state(st); st2 = A.load_state(); assert st2["spend"] == st["spend"] and json.loads(json.dumps(st2))
 assert "EVAA" not in open(A.PLAYBOOK).read() and "EVAA" not in A.SYSTEM and "tool_choice\": {" not in open(A.__file__).read()
+# види подій: типово лише сигнали бота й оголошення; різкий рух по монеті з відкритою позицією все одно будить перевірку позиції
+assert A.KINDS == {"signal", "news"}
+st_k = {"pos": [{"s": "QQQUSDT", "trader": SO, "entry": 1.0, "t_open": now(), "hold_min": 600}], "queue": [], "wake": []}
+got = A.intake(st_k, [{"kind": "fast", "s": "QQQUSDT", "note": "різкий рух", "t": now()}, {"kind": "mover", "s": "RRRUSDT", "note": "памп", "t": now()},
+                      {"kind": "signal", "s": "SSSUSDT", "note": "сигнал", "t": now()}, {"kind": "news", "s": "TTTUSDT", "note": "делістинг", "t": now()}])
+assert sorted((e["kind"], e["s"]) for e in got) == [("news", "TTTUSDT"), ("position", "QQQUSDT"), ("signal", "SSSUSDT")], got
 # Hyperliquid: знімок раз на годину, список гаманців — із гілки hl-wallets, власний відбір лише коли списку немає понад 3 доби
 import types
 calls = {"wallets": 0, "snap": 0}; put_log = []

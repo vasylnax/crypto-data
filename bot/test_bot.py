@@ -63,6 +63,13 @@ b.on_signals([sig("AAAUSDT", 0.9)], REG); assert not st["pending"]
 f, st, b = mk(); f.px["BBBUSDT"] = 2.0
 b.on_signals([sig("BBBUSDT", 2.0)], REG); st["pending"][0]["t_sig"] -= 7 * 3600_000; b.tick()
 assert not st["pending"] and f.orders[1]["status"] == "CANCELED"
+# 2б) після перемикання на v2 лімітка старого сетапу (S8) знімається, а не наливається; лімітка S1b лишається
+f, st, b = mk(); f.px.update(PPPUSDT=1.0, QQQUSDT=1.0)
+b.on_signals([sig("PPPUSDT", 1.0), sig("QQQUSDT", 1.0, tags=("S1b",))], REG); assert len(st["pending"]) == 2
+st["cfg"] = dict(B.V2); b.tick()                                                   # перший тік після /v2: ціна ще нижче ліміток
+assert [q["s"] for q in st["pending"]] == ["QQQUSDT"] and f.orders[1]["status"] == "CANCELED", (st["pending"], f.orders)
+f.px.update(PPPUSDT=1.03, QQQUSDT=1.03); b.tick(); assert [p["s"] for p in st["open"]] == ["QQQUSDT"] and "PPPUSDT" not in f.pos
+assert any("Лімітку PPPUSDT знято" in m for m in msgs)
 # 3) стоп -> збиток -> денний ліміт зупиняє нові входи
 f, st, b = mk(); f.px.update(CCCUSDT=1.0, DDDUSDT=1.0, EEEUSDT=1.0)
 b.on_signals([sig("CCCUSDT", 1.0), sig("DDDUSDT", 1.0)], REG); f.px.update(CCCUSDT=1.03, DDDUSDT=1.03); b.tick(); assert len(st["open"]) == 2

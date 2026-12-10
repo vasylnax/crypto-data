@@ -64,6 +64,9 @@ SIGNALS = os.path.join(SDIR, "signals.jsonl"); LIQDIR = E("COLLECT_DIR", os.path
 HERE = os.path.dirname(os.path.abspath(__file__)); PLAYBOOK = os.path.join(HERE, "PLAYBOOK.md")
 UA = {"User-Agent": "Mozilla/5.0 (altagent)"}
 SENSOR_KINDS = ("fast", "liq", "mover"); DIRECT = ("position", "recheck", "news")
+# які види подій агент розбирає взагалі: типово лише сигнали бота й оголошення біржі (10.12.2026 — користувач вимкнув пампи й різкі рухи: це ~85% витрат).
+# Відкриті паперові позиції агент веде до кінця за будь-яких налаштувань. Повернути все: AGENT_KINDS=signal,news,fast,mover,liq
+KINDS = set((os.environ.get("AGENT_KINDS") or "signal,news").replace("+", ",").replace(" ", "").split(","))
 PRIO = {"position": 0, "recheck": 1, "news": 2, "signal": 3, "liq": 4, "fast": 5, "mover": 6}
 now = lambda: int(time.time() * 1000)
 
@@ -803,6 +806,11 @@ def position_events(st, fresh):
     return out
 
 
+def intake(st, fresh):
+    """Що з нових подій іде в чергу: перевірки відкритих позицій (з будь-яких подій по їхніх монетах) + події дозволених видів."""
+    return ev_wake(st) + position_events(st, fresh) + [e for e in fresh if e["kind"] in KINDS or e["kind"] in DIRECT]
+
+
 def enqueue(st, evs):
     """Додає події в чергу: кілька подій сенсора по одній монеті зливаються в одну; старе викидається; порядок — за важливістю."""
     for e in evs:
@@ -1058,8 +1066,9 @@ def main():
     if E("AGENT_HL", "1") != "0":
         threading.Thread(target=hl_loop, daemon=True).start()
     st = load_state(); mt = os.path.getmtime(__file__); t_news = t_tick = 0.0; sensor = Sensor(); sensor.seen.update(st.get("sensor_seen") or {}); sensor.start(); told = None   # пам'ять сенсора переживає перезапуск
-    tg("🧠 Агент v1 запущено (паперовий режим). Трейдери: %s; сортування: %s; межа витрат на API $%.0f на добу." % (
-        ", ".join(short(t) + (" (лише: %s)" % ", ".join(sorted(ONLY[t])) if t in ONLY else "") for t in TRADERS), short(TRIAGE), BUDGET))
+    tg("🧠 Агент v1 запущено (паперовий режим). Трейдери: %s; сортування: %s; межа витрат на API $%.0f на добу. Розбирає: %s." % (
+        ", ".join(short(t) + (" (лише: %s)" % ", ".join(sorted(ONLY[t])) if t in ONLY else "") for t in TRADERS), short(TRIAGE), BUDGET,
+        ", ".join({"signal": "сигнали бота", "news": "оголошення біржі", "fast": "різкі рухи", "mover": "пампи й обвали доби", "liq": "ліквідації"}.get(k, k) for k in sorted(KINDS))))
     while True:
         busy = False
         try:
@@ -1071,7 +1080,7 @@ def main():
             fresh = sensor.drain() + ev_signals(st); st["market"] = sensor.market
             if time.time() - t_news > 180:
                 t_news = time.time(); fresh += ev_news(st)
-            enqueue(st, ev_wake(st) + position_events(st, fresh) + fresh)
+            enqueue(st, intake(st, fresh))
             day = time.strftime("%Y-%m-%d", time.gmtime())
             if spent(st) >= BUDGET and told != day:
                 told = day

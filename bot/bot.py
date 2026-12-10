@@ -728,6 +728,13 @@ class Bot:
         except Exception as e:  # noqa: BLE001
             log("закриття не вдалось", p["s"], e); self.tg("⚠️ Не вдалось закрити %s: %s" % (p["s"], str(e)[:80]))
 
+    def allowed(self, q):
+        """Чи лімітка ще відповідає чинним правилам (після /v2 лімітки старих сетапів знімаються, а не наливаються)."""
+        cfg = self.st.get("cfg") or {}
+        if cfg.get("setups") and not any(t in cfg["setups"] for t in q.get("tags") or []):
+            return False
+        return not (cfg.get("max_oi") and ((q.get("sig") or {}).get("oiusd") or 0) >= cfg["max_oi"])
+
     def tick(self):
         st = self.st
         for q in list(st["pending"]):
@@ -735,7 +742,11 @@ class Bot:
                 o = self.b.order(q["s"], q["oid"])
             except Exception as e:  # noqa: BLE001
                 log("order", q["s"], e); continue
-            expired = now() - q["t_sig"] > LIM_WAIT_H * 3600_000
+            stale = not self.allowed(q)
+            if stale and o["filled"] == 0 and o["status"] == "NEW":
+                self.b.cancel(q["s"], q["oid"]); st["pending"].remove(q); self.save()
+                self.tg("🚫 Лімітку %s знято: сетап %s не відповідає чинним правилам" % (q["s"], "+".join(q.get("tags") or []))); continue
+            expired = now() - q["t_sig"] > LIM_WAIT_H * 3600_000 or stale
             if o["filled"] > 0 and (o["status"] == "FILLED" or expired):
                 if o["status"] != "FILLED":
                     self.b.cancel(q["s"], q["oid"])
@@ -1025,7 +1036,7 @@ def main():
                 elif c == "/start":
                     st["paused"] = False; send("▶️ Входи дозволено.")
                 elif c == "/v2":
-                    st["cfg"] = dict(V2); send("✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції й виставлені лімітки не змінюються. Назад: /v1")
+                    st["cfg"] = dict(V2); send("✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції не змінюються, а лімітки старих сетапів бот зніме до того, як вони наллються. Назад: /v1")
                 elif c == "/v1":
                     st["cfg"] = {}; send("↩️ " + rules_text(st) + ".")
                 elif c == "/status":
