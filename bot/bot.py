@@ -6,7 +6,8 @@
 Вхід: лімітка на LIM вище ціни сигналу, чекає LIM_WAIT_H годин. Одразу після виконання — стоп і тейк на біржі (закривають усю позицію).
 Вихід по часу через HOLD_H годин. Пауза COOL_H годин на монету. Бот керує лише тими монетами, які відкрив сам.
 Лонг L1 (окремо від шортів, вмикається лише командою /l1, вимикається /l1off): OI >= 20% капіталізації, ціна >= +86.5% від мінімуму 90 днів,
-без пампу > +89.5% за 72 год у попередні 90 днів; вхід по ринку, стоп 30%, тейк +100%, 14 діб. Розмір і ліміти: L1_USD (500), L1_MAX (6), L1_LEV (2).
+без пампу > +89.5% за 72 год у попередні 90 днів, оцінених шорт-ліквідацій зверху більше за 0.39 від лонг-ліквідацій знизу;
+вхід по ринку, стоп 30%, тейк +100%, 14 діб. Розмір і ліміти: L1_USD (500), L1_MAX (6), L1_LEV (2).
 Сам вимикається, якщо після L1_KILL_N (20) угод середнє < 0 або сумарний збиток досяг L1_KILL_USD ($1000).
 Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає."""
 import base64, calendar, hashlib, hmac, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
@@ -52,7 +53,8 @@ V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмика
 # за 90 днів (без останнього тижня) не було росту > +89.5% за 72 год. Вхід по ринку, стоп 30%, тейк +100%, 14 діб. Вмикається лише командою /l1.
 L1 = {"usd": float(E("L1_USD", "500")), "max": int(E("L1_MAX", "6")), "lev": int(E("L1_LEV", "2")), "stop": float(E("L1_STOP", "0.30")),
       "tp": float(E("L1_TP", "1.0")), "hold_h": float(E("L1_HOLD_H", "336")), "om": float(E("L1_OM", "0.2")), "lo90": float(E("L1_LO90", "0.865")),
-      "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_n": int(E("L1_KILL_N", "20")), "kill_usd": float(E("L1_KILL_USD", "1000"))}
+      "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_n": int(E("L1_KILL_N", "20")), "kill_usd": float(E("L1_KILL_USD", "1000")),
+      "liq": float(E("L1_LIQ", "0.39"))}    # фільтр теплової карти: шорт-ліквідацій зверху / лонг-ліквідацій знизу > 0.39 (погоджено 10.12.2026)
 L1S = []            # сигнали лонгу L1 з останнього скану
 L1_EXCL = {"PAXGUSDT", "XAUTUSDT"}
 
@@ -506,6 +508,32 @@ PAPER_RULES = {
 }
 
 
+def liq_ratio(k, oi):
+    """Оцінена з OI теплова карта (як research/liq_run.py): нові позиції за 168 год розкладено на плечі 10/25/50;
+    рівні, через які ціна вже пройшла, відкинуто. Повертає (шорт-ліквідації в межах +10%, лонг-ліквідації в межах −10%, відношення)."""
+    H = 3600_000; o = {}
+    for x in oi:                                                        # знімок на кінець години -> індекс цієї години
+        o[int(x["timestamp"]) // H - 1] = float(x["sumOpenInterest"])
+    hrs = [int(x[0]) // H for x in k]; c = [float(x[4]) for x in k]; h = [float(x[2]) for x in k]; lo = [float(x[3]) for x in k]
+    i = len(k) - 1; up = dn = 0.0; mh, ml = float("-inf"), float("inf")
+    for lag in range(1, 169):
+        j = i - lag
+        if j < 1:
+            break
+        mh, ml = max(mh, h[j + 1]), min(ml, lo[j + 1])
+        a, b = o.get(hrs[j]), o.get(hrs[j] - 1)
+        if a is None or b is None or a <= b:
+            continue
+        dd = (a - b) * c[j] / 3
+        for lv in (10, 25, 50):
+            sl, gl = c[j] * (1 + 0.9 / lv), c[j] * (1 - 0.9 / lv)
+            if mh < sl <= c[i] * 1.10:
+                up += dd
+            if ml > gl >= c[i] * 0.90:
+                dn += dd
+    return up, dn, up / (dn + 1e-9)
+
+
 def l1_scan(api, syms, dk, tick, info):
     """Сигнали лонгу L1 у список L1S (логіка та сама, що в research/omh_run.py і omb_run.py: годинні свічки, 90 днів)."""
     cand = []
@@ -522,7 +550,7 @@ def l1_scan(api, syms, dk, tick, info):
         try:
             k2 = api.pub("/fapi/v1/klines", symbol=s, interval="1h", limit=1500)
             k1 = api.pub("/fapi/v1/klines", symbol=s, interval="1h", endTime=int(k2[0][0]) - 1, limit=1500) if k2 else []
-            return s, (k1 + k2, api.pub("/futures/data/openInterestHist", symbol=s, period="1h", limit=1))
+            return s, (k1 + k2, api.pub("/futures/data/openInterestHist", symbol=s, period="1h", limit=200))
         except Exception:  # noqa: BLE001
             return s, None
     out = []
@@ -544,7 +572,9 @@ def l1_scan(api, syms, dk, tick, info):
             soi = float(oi[-1].get("sumOpenInterest") or 0); sup = float(oi[-1].get("CMCCirculatingSupply") or 0)
             om = soi / sup if sup > 0 else 0.0                                  # OI / монет в обігу = OI $ / капіталізація
             if lo90r >= L1["lo90"] and mp <= L1["pump"] and om >= L1["om"]:
-                out.append(dict(info[s], s=s, px=c[-1], om=round(om, 3), lo90r=round(lo90r, 3), mp=round(mp, 3), qv24=float(tick[s]["quoteVolume"])))
+                lu, ld, lr = liq_ratio(k[-200:], oi)
+                if lr > L1["liq"]:
+                    out.append(dict(info[s], s=s, px=c[-1], om=round(om, 3), lo90r=round(lo90r, 3), mp=round(mp, 3), liq=round(min(lr, 99), 2), qv24=float(tick[s]["quoteVolume"])))
     L1S[:] = out
 
 
@@ -796,7 +826,7 @@ class Bot:
             entry = avg or g["px"]; last[s] = now(); g["taken"] = True; busy.add(s)
             p = {"s": s, "side": "L", "tags": ["L1"], "qty": filled, "entry": entry, "usd": round(filled * entry, 2), "t_sig": now(), "t_open": now(),
                  "tick": g["tick"], "step": g["step"], "hold_h": L1["hold_h"], "stop_pct": L1["stop"], "tp_pct": L1["tp"],
-                 "sig": {k: g.get(k) for k in ("px", "om", "lo90r", "mp", "qv24")}}
+                 "sig": {k: g.get(k) for k in ("px", "om", "lo90r", "mp", "liq", "qv24")}}
             st["open"].append(p); self.protect(p); self.save()
             self.tg("🟦 Лонг L1 %s відкрито по %s ($%.0f), OI = %.0f%% капіталізації, від дна 90 днів %+.0f%%. Стоп %s, тейк %s, до %d діб"
                     % (s, entry, p["usd"], (g.get("om") or 0) * 100, (g.get("lo90r") or 0) * 100, p.get("stop"), p.get("tp"), L1["hold_h"] // 24))
@@ -901,7 +931,7 @@ class Bot:
                 st["open"].remove(p); st["closed_at"][p["s"]] = now(); st["day_pnl"] += net
                 rec = {"s": p["s"], "side": p.get("side", "S"), "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
-                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp")},
+                       "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq")},
                        "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -1180,7 +1210,7 @@ def main():
                 log("скан:", len(sigs), "сигналів", regime)
                 bot.on_signals(sigs, regime)
                 l1 = list(L1S); bot.on_l1(l1)
-                st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "taken", "skip")} for g in l1]
+                st["last_l1"] = [{k: g.get(k) for k in ("s", "px", "om", "lo90r", "mp", "liq", "taken", "skip")} for g in l1]
                 if l1:
                     sig_journal([dict(x, tags=["L1"]) for x in st["last_l1"]])
                 st["last_sigs"] = [{k: g.get(k) for k in ("s", "tags", "px", "f", "fint", "r24", "r168", "oi24", "oi6", "oiusd", "imb2", "a5v", "b5v", "taken", "skip")} for g in sigs]

@@ -316,7 +316,8 @@ class L1Api:
             if "endTime" in p: rows = [r for r in rows if r[0] <= p["endTime"]]
             return rows[-p["limit"]:]
         if path == "/futures/data/openInterestHist":
-            return [{"sumOpenInterest": str(self.supply[p["symbol"]][0]), "CMCCirculatingSupply": str(self.supply[p["symbol"]][1])}]
+            a, sp = self.supply[p["symbol"]]; m = p["limit"]
+            return [{"timestamp": t0 - (m - 1 - i) * H, "sumOpenInterest": str(a * (0.8 + 0.2 * i / (m - 1))), "CMCCirculatingSupply": str(sp)} for i in range(m)]
         raise AssertionError(path)
 import math as _m
 N = 2600; steady = [1.0 * _m.exp(_m.log(2.2) * i / (N - 1)) for i in range(N)]                       # рівний ріст x2.2 за ~108 днів
@@ -329,4 +330,14 @@ dk = {s: [[0, x, x, x * 0.99, x] for x in c[-2160::24]] for s, c in ser.items()}
 tk = {s: {"lastPrice": str(c[-1]), "quoteVolume": "9000000"} for s, c in ser.items()}
 B.l1_scan(L1Api(ser, sup), list(ser), dk, tk, inf)
 assert [g["s"] for g in B.L1S] == ["GOODUSDT"] and abs(B.L1S[0]["om"] - 0.3) < 1e-9 and B.L1S[0]["lo90r"] >= 0.865 and B.L1S[0]["mp"] < 0.2, B.L1S
-print("скан L1: ок", B.L1S[0]["s"], B.L1S[0]["om"], B.L1S[0]["lo90r"], B.L1S[0]["mp"])
+print("скан L1: ок", B.L1S[0]["s"], B.L1S[0]["om"], B.L1S[0]["lo90r"], B.L1S[0]["mp"], B.L1S[0]["liq"])
+# теплова карта: рівна ціна й ріст OI -> зверху і знизу порівну; провал знімає лонг-рівні знизу; сплеск угору знімає шорт-рівні
+H = 3600_000; T0 = (B.now() // H) * H
+def kk(lows=None, highs=None):
+    n = 200; lows = lows or {}; highs = highs or {}
+    return [[T0 - (n - i) * H, 1, highs.get(i, 1.0), lows.get(i, 1.0), 1.0, 0, T0 - (n - i - 1) * H - 1] for i in range(n)]
+oi = [{"timestamp": T0 - (200 - i - 1) * H, "sumOpenInterest": str(1000 + i)} for i in range(200)]
+assert abs(B.liq_ratio(kk(), oi)[2] - 1.0) < 1e-6
+assert abs(B.liq_ratio(kk(lows={199: 0.95}), oi)[2] - 3.0) < 1e-6                     # 0.964 і 0.982 вибито, лишився 0.91
+assert abs(B.liq_ratio(kk(highs={199: 1.05}), oi)[2] - 1 / 3) < 1e-6                  # 1.018 і 1.036 вибито — фільтр відкине (< 0.39)
+print("теплова карта ліквідацій: ок")
