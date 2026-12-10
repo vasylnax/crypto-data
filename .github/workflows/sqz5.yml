@@ -1,0 +1,35 @@
+name: sqz5-ticks
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: SQZ5 - 1s candles from aggTrades
+        env:
+          SQZ_EVENTS: research/replay/sqz5_events.csv
+          SQZ_OUT: /tmp/sqz5
+          SQZ_THREADS: "6"
+        run: pip install -q numpy pandas && python sqz_collect.py
+      - name: SQZ5 - 5m metrics
+        env:
+          SQZM_EVENTS: research/replay/sqz5_events.csv
+          SQZM_OUT: /tmp/sqz5/m
+        run: python sqzm_collect.py
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/sqz5
+          git init -q -b bt-sqz5
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "sqz5 $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-sqz5

@@ -15,8 +15,8 @@ EXCL = os.environ.get('SQZ_EXCL', '')
 
 def main():
     rows = []; ex = {}
-    if EXCL:
-        for r in pd.read_csv(EXCL).itertuples():
+    for xf in [x for x in EXCL.split(',') if x]:
+        for r in pd.read_csv(xf).itertuples():
             ex.setdefault(r.sym, []).append(int(r.t))
     for d, yi in DIRS:
         lo, hi = {0: (0, T_Y2), 1: (T_Y2, T_L), 2: (T_L, 10 ** 9)}[yi]
