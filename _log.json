@@ -1,0 +1,44 @@
+{
+ "start": 1796891403,
+ "err": {},
+ "okx": {
+  "listed": 549,
+  "trades_in_window": 151,
+  "matched": 66,
+  "fund_coins": 51,
+  "books": 30,
+  "sec": 36
+ },
+ "gate": {
+  "listed": 1040,
+  "trades_in_window": 339,
+  "matched": 297,
+  "fund_coins": 0,
+  "books": 68,
+  "sec": 269
+ },
+ "mexc": {
+  "listed": 1184,
+  "trades_in_window": 1816,
+  "matched": 1461,
+  "fund_coins": 331,
+  "books": 55,
+  "sec": 428
+ },
+ "bitget": {
+  "listed": 926,
+  "trades_in_window": 1816,
+  "matched": 1338,
+  "fund_coins": 312,
+  "books": 67,
+  "sec": 551
+ },
+ "hl": {
+  "listed": 235,
+  "trades_in_window": 1816,
+  "matched": 437,
+  "fund_coins": 0,
+  "books": 14,
+  "sec": 628
+ }
+}
