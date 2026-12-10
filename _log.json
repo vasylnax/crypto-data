@@ -1,0 +1,11 @@
+{
+ "start": 1796891400,
+ "err": {
+  "api.gateio.ws fail": 6
+ },
+ "gate_all": {
+  "contracts": 1040,
+  "with_stats": 468,
+  "with_candles": 1037
+ }
+}
