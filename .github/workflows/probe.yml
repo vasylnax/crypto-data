@@ -4,29 +4,22 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 10
     steps:
       - run: |
           python3 - <<'PY'
-          import urllib.request, json, time, datetime as dt
-          UA={"User-Agent":"Mozilla/5.0 crypto-data","Accept":"application/json"}
-          def get(u, body=None):
-              h=dict(UA)
-              if body is not None: h["Content-Type"]="application/json"
-              try:
-                  with urllib.request.urlopen(urllib.request.Request(u, headers=h, data=json.dumps(body).encode() if body else None), timeout=30) as r: return json.loads(r.read())
-              except Exception as e: return {"_err": str(e)[:120]}
-          A=int(dt.datetime(2026,12,8,0,0,tzinfo=dt.timezone.utc).timestamp()); NOW=int(time.time())
-          out={}
-          j=get("https://api.gateio.ws/api/v4/futures/usdt/funding_rate?contract=IOTX_USDT&from=%d&to=%d&limit=1000"%(A,NOW)); out["gate_f"]=[[x["t"],float(x["r"])] for x in j] if isinstance(j,list) else j
-          j=get("https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=IOTX_USDT&interval=1h&from=%d&to=%d"%(A,NOW)); out["gate_c"]=[[x["t"],float(x["c"]),float(x["h"]),float(x["l"])] for x in j] if isinstance(j,list) else j
-          j=get("https://api.gateio.ws/api/v4/futures/usdt/contracts/IOTX_USDT"); out["gate_now"]={k:j.get(k) for k in ("funding_rate","funding_rate_indicative","funding_interval","funding_next_apply","funding_cap_ratio","last_price","index_price","mark_price")} if isinstance(j,dict) else j
-          j=get("https://contract.mexc.com/api/v1/contract/funding_rate/history?symbol=IOTX_USDT&page_num=1&page_size=200"); out["mexc_f"]=[[x["settleTime"]//1000,x["fundingRate"],x.get("collectCycle")] for x in ((j.get("data") or {}).get("resultList") or [])] if isinstance(j,dict) else j
-          j=get("https://contract.mexc.com/api/v1/contract/funding_rate/IOTX_USDT"); out["mexc_now"]=j.get("data") if isinstance(j,dict) else j
-          j=get("https://www.okx.com/api/v5/public/funding-rate-history?instId=IOTX-USDT-SWAP&limit=200"); out["okx_f"]=[[int(x["fundingTime"])//1000,float(x["realizedRate"] or x["fundingRate"])] for x in (j.get("data") or [])] if isinstance(j,dict) else j
-          j=get("https://www.okx.com/api/v5/public/funding-rate?instId=IOTX-USDT-SWAP"); out["okx_now"]=(j.get("data") or [None])[0] if isinstance(j,dict) else j
-          j=get("https://api.bitget.com/api/v2/mix/market/history-fund-rate?symbol=IOTXUSDT&productType=USDT-FUTURES&pageSize=100&pageNo=1"); out["bitget_f"]=[[int(x["fundingTime"])//1000,float(x["fundingRate"])] for x in (j.get("data") or [])] if isinstance(j,dict) else j
-          j=get("https://api.bitget.com/api/v2/mix/market/current-fund-rate?symbol=IOTXUSDT&productType=USDT-FUTURES"); out["bitget_now"]=j.get("data") if isinstance(j,dict) else j
-          j=get("https://api.hyperliquid.xyz/info",{"type":"fundingHistory","coin":"IOTX","startTime":A*1000}); out["hl_f"]=[[x["time"]//1000,float(x["fundingRate"])] for x in j] if isinstance(j,list) else j
-          print("JSON"+json.dumps(out))
+          import urllib.request, json, time
+          out=[]
+          for p in range(1, 17):
+              for k in range(4):
+                  try:
+                      req=urllib.request.Request("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=%d"%p, headers={"User-Agent":"Mozilla/5.0 crypto-data","Accept":"application/json"})
+                      with urllib.request.urlopen(req, timeout=40) as r: j=json.loads(r.read())
+                      break
+                  except Exception as e:
+                      print("retry", p, str(e)[:80]); time.sleep(20 + 20 * k); j=None
+              if not j: break
+              out += [[x.get("id"), x.get("symbol"), x.get("current_price"), x.get("circulating_supply"), x.get("market_cap"), x.get("total_volume")] for x in j]
+              print("page", p, len(j)); time.sleep(7)
+          print("CGJSON" + json.dumps(out))
           PY
