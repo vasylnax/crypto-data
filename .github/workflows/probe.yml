@@ -8,76 +8,25 @@ jobs:
     steps:
       - run: |
           python3 - <<'PY'
-          import urllib.request, urllib.error, json
-          UA={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36","Accept":"application/json"}
-          def get(u, t=40, data=None):
+          import urllib.request, json, time, datetime as dt
+          UA={"User-Agent":"Mozilla/5.0 crypto-data","Accept":"application/json"}
+          def get(u, body=None):
+              h=dict(UA)
+              if body is not None: h["Content-Type"]="application/json"
               try:
-                  h = dict(UA)
-                  if data is not None: h["Content-Type"] = "application/json"
-                  with urllib.request.urlopen(urllib.request.Request(u, headers=h, data=data), timeout=t) as r: return r.status, r.read()
-              except urllib.error.HTTPError as e: return e.code, e.read()[:300]
-              except Exception as e: return str(e)[:80], b""
-          A, B = 1704067200, 1704153600          # 01.01.2024 00:00 - 02.01.2024 00:00 UTC
-          M, MB = 1717200000, 1717286400         # 01.06.2024
-          R = 1764547200                         # 01.12.2025
-          tests = [
-            ("gate candles 2024", "https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=WIF_USDT&interval=1h&from=%d&to=%d" % (A, B)),
-            ("gate candles 2024-06", "https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=WIF_USDT&interval=1h&from=%d&to=%d" % (M, MB)),
-            ("gate funding from/to", "https://api.gateio.ws/api/v4/futures/usdt/funding_rate?contract=WIF_USDT&from=%d&to=%d&limit=1000" % (A, B)),
-            ("gate funding plain", "https://api.gateio.ws/api/v4/futures/usdt/funding_rate?contract=WIF_USDT&limit=1000"),
-            ("gate OI hist 2024", "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=WIF_USDT&from=%d&interval=1h&limit=100" % A),
-            ("gate OI hist 2025-12", "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=WIF_USDT&from=%d&interval=1h&limit=100" % R),
-            ("gate contracts", "https://api.gateio.ws/api/v4/futures/usdt/contracts"),
-            ("mexc kline 2024", "https://contract.mexc.com/api/v1/contract/kline/WIF_USDT?interval=Min60&start=%d&end=%d" % (A, B)),
-            ("mexc funding p1", "https://contract.mexc.com/api/v1/contract/funding_rate/history?symbol=WIF_USDT&page_num=1&page_size=1000"),
-            ("mexc detail", "https://contract.mexc.com/api/v1/contract/detail"),
-            ("bitget candles 2024", "https://api.bitget.com/api/v2/mix/market/history-candles?symbol=WIFUSDT&productType=USDT-FUTURES&granularity=1H&startTime=%d&endTime=%d&limit=200" % (A * 1000, B * 1000)),
-            ("bitget candles 2024-06", "https://api.bitget.com/api/v2/mix/market/history-candles?symbol=WIFUSDT&productType=USDT-FUTURES&granularity=1H&startTime=%d&endTime=%d&limit=200" % (M * 1000, MB * 1000)),
-            ("bitget funding p1", "https://api.bitget.com/api/v2/mix/market/history-fund-rate?symbol=WIFUSDT&productType=USDT-FUTURES&pageSize=100&pageNo=1"),
-            ("bitget funding p20", "https://api.bitget.com/api/v2/mix/market/history-fund-rate?symbol=WIFUSDT&productType=USDT-FUTURES&pageSize=100&pageNo=20"),
-            ("bitget contracts", "https://api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES"),
-            ("okx candles 2024", "https://www.okx.com/api/v5/market/history-candles?instId=WIF-USDT-SWAP&bar=1H&after=%d&limit=100" % (B * 1000)),
-            ("okx funding 2024", "https://www.okx.com/api/v5/public/funding-rate-history?instId=WIF-USDT-SWAP&after=%d&limit=100" % (B * 1000)),
-            ("okx funding recent", "https://www.okx.com/api/v5/public/funding-rate-history?instId=WIF-USDT-SWAP&limit=400"),
-            ("hl candles 2024", ("candleSnapshot", {"coin": "WIF", "interval": "1h", "startTime": A * 1000, "endTime": B * 1000})),
-            ("hl candles 2026-06", ("candleSnapshot", {"coin": "WIF", "interval": "1h", "startTime": 1780272000000, "endTime": 1780358400000})),
-            ("hl funding 2024", ("fundingHistory", {"coin": "WIF", "startTime": A * 1000, "endTime": B * 1000})),
-          ]
-          def ts(x):
-              import datetime
-              try:
-                  x = float(x); x = x / 1000 if x > 1e11 else x
-                  return datetime.datetime.utcfromtimestamp(x).strftime("%Y-%m-%d %H:%M")
-              except Exception: return str(x)[:20]
-          for name, u in tests:
-              if isinstance(u, tuple):
-                  kind, q = u
-                  body = {"type": kind, **({"req": q} if kind == "candleSnapshot" else q)}
-                  c, b = get("https://api.hyperliquid.xyz/info", data=json.dumps(body).encode())
-              else:
-                  c, b = get(u)
-              try:
-                  j = json.loads(b)
-              except Exception:
-                  print("TEST", name, c, b[:200]); continue
-              d = j
-              if isinstance(j, dict):
-                  d = j.get("data", j.get("result", j))
-                  if isinstance(d, dict): d = d.get("resultList", d.get("time", d))
-              info = ""
-              if isinstance(d, list) and d:
-                  f, l = d[0], d[-1]
-                  def tt(z):
-                      if isinstance(z, dict):
-                          for k in ("t", "time", "settleTime", "fundingTime", "T", "create_time", "launch_time"):
-                              if k in z: return ts(z[k])
-                          return str(z)[:120]
-                      if isinstance(z, list): return ts(z[0])
-                      return ts(z)
-                  info = "n=%d first=%s last=%s | %s" % (len(d), tt(f), tt(l), json.dumps(f)[:260])
-                  if isinstance(j, dict) and isinstance(j.get("data"), dict):
-                      info += " | meta " + json.dumps({k: v for k, v in j["data"].items() if not isinstance(v, list)})[:200]
-              else:
-                  info = json.dumps(j)[:300]
-              print("TEST", name, c, info)
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=h, data=json.dumps(body).encode() if body else None), timeout=30) as r: return json.loads(r.read())
+              except Exception as e: return {"_err": str(e)[:120]}
+          A=int(dt.datetime(2026,12,8,0,0,tzinfo=dt.timezone.utc).timestamp()); NOW=int(time.time())
+          out={}
+          j=get("https://api.gateio.ws/api/v4/futures/usdt/funding_rate?contract=IOTX_USDT&from=%d&to=%d&limit=1000"%(A,NOW)); out["gate_f"]=[[x["t"],float(x["r"])] for x in j] if isinstance(j,list) else j
+          j=get("https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=IOTX_USDT&interval=1h&from=%d&to=%d"%(A,NOW)); out["gate_c"]=[[x["t"],float(x["c"]),float(x["h"]),float(x["l"])] for x in j] if isinstance(j,list) else j
+          j=get("https://api.gateio.ws/api/v4/futures/usdt/contracts/IOTX_USDT"); out["gate_now"]={k:j.get(k) for k in ("funding_rate","funding_rate_indicative","funding_interval","funding_next_apply","funding_cap_ratio","last_price","index_price","mark_price")} if isinstance(j,dict) else j
+          j=get("https://contract.mexc.com/api/v1/contract/funding_rate/history?symbol=IOTX_USDT&page_num=1&page_size=200"); out["mexc_f"]=[[x["settleTime"]//1000,x["fundingRate"],x.get("collectCycle")] for x in ((j.get("data") or {}).get("resultList") or [])] if isinstance(j,dict) else j
+          j=get("https://contract.mexc.com/api/v1/contract/funding_rate/IOTX_USDT"); out["mexc_now"]=j.get("data") if isinstance(j,dict) else j
+          j=get("https://www.okx.com/api/v5/public/funding-rate-history?instId=IOTX-USDT-SWAP&limit=200"); out["okx_f"]=[[int(x["fundingTime"])//1000,float(x["realizedRate"] or x["fundingRate"])] for x in (j.get("data") or [])] if isinstance(j,dict) else j
+          j=get("https://www.okx.com/api/v5/public/funding-rate?instId=IOTX-USDT-SWAP"); out["okx_now"]=(j.get("data") or [None])[0] if isinstance(j,dict) else j
+          j=get("https://api.bitget.com/api/v2/mix/market/history-fund-rate?symbol=IOTXUSDT&productType=USDT-FUTURES&pageSize=100&pageNo=1"); out["bitget_f"]=[[int(x["fundingTime"])//1000,float(x["fundingRate"])] for x in (j.get("data") or [])] if isinstance(j,dict) else j
+          j=get("https://api.bitget.com/api/v2/mix/market/current-fund-rate?symbol=IOTXUSDT&productType=USDT-FUTURES"); out["bitget_now"]=j.get("data") if isinstance(j,dict) else j
+          j=get("https://api.hyperliquid.xyz/info",{"type":"fundingHistory","coin":"IOTX","startTime":A*1000}); out["hl_f"]=[[x["time"]//1000,float(x["fundingRate"])] for x in j] if isinstance(j,list) else j
+          print("JSON"+json.dumps(out))
           PY
