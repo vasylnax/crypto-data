@@ -52,6 +52,8 @@ def one(row):
 def main():
     os.makedirs(OUT, exist_ok=True)
     E = pd.concat([pd.read_csv(f) for f in EVS])
+    if os.environ.get("SQZ_SHARD"):
+        k, n = map(int, os.environ["SQZ_SHARD"].split("/")); E = E.iloc[k::n]
     with ThreadPoolExecutor(6) as ex:
         list(ex.map(one, list(E.itertuples())))
     print("готово: %d файлів" % len([f for f in os.listdir(OUT) if f.endswith(".csv")]))

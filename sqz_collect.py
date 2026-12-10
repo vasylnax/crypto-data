@@ -11,6 +11,8 @@ BASE = "https://data.binance.vision/data/futures/um/daily/aggTrades"
 EV = os.environ.get("SQZ_EVENTS", "research/replay/sqz_events.csv")
 OUT = os.environ.get("SQZ_OUT", "/tmp/sqz")
 COLS = ["id", "price", "qty", "f", "l", "ts", "bm"]
+SEC_H = int(os.environ.get("SQZ_SEC_H", "31"))      # скільки годин від години i зберігати посекундно; далі — хвилинні свічки (менший файл)
+F32 = os.environ.get("SQZ_F32", "") == "1"
 
 
 def fetch(url, timeout=120, tries=4):
@@ -27,7 +29,7 @@ def fetch(url, timeout=120, tries=4):
     return None
 
 
-def day_seconds(sym, d, a, b):
+def day_seconds(sym, d, a, b, cut=None):
     z = fetch("%s/%s/%s-aggTrades-%s.zip" % (BASE, sym, sym, d))
     if not z:
         print("  нема файлу", sym, d, flush=True)
@@ -41,6 +43,8 @@ def day_seconds(sym, d, a, b):
         if ch.empty:
             continue
         sec = (ch.ts.values // 1000).astype(np.int64); q = (ch.price * ch.qty).values; sell = ch.bm.str.lower().str.startswith("t").values
+        if cut is not None:
+            sec = np.where(sec >= cut, sec - sec % 60, sec)
         g = pd.DataFrame({"sec": sec, "p": ch.price.values, "bq": np.where(sell, 0.0, q), "sq": np.where(sell, q, 0.0), "n": 1})
         parts.append(g.groupby("sec", sort=True).agg(o=("p", "first"), h=("p", "max"), l=("p", "min"), c=("p", "last"), bq=("bq", "sum"), sq=("sq", "sum"), n=("n", "sum")))
     if not parts:
@@ -57,7 +61,7 @@ def one(row):
     d0 = datetime.fromtimestamp(a, timezone.utc).date(); d1 = datetime.fromtimestamp(b - 1, timezone.utc).date()
     parts = []; d = d0
     while d <= d1:
-        g = day_seconds(sym, d.isoformat(), a, b)
+        g = day_seconds(sym, d.isoformat(), a, b, (i + SEC_H) * 3600 if SEC_H < 31 else None)
         if g is not None and len(g):
             parts.append(g)
         d += timedelta(days=1)
@@ -65,7 +69,7 @@ def one(row):
         print("  порожньо", sym, i, flush=True)
         return
     g = pd.concat(parts).sort_index()
-    np.savez_compressed(fn, sec=g.index.values.astype(np.int64), p=g[["o", "h", "l", "c"]].values.astype(np.float64),
+    np.savez_compressed(fn, sec=g.index.values.astype(np.int64), p=g[["o", "h", "l", "c"]].values.astype(np.float32 if F32 else np.float64),
                         v=g[["bq", "sq"]].values.astype(np.float32), n=g.n.values.astype(np.int32))
     print("ok %s %d: %d секунд, %d угод" % (sym, i, len(g), int(g.n.sum())), flush=True)
 
@@ -73,6 +77,8 @@ def one(row):
 def main():
     os.makedirs(OUT, exist_ok=True)
     E = pd.read_csv(EV)
+    if os.environ.get("SQZ_SHARD"):
+        k, n = map(int, os.environ["SQZ_SHARD"].split("/")); E = E.iloc[k::n]
     t0 = time.time()
     with ThreadPoolExecutor(int(os.environ.get("SQZ_THREADS", "4"))) as ex:
         list(ex.map(one, [r for r in E.itertuples()]))
