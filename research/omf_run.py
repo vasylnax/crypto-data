@@ -5,7 +5,7 @@ import numpy as np, pandas as pd
 import search_run as S
 from oml_run import EX, tweek
 
-J = EX.index((0.5, 10.0, 336))
+J = EX.index((0.5, 1e9, 336))
 
 
 def main():

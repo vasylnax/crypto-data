@@ -7,8 +7,8 @@ from search_run import DIRS, T_Y2, T_L, SKIP, COST, SLIP
 from tt_run import TRADFI
 from pm_run import supply_map
 
-EX = [(st, tp, hd) for st in (0.08, 0.15, 0.3, 0.5) for tp in (0.12, 0.3, 0.5, 10.0) for hd in (24, 72, 168, 336)]
-EXN = ['стоп %d%% / %s / %d діб' % (st * 100, 'тейк %d%%' % (tp * 100) if tp < 5 else 'без тейка', hd // 24) for st, tp, hd in EX]
+EX = [(st, tp, hd) for st in (0.08, 0.15, 0.3, 0.5) for tp in (0.12, 0.3, 0.5, 1.0, 2.0, 1e9) for hd in (24, 72, 168, 336)]
+EXN = ['стоп %d%% / %s / %d діб' % (st * 100, 'тейк %d%%' % (tp * 100) if tp < 1e6 else 'без тейка', hd // 24) for st, tp, hd in EX]
 TH = (0.2, 0.5, 1.0)
 
 
