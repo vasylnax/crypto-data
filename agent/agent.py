@@ -1079,6 +1079,8 @@ def main():
         raise SystemExit("Немає CLAUDE_KEY у середовищі")
     if E("AGENT_HL", "1") != "0":
         threading.Thread(target=hl_loop, daemon=True).start()
+    if E("AGENT_BYBIT_OI", "1") != "0" and os.path.exists(BYBIT_OI_LIST):
+        threading.Thread(target=bybit_oi_loop, daemon=True).start()
     st = load_state(); mt = os.path.getmtime(__file__); t_news = t_tick = 0.0; sensor = Sensor(); sensor.seen.update(st.get("sensor_seen") or {}); sensor.start(); told = None   # пам'ять сенсора переживає перезапуск
     tg("🧠 Агент v1 запущено (паперовий режим). Трейдери: %s; сортування: %s; межа витрат на API $%.0f на добу. Розбирає: %s." % (
         ", ".join(short(t) + (" (лише: %s)" % ", ".join(sorted(ONLY[t])) if t in ONLY else "") for t in TRADERS), short(TRIAGE), BUDGET,
@@ -1240,6 +1242,78 @@ def hl_loop():
             except Exception as e:  # noqa: BLE001
                 log("hyperliquid: %s" % str(e)[:160])
         time.sleep(30)
+
+
+BYBIT_OI_LIST = os.path.join(HERE, "bybit_oi_list.json")
+
+
+def bybit_oi_job(fetch=None, put=None, pause=0.15, now_ms=None):
+    """Разове завдання (запит користувача 10.12.2026): погодинна історія OI з Bybit для монет з agent/bybit_oi_list.json
+    -> botlog/bybit_oi/<монета>.json.gz. Лише публічні дані, без ключів. Продовжує з місця зупинки (SDIR/bybit_oi_done.json)."""
+    fetch = fetch or (lambda url, p: http_json(url, p, timeout=20)); put = put or gh_put
+    try:
+        job = json.load(open(BYBIT_OI_LIST))
+    except Exception:  # noqa: BLE001
+        return 0
+    donef = os.path.join(SDIR, "bybit_oi_done.json")
+    try:
+        done = json.load(open(donef))
+    except Exception:  # noqa: BLE001
+        done = {}
+    if done.get("_job") != job.get("id"):
+        done = {"_job": job.get("id")}
+    try:
+        tick = {x["symbol"]: float(x["lastPrice"]) for x in fetch("https://api.bybit.com/v5/market/tickers", {"category": "linear"})["result"]["list"]}
+    except Exception as e:  # noqa: BLE001
+        log("bybit OI: немає списку монет Bybit: %s" % str(e)[:120]); return 0
+    n = 0
+    for s in job["symbols"]:
+        if s in done:
+            continue
+        rec = {"s": s, "bybit_px": tick.get(s), "oi": []}
+        if s in tick:
+            try:
+                rec["binance_px"] = float(fetch(FAPI + "/fapi/v1/ticker/price", {"symbol": s})["price"])
+            except Exception:  # noqa: BLE001
+                pass
+            end = job["end"]; seen = set()
+            while end > job["start"]:
+                time.sleep(pause)
+                try:
+                    d = fetch("https://api.bybit.com/v5/market/open-interest", {"category": "linear", "symbol": s, "intervalTime": "1h", "startTime": job["start"], "endTime": end, "limit": 200})
+                except Exception as e:  # noqa: BLE001
+                    log("bybit OI %s: %s" % (s, str(e)[:100])); time.sleep(5); continue
+                L = (d.get("result") or {}).get("list") or []
+                L = [x for x in L if int(x["timestamp"]) not in seen]
+                if not L:
+                    break
+                for x in L:
+                    seen.add(int(x["timestamp"])); rec["oi"].append([int(x["timestamp"]), float(x["openInterest"])])
+                end = min(int(x["timestamp"]) for x in L) - 1
+            rec["oi"].sort()
+        try:
+            put("bybit_oi/%s.json.gz" % s, gzip.compress(json.dumps(rec, separators=(",", ":")).encode()))
+        except Exception as e:  # noqa: BLE001
+            log("bybit OI %s: не вдалось викласти: %s" % (s, str(e)[:100])); continue
+        done[s] = len(rec["oi"]); n += 1
+        with open(donef, "w") as f:
+            json.dump(done, f)
+        if n % 25 == 0:
+            log("bybit OI: %d монет готово (усього %d з %d)" % (n, len(done) - 1, len(job["symbols"])))
+    if len(done) - 1 >= len(job["symbols"]) and not done.get("_reported"):
+        put("bybit_oi/_done.json", json.dumps({"job": job.get("id"), "symbols": len(job["symbols"]), "with_data": sum(1 for k, v in done.items() if not k.startswith("_") and v)}).encode())
+        done["_reported"] = True
+        with open(donef, "w") as f:
+            json.dump(done, f)
+        log("bybit OI: завдання завершено")
+    return n
+
+
+def bybit_oi_loop():
+    try:
+        bybit_oi_job()
+    except Exception as e:  # noqa: BLE001
+        log("bybit OI: %s" % str(e)[:160])
 
 
 def replay(name, limit=None):

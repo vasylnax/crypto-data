@@ -327,3 +327,21 @@ def bad_put(n, raw):
     raise OSError("409")
 r = A.hl_once(hs, fetch=fresh, put=bad_put, mod=HLM); assert r is not None                                                       # не вдалось викласти — знімок лишається, агент живе
 print("агент: усі тести пройдено (%d записів у журналі, %d повідомлень)" % (len(A.rows()), len(msgs)))
+
+# ---- разове завантаження OI з Bybit: сторінки, монета без Bybit, продовження з місця зупинки
+import tempfile as _tf, gzip as _gz
+_d = _tf.mkdtemp(); A.SDIR = _d; A.BYBIT_OI_LIST = os.path.join(_d, "list.json")
+json.dump({"id": "t1", "start": 0, "end": 450 * 3600_000, "symbols": ["AAAUSDT", "ZZZUSDT"]}, open(A.BYBIT_OI_LIST, "w"))
+calls = []
+def _fetch(url, p):
+    calls.append(url)
+    if url.endswith("/tickers"): return {"result": {"list": [{"symbol": "AAAUSDT", "lastPrice": "1.0"}]}}
+    if url.endswith("/ticker/price"): return {"price": "1.01"}
+    hs = [h for h in range(450, 0, -1) if h * 3600_000 <= p["endTime"]][:p["limit"]]
+    return {"result": {"list": [{"timestamp": str(h * 3600_000), "openInterest": str(1000 + h)} for h in hs]}}
+puts = {}
+assert A.bybit_oi_job(fetch=_fetch, put=lambda n, raw: puts.__setitem__(n, raw), pause=0) == 2
+r = json.loads(_gz.decompress(puts["bybit_oi/AAAUSDT.json.gz"])); assert len(r["oi"]) == 450 and r["oi"][0][0] < r["oi"][-1][0] and r["binance_px"] == 1.01, (len(r["oi"]), r.get("binance_px"))
+assert json.loads(_gz.decompress(puts["bybit_oi/ZZZUSDT.json.gz"]))["oi"] == [] and "bybit_oi/_done.json" in puts
+n0 = len(calls); assert A.bybit_oi_job(fetch=_fetch, put=lambda n, raw: puts.__setitem__(n, raw), pause=0) == 0 and len(calls) == n0 + 1   # повторно нічого не качає
+print("агент: завантаження OI з Bybit: ок")
