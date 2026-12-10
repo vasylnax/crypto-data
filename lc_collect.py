@@ -58,8 +58,54 @@ def probe():
     json.dump(res, open(OUT + "/_probe.json", "w"), ensure_ascii=False, indent=1)
 
 
+F = ("interactions", "posts_created", "posts_active", "contributors_active", "contributors_created", "sentiment", "spam", "social_dominance", "galaxy_score", "alt_rank",
+     "circulating_supply", "market_cap", "market_dominance", "close")
+
+
+def run():
+    """Денні ряди з 01.10.2023 для монет із research/replay/cg3_targets.json.gz; зіставлення за ціною з Binance (медіана відношення в межах 10%)."""
+    import math
+    T = json.load(gzip.open("research/replay/cg3_targets.json.gz", "rt")); now = int(time.time()); by = {}; pg = 0
+    while pg < 12:
+        d = get("/coins/list/v2", limit=1000, page=pg); L = (d or {}).get("data") or []
+        for c in L:
+            by.setdefault(str(c.get("symbol") or "").lower(), []).append((c.get("market_cap_rank") or 10 ** 9, c["id"]))
+        if len(L) < 1000:
+            break
+        pg += 1
+    print("монет у LunarCrush:", sum(len(v) for v in by.values()), "| цілей", len(T), flush=True)
+    res = {}; miss = []
+    try:
+        for n, t in enumerate(T):
+            hit = None
+            for _, cid in sorted(by.get(t["base"], []))[:3]:
+                d = get("/coins/%s/time-series/v2" % cid, bucket="day", start=T0, end=now); rows = (d or {}).get("data") or []
+                if not rows:
+                    continue
+                px = {time.strftime("%Y-%m-%d", time.gmtime(r["time"])): float(r["close"]) for r in rows if r.get("close")}
+                com = sorted(set(px) & set(t["daily"]))
+                if len(com) < 10:
+                    continue
+                rr = sorted(px[k] * t["mult"] / t["daily"][k] for k in com); med = rr[len(rr) // 2]
+                if abs(math.log(med)) >= math.log(1.1):
+                    continue
+                hit = {"id": cid, "ratio": med, "mult": t["mult"], "f": list(F), "t": [r["time"] for r in rows],
+                       "v": [[(float(r[k]) if r.get(k) is not None else None) for k in F] for r in rows]}
+                break
+            if hit:
+                res[t["s"]] = hit
+            else:
+                miss.append(t["s"])
+            if n % 40 == 39:
+                save("lc_hist", res); print(n + 1, "із", len(T), "знайдено", len(res), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
+    except RuntimeError:
+        print("стеля запитів на запуск", flush=True)
+    save("lc_hist", res); json.dump({"missing": miss, "found": len(res)}, open(OUT + "/_missing.json", "w"))
+    print("готово: знайдено", len(res), "не знайдено", len(miss), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
+
+
 if __name__ == "__main__":
     if not KEY:
         print("LUNARCRUSH_KEY не задано: додайте секрет у GitHub → Settings → Secrets and variables → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump(dict(LOG, finished=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())), open(OUT + "/_log.json", "w"))
