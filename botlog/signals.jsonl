@@ -178,3 +178,12 @@
 {"s": "SAPIENUSDT", "tags": ["S1b"], "px": 0.03304, "f": -0.1231, "fint": 4, "r24": 0.096, "r168": 0.061, "oi24": 0.244, "oi6": -0.062, "oiusd": 2068675, "imb2": 0.89, "a5v": 0.0039, "b5v": 0.0052, "taken": null, "skip": "уже в роботі", "t": 1796943693354, "mode": "live"}
 {"s": "API3USDT", "tags": ["S1b"], "px": 0.1562, "f": -0.0771, "fint": 4, "r24": 0.046, "r168": -0.061, "oi24": 0.62, "oi6": -0.057, "oiusd": 2075185, "imb2": 0.67, "a5v": 0.0086, "b5v": 0.0151, "taken": null, "skip": "уже в роботі", "t": 1796943693354, "mode": "live"}
 {"s": "PORTALUSDT", "tags": ["S8"], "px": 0.01853, "f": 0.005, "fint": 4, "r24": 0.047, "r168": 0.716, "oi24": -0.088, "oi6": -0.009, "oiusd": 7310005, "imb2": 0.68, "a5v": 0.0594, "b5v": 0.0076, "taken": null, "skip": "сетап не в правилах v2", "t": 1796943693354, "mode": "live"}
+{"crowd": 3.077, "oiusd": 576234635, "s": "SOLUSDT", "px": 57.84, "tags": ["CR"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
+{"crowd": 4.236, "oiusd": 13175133, "s": "EVAAUSDT", "px": 0.4307, "tags": ["CR"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
+{"oiusd": 3429421, "cap": 7813664, "fsum7": 0.499, "s": "AVAAIUSDT", "px": 0.00782, "tags": ["LF"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
+{"oiusd": 2754846, "cap": 17002220, "fsum7": 1.034, "s": "SQDUSDT", "px": 0.014, "tags": ["LF"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
+{"oiusd": 2678894, "cap": 14513719, "fsum7": 0.316, "s": "BEATUSDT", "px": 0.03865, "tags": ["LF"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
+{"oiusd": 2516666, "cap": 30604901, "fsum7": 0.321, "s": "SPACEUSDT", "px": 0.004482, "tags": ["LF"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
+{"dtop24": 0.211, "snet24": -0.0699, "pumps": 3, "oiusd": 15015920, "s": "INJUSDT", "px": 4.923, "tags": ["PS"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
+{"dtop24": 0.273, "snet24": -0.0872, "pumps": 7, "oiusd": 1910393, "s": "BMTUSDT", "px": 0.01278, "tags": ["PS"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
+{"dtop24": 0.214, "snet24": -0.0573, "pumps": 10, "oiusd": 2145748, "s": "NILUSDT", "px": 0.03618, "tags": ["PS"], "taken": true, "paper": true, "t": 1796943829981, "mode": "live"}
