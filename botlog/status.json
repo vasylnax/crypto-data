@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10T09:01:22Z",
+ "updated": "2026-12-10T10:01:24Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -21,7 +21,7 @@
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 229
+  "universe": 235
  },
  "off": {},
  "open": [
@@ -189,17 +189,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.01805,
+   "px": 0.01796,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.031,
-   "r168": 0.45,
-   "oi24": -0.175,
-   "oi6": -0.017,
-   "oiusd": 7499463,
-   "imb2": 0.73,
-   "a5v": 0.0021,
-   "b5v": 0.0026,
+   "r24": 0.006,
+   "r168": 0.622,
+   "oi24": -0.176,
+   "oi6": -0.013,
+   "oiusd": 7432873,
+   "imb2": 1.03,
+   "a5v": 0.0019,
+   "b5v": 0.0018,
    "taken": null,
    "skip": "перерва після угоди"
   },
@@ -208,38 +208,19 @@
    "tags": [
     "S1b"
    ],
-   "px": 0.04014,
+   "px": 0.03903,
    "f": -0.09,
    "fint": 4,
-   "r24": 0.097,
-   "r168": 0.002,
-   "oi24": 0.215,
-   "oi6": 0.002,
-   "oiusd": 2639039,
-   "imb2": 0.93,
+   "r24": 0.065,
+   "r168": 0.007,
+   "oi24": 0.178,
+   "oi6": -0.004,
+   "oiusd": 2519196,
+   "imb2": 0.44,
    "a5v": 0.0063,
-   "b5v": 0.0103,
+   "b5v": 0.0138,
    "taken": null,
    "skip": "уже в роботі"
-  },
-  {
-   "s": "SOMIUSDT",
-   "tags": [
-    "S8"
-   ],
-   "px": 0.1511,
-   "f": 0.005,
-   "fint": 4,
-   "r24": 0.027,
-   "r168": 0.371,
-   "oi24": 0.046,
-   "oi6": -0.0,
-   "oiusd": 1977155,
-   "imb2": 0.82,
-   "a5v": 0.02,
-   "b5v": 0.0222,
-   "taken": null,
-   "skip": "перерва після угоди"
   }
  ],
  "rules": {
@@ -253,16 +234,16 @@
    "s": "MOVRUSDT",
    "kind": "B",
    "a5v": 0.0028,
-   "b5v": 0.0068,
+   "b5v": 0.0078,
    "serial": 73,
    "delist": true,
    "hi72": 0.7024,
-   "px": 0.4455,
-   "oi72": 0.95,
-   "from_lo": 0.12,
+   "px": 0.4224,
+   "oi72": 1.01,
+   "from_lo": 0.07,
    "rng3": 0.77,
    "nospot": false,
-   "f": 0.0596
+   "f": 0.0661
   }
  ],
  "paper": [
@@ -270,20 +251,20 @@
    "rule": "DL",
    "s": "MOVRUSDT",
    "t_sig": 1796738487877,
-   "t_last": 1796893199999,
+   "t_last": 1796896799999,
    "state": "open",
    "entry": 0.4441,
    "t_open": 1796738487877,
    "peak": 0.4441,
    "end": 1797238800000,
    "late": true,
-   "last_px": 0.4453
+   "last_px": 0.4227
   },
   {
    "rule": "SD",
    "s": "PORTALUSDT",
    "t_sig": 1796752887825,
-   "t_last": 1796893199999,
+   "t_last": 1796896799999,
    "state": "open",
    "level": 0.0166345,
    "px_sig": 0.01751,
@@ -298,7 +279,7 @@
     "b5v": 0.0027,
     "serial": 12
    },
-   "last_px": 0.01805,
+   "last_px": 0.01796,
    "entry": 0.0166345,
    "t_open": 1796756400000,
    "peak": 0.01928
@@ -307,7 +288,7 @@
    "rule": "SB",
    "s": "PORTALUSDT",
    "t_sig": 1796752887825,
-   "t_last": 1796893199999,
+   "t_last": 1796896799999,
    "state": "open",
    "level": 0.0186749,
    "px_sig": 0.01751,
@@ -322,7 +303,7 @@
     "b5v": 0.0027,
     "serial": 12
    },
-   "last_px": 0.01805,
+   "last_px": 0.01796,
    "entry": 0.0186749,
    "t_open": 1796832000000,
    "peak": 0.01887
@@ -334,6 +315,13 @@
   "2026-12-10 08:01:43 скан: 3 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 228}",
   "2026-12-10 08:01:44 TG: 🟡 Лімітка на шорт NILUSDT 23894.8 по 0.041850 ($1000), сетап S1b",
   "2026-12-10 08:18:07 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
-  "2026-12-10 09:01:18 скан: 3 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 229}"
+  "2026-12-10 09:01:18 скан: 3 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 229}",
+  "2026-12-10 09:21:16 protect_state BMTUSDT -1021 Timestamp for this request is outside of the recvWindow.",
+  "2026-12-10 09:33:15 protect_state JOEUSDT -1021 Timestamp for this request is outside of the recvWindow.",
+  "2026-12-10 09:42:41 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
+  "2026-12-10 09:43:14 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
+  "2026-12-10 09:47:20 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
+  "2026-12-10 09:53:21 order NILUSDT -1021 Timestamp for this request is outside of the recvWindow.",
+  "2026-12-10 10:01:20 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 235}"
  ]
 }
