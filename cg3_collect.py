@@ -113,6 +113,69 @@ def probe2():
     json.dump(res, open(OUT + "/_probe2.json", "w"), ensure_ascii=False, indent=1)
 
 
+def extra():
+    """Додаткові історичні дані для знайдених монет (/tmp/cg3_hist.json.gz з гілки bt-cg3): категорії й контракти, денні обсяги на DEX, історія кількості власників,
+    обсяги бірж (Upbit, Bithumb, Binance, …), індекс страху/жадібності, загальна капіталізація."""
+    H = json.load(gzip.open("/tmp/cg3_hist.json.gz", "rt")); ids = {s: v["id"] for s, v in H.items()}; now = int(time.time()); D = 86400
+    print("монет:", len(ids), flush=True)
+    G = {"fng": get("/global/fear_and_greed_chart", days="max"), "mc": get("/global/market_cap_chart", days="max", vs_currency="usd")}; save("x_global", G)
+    EV = {}
+    for ex in ("upbit", "bithumb", "binance", "gdax", "okex", "bybit_spot", "bitget", "gate", "mxc", "kucoin", "coinone", "binance_futures", "bybit", "okex_swap", "hyperliquid"):
+        rows = []; a = T0
+        while a < now:
+            d = get("/exchanges/%s/volume_chart/range" % ex, **{"from": a, "to": min(a + 31 * D, now)})
+            if d is None:
+                break
+            rows += d; a += 31 * D
+        if rows:
+            EV[ex] = rows
+        print("біржа", ex, len(rows), flush=True)
+    save("x_exvol", EV)
+    nets = {}; pg = 1
+    while pg < 20:
+        d = get("/onchain/networks", page=pg); L = (d or {}).get("data") or []
+        for x in L:
+            ap = (x.get("attributes") or {}).get("coingecko_asset_platform_id")
+            if ap:
+                nets[ap] = x["id"]
+        if len(L) < 100:
+            break
+        pg += 1
+    print("мереж DEX:", len(nets), flush=True)
+    CO = {}; DX = {}
+    try:
+        for n, (s, cid) in enumerate(sorted(ids.items())):
+            c = get("/coins/%s" % cid, localization="false", tickers="false", market_data="true", community_data="true", developer_data="false", sparkline="false")
+            if not c:
+                continue
+            md = c.get("market_data") or {}; usd = lambda k: (md.get(k) or {}).get("usd")
+            CO[s] = {"id": cid, "categories": c.get("categories"), "platforms": c.get("platforms"), "native": c.get("asset_platform_id"), "genesis": c.get("genesis_date"),
+                     "up_pct": c.get("sentiment_votes_up_percentage"), "watch": c.get("watchlist_portfolio_users"), "mc": usd("market_cap"), "fdv": usd("fully_diluted_valuation"),
+                     "circ": md.get("circulating_supply"), "total": md.get("total_supply"), "max": md.get("max_supply"), "community": c.get("community_data"),
+                     "twitter": (c.get("links") or {}).get("twitter_screen_name")}
+            pl = [(k, v) for k, v in (c.get("platforms") or {}).items() if v and k in nets]; pl.sort(key=lambda kv: kv[0] != c.get("asset_platform_id")); rec = {}
+            for ap, addr in pl[:3]:
+                base = "/onchain/networks/%s/tokens/%s" % (nets[ap], addr); rows = []; before = None
+                for _ in range(8):
+                    d = get(base + "/ohlcv/day", limit=1000, **({"before_timestamp": before} if before else {}))
+                    L = (((d or {}).get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
+                    if not L:
+                        break
+                    rows += [[x[0], x[4], x[5]] for x in L]; before = min(x[0] for x in L)
+                    if before <= T0:
+                        break
+                h = get(base + "/holders_chart", days="max"); hl = (((h or {}).get("data") or {}).get("attributes") or {}).get("token_holders_list") or []
+                if rows or hl:
+                    rec[nets[ap]] = {"addr": addr, "ohlcv": rows, "holders": hl}
+            if rec:
+                DX[s] = rec
+            if n % 40 == 39:
+                save("x_coins", CO); save("x_dex", DX); print(n + 1, "із", len(ids), "монет з DEX-даними", len(DX), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
+    except RuntimeError:
+        print("стеля запитів на запуск", flush=True)
+    save("x_coins", CO); save("x_dex", DX); print("готово: монет", len(CO), "з DEX", len(DX), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
+
+
 def run():
     T = json.load(gzip.open("research/replay/cg3_targets.json.gz", "rt")); act, ina, by = lists(); inaset = {c["id"] for c in ina}
     print("цілей", len(T), "| активних", len(act), "| знятих", len(ina), flush=True)
@@ -144,5 +207,5 @@ def run():
 if __name__ == "__main__":
     if not KEY:
         print("COINGECKO_KEY не задано: додайте секрет у GitHub → Settings → Secrets and variables → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "probe2": probe2, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "run": run, "extra": extra}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump(dict(LOG, finished=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())), open(OUT + "/_log.json", "w"))
