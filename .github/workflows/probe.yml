@@ -21,5 +21,6 @@ jobs:
               if not j: break
               out += [[x.get("id"), x.get("symbol"), x.get("current_price"), x.get("circulating_supply"), x.get("market_cap"), x.get("total_volume")] for x in j]
               print("page", p, len(j)); time.sleep(7)
-          print("CGJSON" + json.dumps(out))
+          b = json.dumps(out)
+          for k in range(0, len(b), 20000): print("CG%04d" % (k // 20000) + b[k:k + 20000])
           PY
