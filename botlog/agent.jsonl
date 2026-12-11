@@ -266,3 +266,4 @@
 {"type": "stats", "hour": "2026-12-11 04", "spend_day": 0.0395, "open": 1, "queue": 0, "t": 1796965202786}
 {"type": "close", "trader": "claude-sonnet-5-5", "id": 3, "s": "SAPIENUSDT", "side": -1, "entry": 0.03235, "t_open": 1796918580000, "t": 1796966820000, "gross_pct": -8.3, "pnl_pct": -9.24, "usd": -92.4, "why": "стоп", "event": "сигнал бота S1b (фандинг -0.1254%, OI за добу 0.38, OI $2364221). Бот: поставив лімітку на шорт", "kind": "signal", "confidence": 0.45, "mins": 804, "fund_pct": -0.69}
 {"type": "stats", "hour": "2026-12-11 05", "spend_day": 0.0395, "open": 0, "queue": 0, "t": 1796968801871}
+{"type": "stats", "hour": "2026-12-11 06", "spend_day": 0.0395, "open": 0, "queue": 0, "t": 1796972403273}
