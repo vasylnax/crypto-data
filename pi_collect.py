@@ -43,6 +43,45 @@ def metrics(sym, d):
     return pd.Series(df.sum_open_interest.astype(float).values, index=pd.to_datetime(df.create_time).values.astype("datetime64[s]").astype("int64") // 60)
 
 
+WHZ = (15, 60, 240, 1440, 4320)
+
+
+def wick(sym):
+    """FW: різкий провал — мінімум трьох хвилин нижчий за закриття перед ними на >= 8%; вхід на 6-й хвилині після спрацювання."""
+    with ThreadPoolExecutor(6) as ex:
+        K = [x for x in ex.map(lambda m: kl("klines", sym, m), MONTHS) if x is not None]
+        days = [D0 + timedelta(n) for n in range((D1 - D0).days + 1)]; M = [x for x in ex.map(lambda d: metrics(sym, d), days) if x is not None]
+    if not K:
+        return []
+    k = pd.concat(K); k = k[~k.index.duplicated()].sort_index(); ix = np.arange(k.index.min(), k.index.max() + 1); k = k.reindex(ix); o, l, c = k.o.values, k.l.values, k.c.values; n = len(ix)
+    oi = None
+    if M:
+        oi = pd.concat(M); oi = oi[~oi.index.duplicated()].sort_index(); t5 = oi.index.values; ov = oi.values
+    with np.errstate(all="ignore"):
+        lo3 = pd.Series(l).rolling(3, min_periods=3).min().values; ref = np.r_[np.full(3, np.nan), c[:-3]]; dr = lo3 / ref - 1
+
+    def fwd(e):
+        return tuple((c[e + hz - 1] / o[e] - 1) if e + hz - 1 < n and o[e] > 0 and c[e + hz - 1] > 0 else np.nan for hz in WHZ)
+    rows = []; last = -10 ** 9
+    for i in np.flatnonzero(dr <= -0.08):
+        if i - last < 240 or i < 1500 or i + 7 >= n or not (ref[i] > 0):
+            continue
+        w = l[i - 2:i + 6]; c5 = c[i + 5]; e = i + 6
+        if not np.isfinite(w).all() or not (c5 > 0) or not (o[e] > 0):
+            continue
+        last = i; low = w.min(); rec = (c5 - low) / (ref[i] - low); pre60 = ref[i] / c[i - 63] - 1 if c[i - 63] > 0 else np.nan; pre1d = ref[i] / c[i - 1443] - 1 if c[i - 1443] > 0 else np.nan; doi = np.nan
+        if oi is not None:
+            a = np.searchsorted(t5, ix[i - 3], "right") - 1; b = np.searchsorted(t5, ix[i + 5], "right") - 1
+            if a >= 0 and b > a and ov[a] > 0:
+                doi = ov[b] / ov[a] - 1
+        rows.append(("W", sym, int(ix[i]), low / ref[i] - 1, rec, pre60, pre1d, doi, o[e] / ref[i] - 1) + fwd(e))
+    for i in range(1500, n - 10, 241):
+        f = fwd(i)
+        if np.isfinite(f[0]):
+            rows.append(("C", sym, int(ix[i]), np.nan, np.nan, np.nan, np.nan, np.nan, np.nan) + f)
+    return rows
+
+
 def one(sym):
     with ThreadPoolExecutor(6) as ex:
         P = [x for x in ex.map(lambda m: kl("premiumIndexKlines", sym, m), MONTHS) if x is not None]; K = [x for x in ex.map(lambda m: kl("klines", sym, m), MONTHS) if x is not None]
@@ -84,15 +123,18 @@ def one(sym):
 
 def main():
     syms = json.load(open("research/replay/pi_syms.json")); k, nsh = (int(x) for x in os.environ.get("PI_SHARD", "0/1").split("/")); syms = [s for i, s in enumerate(syms) if i % nsh == k]; R = []; t0 = time.time()
+    wk = os.environ.get("PI_MODE", "") == "wick"; fn = wick if wk else one
+    cols = ["kind", "s", "t", "drop", "rec", "pre60", "pre1d", "doi", "ent"] + ["f%d" % h for h in WHZ] if wk else ["kind", "s", "t", "d", "z", "prem", "r5", "r60"] + ["f%d" % h for h in HZ]
+    out = "%s/%s_%d.csv" % (OUT, "wk" if wk else "ev", k)
     for n, s in enumerate(syms):
         try:
-            r = one(s)
+            r = fn(s)
         except Exception as e:  # noqa: BLE001
             print(s, "ERR", type(e).__name__, str(e)[:100], flush=True); r = []
         R += r; print(n + 1, len(syms), s, "подій", sum(1 for x in r if x[0] != "C"), "усього рядків", len(R), round(time.time() - t0), "с", flush=True)
         if n % 10 == 9:
-            pd.DataFrame(R, columns=["kind", "s", "t", "d", "z", "prem", "r5", "r60"] + ["f%d" % h for h in HZ]).to_csv("%s/ev_%d.csv" % (OUT, k), index=False)
-    pd.DataFrame(R, columns=["kind", "s", "t", "d", "z", "prem", "r5", "r60"] + ["f%d" % h for h in HZ]).to_csv("%s/ev_%d.csv" % (OUT, k), index=False)
+            pd.DataFrame(R, columns=cols).to_csv(out, index=False)
+    pd.DataFrame(R, columns=cols).to_csv(out, index=False)
     if PATHS:
         np.savez_compressed("%s/paths_%d.npz" % (OUT, k), s=np.array([x[0] for x in PATHS]), t=np.array([x[1] for x in PATHS]), w=np.stack([x[2] for x in PATHS]))
 

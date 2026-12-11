@@ -8,6 +8,9 @@ on:
       to:
         description: "останній місяць, РРРР-ММ"
         default: "2026-11"
+      mode:
+        description: "порожньо — стрибки премії/OI; wick — різкі провали"
+        default: ""
       tag:
         description: "мітка гілки: bt-pi<tag>-k"
         default: ""
@@ -28,6 +31,7 @@ jobs:
           python-version: "3.12"
       - env:
           PI_SHARD: "${{ matrix.shard }}/4"
+          PI_MODE: "${{ github.event.inputs.mode }}"
           PI_FROM: "${{ github.event.inputs.from }}"
           PI_TO: "${{ github.event.inputs.to }}"
         run: pip install -q numpy pandas && python pi_collect.py
