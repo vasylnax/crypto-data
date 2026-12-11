@@ -1,0 +1,15 @@
+name: fear-greed
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 fng_collect.py
+      - run: |
+          cd /tmp/fng && git init -q -b bt-fng && git config user.name "crypto-data-bot" && git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "fng" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-fng
