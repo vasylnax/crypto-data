@@ -1,0 +1,18 @@
+name: coinalyze-probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          K: ${{ secrets.COINALYZE_KEY }}
+        run: |
+          [ -n "$K" ] && echo "secret: set" || echo "secret: EMPTY"
+          curl -s -o /tmp/e.json -w "exchanges http %{http_code}\n" -H "api_key: $K" https://api.coinalyze.net/v1/exchanges
+          python3 -c "import json;d=json.load(open('/tmp/e.json'));print('exchanges', len(d), [x.get('name') for x in d][:30]) if isinstance(d,list) else print(str(d)[:200])"
+          curl -s -o /tmp/m.json -w "markets http %{http_code}\n" -H "api_key: $K" https://api.coinalyze.net/v1/future-markets
+          python3 -c "import json;d=json.load(open('/tmp/m.json'));print('markets', len(d), [x for x in d if x.get('base_asset')=='EDEN'][:6]) if isinstance(d,list) else print(str(d)[:200])"
