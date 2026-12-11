@@ -33,7 +33,7 @@ def rows(z):
 
 
 def main():
-    k, n = (int(x) for x in os.environ.get("K5_SHARD", "0/1").split("/")); syms = json.load(open("research/replay/dexm_syms.json"))[k::n]; res = {}; today = date.fromtimestamp(time.time())
+    k, n = (int(x) for x in os.environ.get("K5_SHARD", "0/1").split("/")); syms = [x for x in os.environ.get("K5_SYMS", "").split(",") if x] or json.load(open("research/replay/dexm_syms.json"))[k::n]; res = {}; today = date.fromtimestamp(time.time())
     for i, s in enumerate(syms):
         R = []
         for ym in MONTHS:
