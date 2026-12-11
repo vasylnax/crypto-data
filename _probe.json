@@ -1,0 +1,345 @@
+{
+ "binance_announcements": {
+  "ok": true,
+  "last_id": 9231,
+  "last_time": "2026-12-10T11:02:15",
+  "n_page": 20,
+  "subs": "3.07M",
+  "first_time_on_page": "2026-12-08T08:03:06",
+  "err": ""
+ },
+ "bwenews": {
+  "ok": true,
+  "last_id": 16699,
+  "last_time": "2026-12-10T14:39:06",
+  "n_page": 20,
+  "subs": "73.6K",
+  "first_time_on_page": "2026-12-07T11:00:06",
+  "err": ""
+ },
+ "WatcherGuru": {
+  "ok": true,
+  "last_id": 16710,
+  "last_time": "2026-12-10T23:07:45",
+  "n_page": 14,
+  "subs": "642K",
+  "first_time_on_page": "2026-12-10T14:43:43",
+  "err": ""
+ },
+ "cointelegraph": {
+  "ok": true,
+  "last_id": 73867,
+  "last_time": "2026-12-10T19:41:01",
+  "n_page": 13,
+  "subs": "327K",
+  "first_time_on_page": "2026-12-10T01:11:51",
+  "err": ""
+ },
+ "whale_alert_io": {
+  "ok": true,
+  "last_id": 106299,
+  "last_time": "2026-12-10T22:11:56",
+  "n_page": 20,
+  "subs": "296K",
+  "first_time_on_page": "2026-12-10T14:22:49",
+  "err": ""
+ },
+ "lookonchain": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "wublockchainenglish": {
+  "ok": true,
+  "last_id": 27131,
+  "last_time": "2026-12-11T00:01:35",
+  "n_page": 20,
+  "subs": "203K",
+  "first_time_on_page": "2026-12-09T08:00:49",
+  "err": ""
+ },
+ "TreeNewsFeed": {
+  "ok": true,
+  "last_id": 8204,
+  "last_time": "2026-12-10T13:30:03",
+  "n_page": 20,
+  "subs": "36.3K",
+  "first_time_on_page": "2026-10-30T20:01:06",
+  "err": ""
+ },
+ "CoinDesk": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "unfolded": {
+  "ok": true,
+  "last_id": 20673,
+  "last_time": "2026-12-10T13:43:00",
+  "n_page": 20,
+  "subs": "116K",
+  "first_time_on_page": "2026-12-08T13:00:49",
+  "err": ""
+ },
+ "PeckShieldAlert": {
+  "ok": true,
+  "last_id": 1,
+  "last_time": "2022-10-31T14:17:23",
+  "n_page": 1,
+  "subs": "54",
+  "first_time_on_page": "2022-10-31T14:17:23",
+  "err": ""
+ },
+ "CryptoRankNews": {
+  "ok": true,
+  "last_id": 13495,
+  "last_time": "2026-12-10T17:52:58",
+  "n_page": 20,
+  "subs": "574K",
+  "first_time_on_page": "2026-12-04T13:54:55",
+  "err": ""
+ },
+ "coingecko": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "CoinMarketCap": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "crypto_pump_club": {
+  "ok": true,
+  "last_id": 1388,
+  "last_time": "2026-08-08T19:32:28",
+  "n_page": 20,
+  "subs": "5.1K",
+  "first_time_on_page": "2026-07-25T10:14:31",
+  "err": ""
+ },
+ "binancekillers": {
+  "ok": true,
+  "last_id": 22233,
+  "last_time": "2026-12-10T22:05:00",
+  "n_page": 20,
+  "subs": "220K",
+  "first_time_on_page": "2026-12-09T12:14:31",
+  "err": ""
+ },
+ "Crypto_Signals_Binance_Pumps": {
+  "ok": true,
+  "last_id": 370,
+  "last_time": "2023-05-12T16:36:16",
+  "n_page": 10,
+  "subs": "3.44K",
+  "first_time_on_page": "2023-03-28T23:11:02",
+  "err": ""
+ },
+ "bitcoin_industry": {
+  "ok": true,
+  "last_id": 2446,
+  "last_time": "2026-12-04T14:50:15",
+  "n_page": 20,
+  "subs": "404K",
+  "first_time_on_page": "2026-09-22T12:30:58",
+  "err": ""
+ },
+ "thecryptoexpress": {
+  "ok": true,
+  "last_id": 26126,
+  "last_time": "2026-12-10T12:56:59",
+  "n_page": 20,
+  "subs": "241K",
+  "first_time_on_page": "2026-12-04T18:38:29",
+  "err": ""
+ },
+ "cryptoquant_official": {
+  "ok": true,
+  "last_id": 3934,
+  "last_time": "2026-12-10T08:51:43",
+  "n_page": 15,
+  "subs": "55.1K",
+  "first_time_on_page": "2026-11-27T13:20:23",
+  "err": ""
+ },
+ "okxannouncements": {
+  "ok": true,
+  "last_id": 7462,
+  "last_time": "2026-12-10T01:45:53",
+  "n_page": 20,
+  "subs": "861K",
+  "first_time_on_page": "2026-11-25T01:24:47",
+  "err": ""
+ },
+ "Bybit_Announcements": {
+  "ok": true,
+  "last_id": 10277,
+  "last_time": "2026-12-10T18:46:24",
+  "n_page": 20,
+  "subs": "369K",
+  "first_time_on_page": "2026-12-07T10:15:44",
+  "err": ""
+ },
+ "upbit_news": {
+  "ok": true,
+  "last_id": 2313,
+  "last_time": "2026-12-10T23:19:38",
+  "n_page": 20,
+  "subs": "43.5K",
+  "first_time_on_page": "2026-12-08T07:00:03",
+  "err": ""
+ },
+ "bithumb_official": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "hyperliquid_announcements": {
+  "ok": true,
+  "last_id": 608,
+  "last_time": "2026-12-08T03:49:45",
+  "n_page": 20,
+  "subs": "27.4K",
+  "first_time_on_page": "2026-09-18T06:46:01",
+  "err": ""
+ },
+ "WuBlockchain": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "news_crypto": {
+  "ok": true,
+  "last_id": 25811,
+  "last_time": "2026-12-10T22:49:09",
+  "n_page": 20,
+  "subs": "99.9K",
+  "first_time_on_page": "2026-12-09T18:26:59",
+  "err": ""
+ },
+ "ArkhamIntelligence": {
+  "ok": true,
+  "last_id": 210,
+  "last_time": "2026-10-20T14:05:14",
+  "n_page": 19,
+  "subs": "15.8K",
+  "first_time_on_page": "2025-11-05T20:41:00",
+  "err": ""
+ },
+ "DeFiLlama": {
+  "ok": true,
+  "last_id": 2,
+  "last_time": "2026-11-22T07:04:27",
+  "n_page": 2,
+  "subs": "8",
+  "first_time_on_page": "2026-11-22T07:03:00",
+  "err": ""
+ },
+ "spotonchain": {
+  "ok": true,
+  "last_id": 1376,
+  "last_time": "2026-10-30T03:51:37",
+  "n_page": 20,
+  "subs": "20.5K",
+  "first_time_on_page": "2026-05-30T05:53:13",
+  "err": ""
+ },
+ "CryptoWhale": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "infinityhedge": {
+  "ok": true,
+  "last_id": 26770,
+  "last_time": "2026-10-28T18:01:38",
+  "n_page": 15,
+  "subs": "44.9K",
+  "first_time_on_page": "2026-09-15T13:38:19",
+  "err": ""
+ },
+ "db_news_wire": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "Tree_of_Alpha": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "ICODrops": {
+  "ok": true,
+  "last_id": 25405,
+  "last_time": "2026-12-10T14:56:47",
+  "n_page": 20,
+  "subs": "41.3K",
+  "first_time_on_page": "2026-12-03T18:33:18",
+  "err": ""
+ },
+ "airdrops_io": {
+  "ok": true,
+  "last_id": 8114,
+  "last_time": "2026-12-10T17:55:38",
+  "n_page": 20,
+  "subs": "67.9K",
+  "first_time_on_page": "2026-12-03T18:13:07",
+  "err": ""
+ },
+ "coinlistofficialchannel": {
+  "ok": true,
+  "last_id": 749,
+  "last_time": "2026-11-23T18:32:09",
+  "n_page": 20,
+  "subs": "37.2K",
+  "first_time_on_page": "2026-01-28T17:08:20",
+  "err": ""
+ },
+ "binance_russian": {
+  "ok": false,
+  "last_id": null,
+  "last_time": null,
+  "n_page": 0,
+  "subs": null,
+  "first_time_on_page": null,
+  "err": ""
+ },
+ "binance_cms_listing": "HTTP 200, 1317 байт"
+}
