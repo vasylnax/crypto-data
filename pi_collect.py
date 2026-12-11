@@ -6,7 +6,8 @@ from datetime import date, timedelta
 import numpy as np, pandas as pd
 
 UA = {"User-Agent": "Mozilla/5.0 crypto-data"}; B = "https://data.binance.vision/data/futures/um"; OUT = "/tmp/pi"; os.makedirs(OUT, exist_ok=True)
-MONTHS = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]; D0, D1 = date(2026, 6, 1), date(2026, 11, 30); HZ = (5, 15, 60, 240)
+_F, _T = os.environ.get("PI_FROM", "2026-06"), os.environ.get("PI_TO", "2026-11")                 # період: місяці включно
+MONTHS = [str(x) for x in pd.period_range(_F, _T, freq="M")]; D0 = date(int(_F[:4]), int(_F[5:]), 1); D1 = (pd.Period(_T, freq="M").end_time).date(); HZ = (5, 15, 60, 240); PATHS = []
 
 
 def fetch(url, tries=4):
@@ -72,6 +73,9 @@ def one(sym):
             if i < 60 or i >= n or i - last < 60 or not np.isfinite(fw[240][i]):
                 continue
             last = i; rows.append(("O", sym, int(ix[i]), do[j], np.nan, pv[i] if np.isfinite(pv[i]) else np.nan, r5[i], r60[i]) + tuple(fw[hz][i] for hz in HZ))
+            e = o[i + 1]; w = k.iloc[i + 1:i + 242][["h", "l", "c"]].values / e - 1                    # хвилинний шлях 240 хв від входу (для перевірки виходів)
+            if len(w) == 241:
+                PATHS.append((sym, int(ix[i]), w.astype(np.float32)))
     for i in range(1500, n - 300, 241):                                   # контроль: кожна 241-ша хвилина
         if np.isfinite(fw[240][i]):
             rows.append(("C", sym, int(ix[i]), np.nan, np.nan, pv[i], r5[i], r60[i]) + tuple(fw[hz][i] for hz in HZ))
@@ -89,6 +93,8 @@ def main():
         if n % 10 == 9:
             pd.DataFrame(R, columns=["kind", "s", "t", "d", "z", "prem", "r5", "r60"] + ["f%d" % h for h in HZ]).to_csv("%s/ev_%d.csv" % (OUT, k), index=False)
     pd.DataFrame(R, columns=["kind", "s", "t", "d", "z", "prem", "r5", "r60"] + ["f%d" % h for h in HZ]).to_csv("%s/ev_%d.csv" % (OUT, k), index=False)
+    if PATHS:
+        np.savez_compressed("%s/paths_%d.npz" % (OUT, k), s=np.array([x[0] for x in PATHS]), t=np.array([x[1] for x in PATHS]), w=np.stack([x[2] for x in PATHS]))
 
 
 if __name__ == "__main__":

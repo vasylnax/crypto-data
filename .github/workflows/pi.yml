@@ -1,6 +1,16 @@
 name: premium-oi-jumps
 on:
   workflow_dispatch:
+    inputs:
+      from:
+        description: "перший місяць, РРРР-ММ"
+        default: "2026-06"
+      to:
+        description: "останній місяць, РРРР-ММ"
+        default: "2026-11"
+      tag:
+        description: "мітка гілки: bt-pi<tag>-k"
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -18,14 +28,16 @@ jobs:
           python-version: "3.12"
       - env:
           PI_SHARD: "${{ matrix.shard }}/4"
+          PI_FROM: "${{ github.event.inputs.from }}"
+          PI_TO: "${{ github.event.inputs.to }}"
         run: pip install -q numpy pandas && python pi_collect.py
       - name: Publish to data branch
         if: always()
         run: |
           cd /tmp/pi
-          git init -q -b bt-pi-${{ matrix.shard }}
+          git init -q -b bt-pi${{ github.event.inputs.tag }}-${{ matrix.shard }}
           git config user.name "crypto-data-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -A
           git commit -q -m "pi ${{ matrix.shard }}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-pi-${{ matrix.shard }}
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-pi${{ github.event.inputs.tag }}-${{ matrix.shard }}
