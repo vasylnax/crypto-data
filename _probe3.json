@@ -1,0 +1,735 @@
+{
+ "tickers_depth": {
+  "n": 33,
+  "rows": [
+   {
+    "base": "SYN",
+    "target": "USDT",
+    "volume": 167484064.4,
+    "bid_ask_spread_percentage": 0.137268,
+    "cost_to_move_up_usd": 14458.145043105062,
+    "cost_to_move_down_usd": 10668.789261052783,
+    "trust_score": null,
+    "ex": "Binance"
+   },
+   {
+    "base": "SYN",
+    "target": "TRY",
+    "volume": 84205829.64,
+    "bid_ask_spread_percentage": 0.657895,
+    "cost_to_move_up_usd": 11352.752401914999,
+    "cost_to_move_down_usd": 17736.813457516473,
+    "trust_score": null,
+    "ex": "Paribu"
+   },
+   {
+    "base": "SYN",
+    "target": "USDT",
+    "volume": 83658443.05,
+    "bid_ask_spread_percentage": 0.153741,
+    "cost_to_move_up_usd": 2185234.131505459,
+    "cost_to_move_down_usd": 2792746.7840181966,
+    "trust_score": null,
+    "ex": "BTCC"
+   },
+   {
+    "base": "SYN",
+    "target": "EUR",
+    "volume": 36026498.66381737,
+    "bid_ask_spread_percentage": 0.135738,
+    "cost_to_move_up_usd": 37976.48550341643,
+    "cost_to_move_down_usd": 43162.971221246866,
+    "trust_score": null,
+    "ex": "Bitvavo"
+   },
+   {
+    "base": "SYN",
+    "target": "USDT",
+    "volume": 30334981.1,
+    "bid_ask_spread_percentage": 0.343053,
+    "cost_to_move_up_usd": 64605.82794929655,
+    "cost_to_move_down_usd": 8641.776001670212,
+    "trust_score": null,
+    "ex": "LBank"
+   },
+   {
+    "base": "SYN",
+    "target": "USDT",
+    "volume": 28051696.9,
+    "bid_ask_spread_percentage": 0.171527,
+    "cost_to_move_up_usd": 68615.45657200951,
+    "cost_to_move_down_usd": 13340.545195264847,
+    "trust_score": null,
+    "ex": "Pionex"
+   },
+   {
+    "base": "SYN",
+    "target": "USDT",
+    "volume": 27936639.72,
+    "bid_ask_spread_percentage": 0.427789,
+    "cost_to_move_up_usd": 9708.941169321793,
+    "cost_to_move_down_usd": 12352.082531688626,
+    "trust_score": null,
+    "ex": "Gate"
+   },
+   {
+    "base": "SYN",
+    "target": "USDT",
+    "volume": 19829306.8,
+    "bid_ask_spread_percentage": 0.223061,
+    "cost_to_move_up_usd": 24935.656477487115,
+    "cost_to_move_down_usd": 25153.227461765684,
+    "trust_score": null,
+    "ex": "Toobit"
+   },
+   {
+    "base": "SYN",
+    "target": "USDC",
+    "volume": 15357341.4,
+    "bid_ask_spread_percentage": 0.205903,
+    "cost_to_move_up_usd": 2857.604574554394,
+    "cost_to_move_down_usd": 3534.350886981665,
+    "trust_score": null,
+    "ex": "Binance"
+   },
+   {
+    "base": "SYN",
+    "target": "USDT",
+    "volume": 11051355.03,
+    "bid_ask_spread_percentage": 0.154506,
+    "cost_to_move_up_usd": 10134.01566437311,
+    "cost_to_move_down_usd": 9274.318103587739,
+    "trust_score": null,
+    "ex": "Ourbit"
+   },
+   {
+    "base": "SYN",
+    "target": "USD",
+    "volume": 9263932.31217213,
+    "bid_ask_spread_percentage": 0.343053,
+    "cost_to_move_up_usd": 20542.0881651,
+    "cost_to_move_down_usd": 34293.8812251,
+    "trust_score": null,
+    "ex": "Kraken"
+   },
+   {
+    "base": "SYN",
+    "target": "USDT",
+    "volume": 9253719.9,
+    "bid_ask_spread_percentage": 0.154268,
+    "cost_to_move_up_usd": 46666.587269765616,
+    "cost_to_move_down_usd": 13762.258997618932,
+    "trust_score": null,
+    "ex": "BloFin"
+   }
+  ]
+ },
+ "derivatives": {
+  "n": 100,
+  "keys": [
+   "basis",
+   "coin_id",
+   "contract_type",
+   "exchange_id",
+   "expired_at",
+   "funding_rate",
+   "index",
+   "index_id",
+   "last_traded_at",
+   "market",
+   "open_interest",
+   "price",
+   "price_percentage_change_24h",
+   "rwa_id",
+   "spread",
+   "symbol",
+   "volume_24h"
+  ],
+  "syn": [],
+  "markets": 32
+ },
+ "deriv_exchanges": {
+  "n": 100,
+  "top": [
+   [
+    "Binance (Futures)",
+    497897.89,
+    842
+   ],
+   [
+    "OKX (Futures)",
+    116076.78,
+    564
+   ],
+   [
+    "XT.COM (Derivatives)",
+    109419.87,
+    878
+   ],
+   [
+    "Gate (Futures)",
+    108030.11,
+    1041
+   ],
+   [
+    "CoinW (Futures)",
+    101106.93,
+    353
+   ],
+   [
+    "Hyperliquid (Futures)",
+    100517.86,
+    365
+   ],
+   [
+    "WEEX (Futures)",
+    97829.54,
+    1002
+   ],
+   [
+    "Bybit (Futures)",
+    92770.48,
+    930
+   ]
+  ]
+ },
+ "markets_bulk": [
+  {
+   "id": "pepe",
+   "market_cap": 1520463639,
+   "fully_diluted_valuation": 1520463639,
+   "circulating_supply": 420690000000000.0,
+   "total_supply": 420690000000000.0,
+   "max_supply": 420690000000000.0,
+   "market_cap_rank": 49
+  },
+  {
+   "id": "arbitrum",
+   "market_cap": 669954755,
+   "fully_diluted_valuation": 957396845,
+   "circulating_supply": 6997670388.0,
+   "total_supply": 10000000000.0,
+   "max_supply": 10000000000.0,
+   "market_cap_rank": 80
+  },
+  {
+   "id": "iotex",
+   "market_cap": 33924629,
+   "fully_diluted_valuation": 33924629,
+   "circulating_supply": 9441368550.0,
+   "total_supply": 9441368555.0,
+   "max_supply": 10000000000.0,
+   "market_cap_rank": 479
+  },
+  {
+   "id": "synapse-2",
+   "market_cap": 12765701,
+   "fully_diluted_valuation": 14568293,
+   "circulating_supply": 219066529.0,
+   "total_supply": 250000000.0,
+   "max_supply": 250000000.0,
+   "market_cap_rank": 905
+  }
+ ],
+ "coin_full": {
+  "watchlist_portfolio_users": 28862,
+  "sentiment_votes_up_percentage": 71.43,
+  "sentiment_votes_down_percentage": 28.57,
+  "market_cap_rank": 905,
+  "community_data": null,
+  "public_notice": null,
+  "additional_notices": [],
+  "status_updates": [],
+  "genesis_date": null,
+  "categories": [
+   "BNB Chain Ecosystem",
+   "Avalanche Ecosystem",
+   "Polygon Ecosystem",
+   "Fantom Ecosystem",
+   "Arbitrum Ecosystem",
+   "Olympus Pro Ecosystem",
+   "Ethereum Ecosystem",
+   "Optimism Ecosystem",
+   "Bridge Governance Tokens",
+   "Base Ecosystem",
+   "Alameda Research Portfolio",
+   "Intent",
+   "Hyperliquid Ecosystem",
+   "HyperEVM Ecosystem"
+  ]
+ },
+ "supply_breakdown": {
+  "id": "synapse-2",
+  "symbol": "syn",
+  "name": "Synapse",
+  "supply_data": {
+   "total_supply": 250000000.0,
+   "circulating_supply": 219066529.0,
+   "outstanding_supply": null,
+   "non_circulating_supply": null,
+   "last_updated": "2026-12-11T10:35:00.000Z"
+  },
+  "non_circulating_wallets": [
+   "n=0"
+  ]
+ },
+ "circ_chart": "ERR HTTP 401 {\"status\":{\"timestamp\":\"2026-12-11T10:36:21.758+00:00\",\"error_code\":10005,\"error_message\":\"This endpoint is exclusive to Enterprise plan customers only. Contact",
+ "total_supply_chart": "ERR HTTP 401 {\"status\":{\"timestamp\":\"2026-12-11T10:36:22.109+00:00\",\"error_code\":10005,\"error_message\":\"This endpoint is exclusive to Enterprise plan customers only. Contact",
+ "mc_hourly_90d": {
+  "prices": [
+   2161,
+   [
+    [
+     1789210800000,
+     0.08290021481333838
+    ]
+   ],
+   [
+    [
+     1796985290000,
+     0.05827317156563407
+    ]
+   ]
+  ],
+  "market_caps": [
+   2161,
+   [
+    [
+     1789210800000,
+     18160662.312512424
+    ]
+   ],
+   [
+    [
+     1796985290000,
+     12765701.428704953
+    ]
+   ]
+  ],
+  "total_volumes": [
+   2161,
+   [
+    [
+     1789210800000,
+     3553160.7242972185
+    ]
+   ],
+   [
+    [
+     1796985290000,
+     32670108.702130232
+    ]
+   ]
+  ]
+ },
+ "gainers": {
+  "top_gainers": [
+   [
+    "at",
+    235.9
+   ],
+   [
+    "power",
+    105.2
+   ],
+   [
+    "evaa",
+    80.5
+   ],
+   [
+    "BTW",
+    73.7
+   ],
+   [
+    "bard",
+    42.7
+   ],
+   [
+    "PROS",
+    38.2
+   ]
+  ],
+  "top_losers": [
+   [
+    "MONTRA",
+    -27.9
+   ],
+   [
+    "strn",
+    -26.7
+   ],
+   [
+    "SI",
+    -20.8
+   ],
+   [
+    "STONK",
+    -17.9
+   ],
+   [
+    "PONS",
+    -17.1
+   ],
+   [
+    "zeta",
+    -14.9
+   ]
+  ]
+ },
+ "trending": [
+  "BTW",
+  "PREDICT",
+  "BTC",
+  "AT",
+  "EVAA",
+  "PENGU",
+  "SOL",
+  "MON",
+  "STRK",
+  "TAO",
+  "VVV",
+  "LINK",
+  "ZEC",
+  "ALGO",
+  "SUI"
+ ],
+ "new_coins": {
+  "n": 200,
+  "first": [
+   {
+    "id": "quantum-pepe",
+    "symbol": "QEPE",
+    "name": "Quantum Pepe",
+    "activated_at": 1796974878
+   },
+   {
+    "id": "hooja-2",
+    "symbol": "hooja",
+    "name": "Hooja",
+    "activated_at": 1796971971
+   }
+  ]
+ },
+ "oc_info": {
+  "address": "0x0f2d719407fdbeff09d87557abb7232601fd9f29",
+  "name": "Synapse",
+  "symbol": "SYN",
+  "decimals": 18,
+  "image_url": "https://coin-images.coingecko.com/coins/images/18024/large/synapse_social_icon.png?1696517540",
+  "image": {
+   "thumb": "https://coin-images.coingecko.com/coins/images/18024/thumb/synapse_social_icon.png?1696517540",
+   "small": "https://coin-images.coingecko.com/coins/images/18024/small/synapse_social_icon.png?1696517540",
+   "large": "https://coin-images.coingecko.com/coins/images/18024/large/synapse_social_icon.png?1696517540"
+  },
+  "banner_image_url": null,
+  "coingecko_coin_id": "synapse-2",
+  "websites": [
+   "https://synapseprotocol.com",
+   "https://docs.synapseprotocol.com",
+   "https://hypercall.xyz"
+  ],
+  "discord_url": null,
+  "farcaster_url": null,
+  "zora_url": null,
+  "telegram_handle": "synapseprotocol",
+  "twitter_handle": "SynapseProtocol",
+  "description": "Synapse is a cross-chain layer ∞ protocol powering frictionless interoperability between blockchains. \nBy providing decentralized, permissionless transactions between any L1, sidechain, or L2 ecosystem, Synapse powers integral blockchain activities such as asset transfers, swaps, and generalized messaging with cross-chain functionality - and in so doing enables new primitives based off of its cross-chain architecture.\nAt Synapse you can bridge and swap stable assets between chains and provide liquidity to fuel cross-chain swapping in pools with minimal impermanent loss.",
+  "gt_score": 68.38095238095238,
+  "gt_score_details": {
+   "pool": 61.333,
+   "transaction": 64.0,
+   "creation": 100.0,
+   "info": 100.0,
+   "holders": 75.0
+  },
+  "gt_verified": true,
+  "categories": [],
+  "gt_category_ids": [],
+  "holders": {
+   "count": 10978,
+   "distribution_percentage": {
+    "top_10": "65.2749",
+    "11_30": "16.8067",
+    "31_50": "6.1499",
+    "rest": "11.7685"
+   },
+   "last_updated": "2026-12-11T10:24:58Z"
+  },
+  "mint_authority": null,
+  "freeze_authority": null,
+  "is_honeypot": false,
+  "is_nsfw": false,
+  "developer_address": null,
+  "developer_holding_percentage": null
+ },
+ "oc_top_holders": {
+  "data": {
+   "id": "eth_0x0f2d719407fdbeff09d87557abb7232601fd9f29",
+   "type": "top_holder",
+   "attributes": {
+    "last_updated_at": "2026-12-11T10:36:24.224Z",
+    "holders": [
+     "n=20"
+    ]
+   }
+  }
+ },
+ "oc_holders_chart_max": {
+  "n": 114,
+  "first": [
+   [
+    "2024-10-07T00:00:00.000Z",
+    8145
+   ]
+  ],
+  "last": [
+   [
+    "2026-12-07T00:00:00.000Z",
+    10953
+   ]
+  ]
+ },
+ "oc_pools": [
+  {
+   "name": "SYN / WETH",
+   "reserve_in_usd": "54939.1894",
+   "locked_liquidity_percentage": null,
+   "pool_created_at": "2021-10-11T02:34:46Z",
+   "vol24": "166826.234447934",
+   "tx24": {
+    "buys": 685,
+    "sells": 666,
+    "buyers": 193,
+    "sellers": 158,
+    "unique_traders": 293
+   }
+  },
+  {
+   "name": "SYN / FRAX",
+   "reserve_in_usd": "1603.981",
+   "locked_liquidity_percentage": null,
+   "pool_created_at": "2022-07-05T19:51:41Z",
+   "vol24": "751.7924639573",
+   "tx24": {
+    "buys": 36,
+    "sells": 44,
+    "buyers": 32,
+    "sellers": 34,
+    "unique_traders": 57
+   }
+  },
+  {
+   "name": "SYN / FRAX",
+   "reserve_in_usd": "606.2943",
+   "locked_liquidity_percentage": null,
+   "pool_created_at": "2022-11-22T02:58:40Z",
+   "vol24": "228.4695212025",
+   "tx24": {
+    "buys": 19,
+    "sells": 25,
+    "buyers": 18,
+    "sellers": 17,
+    "unique_traders": 29
+   }
+  },
+  {
+   "name": "SYN / WETH 0.3%",
+   "reserve_in_usd": "259.2721",
+   "locked_liquidity_percentage": null,
+   "pool_created_at": "2023-02-09T15:35:30Z",
+   "vol24": "78.9526689835",
+   "tx24": {
+    "buys": 17,
+    "sells": 20,
+    "buyers": 14,
+    "sellers": 16,
+    "unique_traders": 28
+   }
+  },
+  {
+   "name": "SYN / USDC",
+   "reserve_in_usd": "20.9519",
+   "locked_liquidity_percentage": null,
+   "pool_created_at": "2022-06-27T01:54:54Z",
+   "vol24": "4.6428847607",
+   "tx24": {
+    "buys": 4,
+    "sells": 6,
+    "buyers": 4,
+    "sellers": 5,
+    "unique_traders": 9
+   }
+  }
+ ],
+ "oc_ohlcv_hour_0": {
+  "n": 1000,
+  "first": [
+   1793044800,
+   0.16429628705409496,
+   0.169580154302769,
+   0.163436662955738,
+   0.16549171754713699,
+   2016.7483997401098
+  ],
+  "last": [
+   1796983200,
+   0.0596626802770499,
+   0.059941709892256695,
+   0.05815979193725129,
+   0.05815979193725129,
+   691.5681622594782
+  ],
+  "err": ""
+ },
+ "oc_ohlcv_hour_400": {
+  "n": 975,
+  "first": [
+   1757530800,
+   0.125546170499221,
+   0.125546170499221,
+   0.125546170499221,
+   0.125546170499221,
+   356.24732258961797
+  ],
+  "last": [
+   1762423200,
+   0.0788222223055886,
+   0.0788222223055886,
+   0.07665030014540239,
+   0.0776152222963261,
+   3141.5228701622113
+  ],
+  "err": ""
+ },
+ "oc_ohlcv_hour_900": {
+  "n": 1000,
+  "first": [
+   1714374000,
+   0.9439502057756589,
+   0.9439502057756589,
+   0.9439502057756589,
+   0.9439502057756589,
+   4012.8083843585096
+  ],
+  "last": [
+   1719223200,
+   0.4871038757349989,
+   0.498644765420804,
+   0.4871038757349989,
+   0.497222638832671,
+   13484.67428069848
+  ],
+  "err": ""
+ },
+ "oc_ohlcv_minute_0": {
+  "n": 1000,
+  "first": [
+   1795894800,
+   0.10751178439970399,
+   0.10751178439970399,
+   0.10751178439970399,
+   0.10751178439970399,
+   2.3561802871641997
+  ],
+  "last": [
+   1796985000,
+   0.05878962525601119,
+   0.05878962525601119,
+   0.05815979193725129,
+   0.05815979193725129,
+   158.456856400986
+  ],
+  "err": ""
+ },
+ "oc_ohlcv_minute_200": {
+  "n": 498,
+  "first": [
+   1778542500,
+   0.060189273086423696,
+   0.060189273086423696,
+   0.0598973487500902,
+   0.0598973487500902,
+   239.48224784732218
+  ],
+  "last": [
+   1779699600,
+   0.044568504825673,
+   0.044568504825673,
+   0.044417081465847795,
+   0.044417081465847795,
+   32.213945146900095
+  ],
+  "err": ""
+ },
+ "oc_trades_big": {
+  "n": 6,
+  "sample": [
+   {
+    "pool_address": "0x4a86c01d67965f8cb3d0aaa2c655705e64097c31",
+    "pool_dex": "sushiswap",
+    "block_number": 26603578,
+    "block_timestamp": "2026-12-11T01:06:35Z",
+    "tx_hash": "0xaf6e2b84052978745851be53b490955b22f164f78396b7dec457324bb63549f6",
+    "tx_from_address": "0x3dd36142bde3cf1a84f2b71ca4d7e5281db393c2",
+    "kind": "sell",
+    "from_token_address": "0x0f2d719407fdbeff09d87557abb7232601fd9f29",
+    "to_token_address": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "from_token_amount": "30760.68",
+    "to_token_amount": "1.46969753723682",
+    "price_from_in_usd": "0.0698692906188562",
+    "price_to_in_usd": "1462.36",
+    "price_from_in_currency_token": "0.0000477784475907821",
+    "price_to_in_currency_token": "1.0",
+    "volume_in_usd": "2149.22689055364",
+    "is_anomalous": false
+   },
+   {
+    "pool_address": "0x4a86c01d67965f8cb3d0aaa2c655705e64097c31",
+    "pool_dex": "sushiswap",
+    "block_number": 26603423,
+    "block_timestamp": "2026-12-11T00:34:59Z",
+    "tx_hash": "0x606cce8806e5fe480838933de500b7fae03b244cc8cd7da8528eda419526eb97",
+    "tx_from_address": "0x0bff05caae64942c0c5df231c6b443792b17b9ea",
+    "kind": "sell",
+    "from_token_address": "0x0f2d719407fdbeff09d87557abb7232601fd9f29",
+    "to_token_address": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "from_token_amount": "30203.2357207436",
+    "to_token_amount": "1.53213678007099",
+    "price_from_in_usd": "0.0734017804756101",
+    "price_to_in_usd": "1446.98",
+    "price_from_in_currency_token": "0.000050727570854891",
+    "price_to_in_currency_token": "1.0",
+    "volume_in_usd": "2216.97127802713",
+    "is_anomalous": false
+   }
+  ]
+ },
+ "ex_tickers_binance": [
+  {
+   "base": "SYN",
+   "target": "USDT",
+   "volume": 167484064.4,
+   "bid_ask_spread_percentage": 0.137268,
+   "cost_to_move_up_usd": 14458.145043105062,
+   "cost_to_move_down_usd": 10668.789261052783
+  },
+  {
+   "base": "SYN",
+   "target": "USDC",
+   "volume": 15357341.4,
+   "bid_ask_spread_percentage": 0.205903,
+   "cost_to_move_up_usd": 2857.604574554394,
+   "cost_to_move_down_usd": 3534.350886981665
+  }
+ ],
+ "key": {
+  "plan": "Analyst",
+  "rate_limit_request_per_minute": 500,
+  "monthly_call_credit": 500000,
+  "current_total_monthly_calls": 7454,
+  "current_remaining_monthly_calls": 492546,
+  "api_key_rate_limit_request_per_minute": 500,
+  "api_key_monthly_call_credit": 500000,
+  "api_key_current_total_monthly_calls": 7454
+ }
+}
