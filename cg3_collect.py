@@ -154,22 +154,23 @@ def dexh():
         if not best or best[0] <= 0:
             continue
         _, net, addr = best; rows = {}; before = int(time.time())
-        for _ in range(40):
-            d = get("/onchain/networks/%s/tokens/%s/ohlcv/hour" % (net, addr), aggregate=1, limit=1000, before_timestamp=before)
+        M5 = os.environ.get("CG_TF") == "minute"; TS = int(time.time()) - 215 * 86400 if M5 else T0      # п'ятихвилинні: останні ~215 діб (один раз, поки діє підписка)
+        for _ in range(70 if M5 else 40):
+            d = get("/onchain/networks/%s/tokens/%s/ohlcv/%s" % (net, addr, "minute" if M5 else "hour"), aggregate=5 if M5 else 1, limit=1000, before_timestamp=before)
             L = (((d or {}).get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
             if not L:
                 break
             for r in L:
                 rows[int(r[0])] = (r[4], r[5])
             lo = min(int(r[0]) for r in L)
-            if lo <= T0 or lo >= before:
+            if lo <= TS or lo >= before:
                 break
             before = lo
-        ts = sorted(x for x in rows if x >= T0)
+        ts = sorted(x for x in rows if x >= TS)
         if ts:
             res[s] = {"net": net, "addr": addr, "t": ts, "c": [float("%.6g" % rows[x][0]) if rows[x][0] else 0 for x in ts], "v": [round(float(rows[x][1] or 0), 1) for x in ts]}
         if n % 10 == 9 or n == len(syms) - 1:
-            with gzip.open("%s/dexh_%d.json.gz" % (OUT, k), "wt") as f:
+            with gzip.open("%s/%s_%d.json.gz" % (OUT, "dexm" if os.environ.get("CG_TF") == "minute" else "dexh", k), "wt") as f:
                 json.dump(res, f, separators=(",", ":"))
             print(n + 1, "із", len(syms), s, "годин", len(ts), "| монет із рядами", len(res), LOG, round(time.time() - t0), "с", flush=True)
 

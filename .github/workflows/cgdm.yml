@@ -1,0 +1,38 @@
+name: coingecko-dex-5min
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          git fetch -q origin bt-cg3x
+          git show FETCH_HEAD:x_dex.json.gz > /tmp/x_dex.json.gz
+      - env:
+          COINGECKO_KEY: ${{ secrets.COINGECKO_KEY }}
+          CG_OUT: /tmp/cgdh
+          CG_SHARD: "${{ matrix.shard }}/8"
+          CG_BUDGET: "7000"
+          CG_TF: minute
+        run: mkdir -p /tmp/cgdh && python cg3_collect.py dexh
+      - name: Publish
+        if: always()
+        run: |
+          cd /tmp/cgdh
+          git init -q -b "bt-cgdm-${{ matrix.shard }}"
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "dex 5min ${{ matrix.shard }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "bt-cgdm-${{ matrix.shard }}"

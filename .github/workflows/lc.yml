@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "probe або run"
+        description: "probe, run або hour"
         default: "probe"
 permissions:
   contents: write
@@ -22,14 +22,18 @@ jobs:
       - name: LunarCrush
         env:
           LUNARCRUSH_KEY: ${{ secrets.LUNARCRUSH_KEY }}
-        run: python lc_collect.py ${{ github.event.inputs.mode || 'probe' }}
+        run: |
+          git fetch -q origin bt-lc && git show FETCH_HEAD:lc_hist.json.gz > /tmp/lc_ids.json.gz || true
+          python lc_collect.py ${{ github.event.inputs.mode || 'probe' }}
       - name: Publish to data branch
         if: always()
+        env:
+          BR: ${{ github.event.inputs.mode == 'hour' && 'bt-lch' || (github.event.inputs.mode == 'run' && 'bt-lc' || 'bt-lcp') }}
         run: |
           cd /tmp/lc
-          git init -q -b bt-lc
+          git init -q -b "$BR"
           git config user.name "crypto-data-bot"
           git config user.email "actions@users.noreply.github.com"
           git add -A
           git commit -q -m "lc $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-lc
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$BR"
