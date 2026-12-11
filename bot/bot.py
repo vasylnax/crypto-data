@@ -208,10 +208,24 @@ class LiveBroker:
                 raise
         self.a.post("/fapi/v1/leverage", symbol=sym, leverage=lev or LEV)
 
+    def _fill(self, sym, o):
+        """Справжня середня ціна виконання ринкової заявки. Біржа часто повертає avgPrice = 0 одразу після заявки (11.12.2026: усі лонги L1 і шорт SQ
+        записались за ціною сигналу, а не виконання; різниця до 1.8%) — тоді рахуємо з cumQuote або перепитуємо заявку."""
+        for k in range(4):
+            q = float(o.get("executedQty") or 0); avg = float(o.get("avgPrice") or 0)
+            if not avg > 0 and q > 0 and float(o.get("cumQuote") or 0) > 0:
+                avg = float(o["cumQuote"]) / q
+            if (avg > 0 and q > 0) or k == 3 or not o.get("orderId"):
+                return float("%.8g" % avg), q
+            time.sleep(0.4)
+            try:
+                o = self.a.get("/fapi/v1/order", symbol=sym, orderId=o["orderId"])
+            except Exception:  # noqa: BLE001
+                return avg, q
+
     def market_buy(self, sym, qty):
         """Лонг по ринку. Повертає (середня ціна, виконана кількість)."""
-        o = self.a.post("/fapi/v1/order", symbol=sym, side="BUY", type="MARKET", quantity=qty, newOrderRespType="RESULT")
-        return float(o.get("avgPrice") or 0), float(o.get("executedQty") or 0)
+        return self._fill(sym, self.a.post("/fapi/v1/order", symbol=sym, side="BUY", type="MARKET", quantity=qty, newOrderRespType="RESULT"))
 
     def limit_sell(self, sym, qty, price, cid):
         return self.a.post("/fapi/v1/order", symbol=sym, side="SELL", type="LIMIT", timeInForce="GTC", quantity=qty, price=price,
@@ -280,8 +294,7 @@ class LiveBroker:
 
     def market_short(self, sym, qty):
         """Шорт по ринку. Повертає (середня ціна, виконана кількість)."""
-        o = self.a.post("/fapi/v1/order", symbol=sym, side="SELL", type="MARKET", quantity=qty, newOrderRespType="RESULT")
-        return float(o.get("avgPrice") or 0), float(o.get("executedQty") or 0)
+        return self._fill(sym, self.a.post("/fapi/v1/order", symbol=sym, side="SELL", type="MARKET", quantity=qty, newOrderRespType="RESULT"))
 
     def add_margin(self, sym, usd):
         """Додає маржу до ізольованої позиції (ліквідація відсувається далі)."""
