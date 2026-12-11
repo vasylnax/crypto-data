@@ -77,7 +77,23 @@ N3_RULES = ("CR", "PS", "LF")
 # (OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%), вхід по ринку, стоп 50%, тейк +100% (лімітка), 30 діб, БЕЗ плеча
 # (за стопа 50% будь-яке плече ставить ліквідацію раніше за стоп). Вмикається лише командою /lf. Паперовий LF іде паралельно.
 LF = {"usd": float(E("LF_USD", "150")), "max": int(E("LF_MAX", "6")), "lev": 1, "stop": 0.50, "tp": 1.0, "hold_h": 720.0, "cool_h": 168.0,
-      "kill_n": int(E("LF_KILL_N", "12")), "kill_usd": float(E("LF_KILL_USD", "300"))}
+      "kill_n": int(E("LF_KILL_N", "12")), "kill_usd": float(E("LF_KILL_USD", "300")),
+      "dil90": float(E("LF_DIL90", "0.109"))}    # фільтр розмивання (DIL, 11.12.2026, «забирай це»): монет в обігу за 90 діб стало більше на >= 10.9% → живий LF не входить; 0 — вимкнути
+SUP_URL = E("SUP_URL", "https://raw.githubusercontent.com/vasylnax/crypto-data/bt-sup/sup90.json")   # оновлює workflow supply-feed кожні 6 год
+DIL = {"chk": 0, "t": 0, "g": None}
+
+
+def dilution():
+    """{монета: ріст кількості монет в обігу за 90 діб} або None, якщо файла немає чи він старший за 3 доби (тоді живий LF не входить)."""
+    if now() - DIL["chk"] > 3 * 3600_000:
+        DIL["chk"] = now()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(SUP_URL, headers={"User-Agent": "altbot"}), timeout=15) as r:
+                d = json.loads(r.read().decode())
+            DIL["g"], DIL["t"] = d.get("g") or {}, int(d.get("t") or 0) * 1000
+        except Exception as e:  # noqa: BLE001
+            log("розмивання: файл не отримано", type(e).__name__, str(e)[:80])
+    return DIL["g"] if DIL["g"] is not None and now() - DIL["t"] <= 72 * 3600_000 else None
 N3_NAMES = {"CR": "шорт «натовп у лонгах»", "PS": "шорт «серійний памп, який продають на споті»", "LF": "лонг «малий OI + підвищений фандинг»"}
 SCAN = {}           # дані останнього скану для паперових правил N3: syms, tick, info, dk
 N3T = [None]        # фоновий потік N3
@@ -904,7 +920,7 @@ def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2):
         _, v = call(lambda q: api.pub("/futures/data/openInterestHist", symbol=q, period="5m", limit=1), s)
         sup = float(v[-1].get("CMCCirculatingSupply") or 0) if v else 0.0
         if 0 < sup * px[s] <= N3["lf_cap"]:
-            out.append(("LF", s, px[s], {"oiusd": round(oiusd[s]), "cap": round(sup * px[s]), "fsum7": round(fs, 3)}))
+            out.append(("LF", s, px[s], {"oiusd": round(oiusd[s]), "cap": round(sup * px[s]), "fsum7": round(fs, 3), "dil90": (dilution() or {}).get(s)}))
     # PS: серійний памп, який продають на споті, а топ-трейдери додають лонги
     spots = spot_set() if spots is None else spots
 
@@ -1018,7 +1034,7 @@ def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
                     info = SCAN.get("info") or {}
                     gs = [dict(sig, s=q, px=px, tick=info[q]["tick"], step=info[q]["step"], min_notional=info[q].get("min_notional", 5.0)) for rule, q, px, sig in sigs if rule == "LF" and q in info]
                     live_fn(gs)
-                    st["last_lf"] = [{k: g.get(k) for k in ("s", "px", "oiusd", "cap", "fsum7", "taken", "skip")} for g in gs]
+                    st["last_lf"] = [{k: g.get(k) for k in ("s", "px", "oiusd", "cap", "fsum7", "dil90", "taken", "skip")} for g in gs]
                     if any(g.get("taken") for g in gs):
                         sig_journal([dict(x, tags=["LF"]) for x in st["last_lf"] if x.get("taken")])
                 except Exception as e:  # noqa: BLE001
@@ -1127,6 +1143,9 @@ class Bot:
                    else "денний ліміт збитку" if st["day_pnl"] <= -DAILY_LOSS else "максимум лонгів LF" if sum(1 for x in st["open"] if "LF" in (x.get("tags") or [])) >= LF["max"]
                    else "уже в роботі" if s in busy else "монета виключена" if s in EXCLUDE or s in L1_EXCL
                    else "перерва LF по монеті" if now() - last.get(s, 0) < LF["cool_h"] * 3600_000 else None)
+            if not why and LF["dil90"] > 0:                                # фільтр розмивання: немає свіжого файла → не входимо; монети у файлі немає → входимо
+                dl = dilution(); g["dil90"] = (dl or {}).get(s) if g.get("dil90") is None else g["dil90"]
+                why = "немає даних про розмивання" if dl is None else ("розмивання за 90 діб %+.0f%%" % (g["dil90"] * 100)) if g["dil90"] is not None and g["dil90"] >= LF["dil90"] else None
             if why:
                 g["skip"] = why; continue
             qty = rnd(LF["usd"] / g["px"], g["step"])
@@ -1149,7 +1168,7 @@ class Bot:
             entry = avg or g["px"]; last[s] = now(); g["taken"] = True; busy.add(s)
             p = {"s": s, "side": "L", "tags": ["LF"], "qty": filled, "entry": entry, "usd": round(filled * entry, 2), "t_sig": now(), "t_open": now(),
                  "tick": g["tick"], "step": g["step"], "hold_h": LF["hold_h"], "stop_pct": LF["stop"], "tp_pct": LF["tp"],
-                 "sig": {k: g.get(k) for k in ("px", "oiusd", "cap", "fsum7")}}
+                 "sig": {k: g.get(k) for k in ("px", "oiusd", "cap", "fsum7", "dil90")}}
             st["open"].append(p); self.protect(p); self.save(); st["dirty"] = True
             self.tg("🟩 Лонг LF %s відкрито по %s ($%.0f, без плеча): OI $%.1f млн, капіталізація $%.0f млн, фандинг за 7 діб %.2f%%. Стоп %s, тейк %s, до %d діб"
                     % (s, entry, p["usd"], (g.get("oiusd") or 0) / 1e6, (g.get("cap") or 0) / 1e6, g.get("fsum7") or 0, p.get("stop"), p.get("tp"), LF["hold_h"] // 24))
@@ -1388,7 +1407,7 @@ class Bot:
                 rec = {"s": p["s"], "side": p.get("side", "S"), "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
                        "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "crowd", "dep2oi", "d180", "d365", "btc24",
-                                                                                     "p0", "lvl", "dur", "oi_sq", "oiusd", "cap", "fsum7")},
+                                                                                     "p0", "lvl", "dur", "oi_sq", "oiusd", "cap", "fsum7", "dil90")},
                        "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -1808,8 +1827,8 @@ def command(c, st, bot, send):
     elif c == "/lf":
         st["lf_on"] = True; st["off"].pop("LF", None)
         send("✅ Лонг LF увімкнено на малі гроші: по $%.0f, не більше %d одночасно, без плеча, стоп %d%%, тейк +%d%%, до %d діб. Сигнали ті самі, що в паперового LF. "
-             "Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /lfoff"
-             % (LF["usd"], LF["max"], LF["stop"] * 100, LF["tp"] * 100, LF["hold_h"] // 24, LF["kill_n"], LF["kill_usd"]))
+             "Не входить у монети, де монет в обігу за 90 діб стало більше на %.0f%%+. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /lfoff"
+             % (LF["usd"], LF["max"], LF["stop"] * 100, LF["tp"] * 100, LF["hold_h"] // 24, LF["dil90"] * 100, LF["kill_n"], LF["kill_usd"]))
     elif c == "/lfoff":
         st["lf_on"] = False; send("⏹ Лонг LF вимкнено для нових входів. Відкриті лонги лишаються зі стопами й тейками.")
     elif c == "/l1off":

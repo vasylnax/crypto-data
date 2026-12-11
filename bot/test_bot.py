@@ -526,6 +526,7 @@ print("шорт сплесків SQ (епізод, швидкість, OI, го�
 
 # ---- лонг LF наживо на малі гроші (11.12.2026): /lf, $150 без плеча, стоп 50%, тейк +100%, свої ліміти; одна монета — одна позиція
 def lfsig(s, px, **kw): return dict(dict(s=s, px=px, tick="0.0001", step="1", min_notional=5, oiusd=2.5e6, cap=3e7, fsum7=0.4), **kw)
+B.DIL.update(chk=B.now(), t=B.now(), g={})                                    # файл розмивання «є і свіжий», монет у ньому немає → фільтр нікого не зупиняє
 f, st, b = mk(); f.px["LFAUSDT"] = 1.0
 g = lfsig("LFAUSDT", 1.0); b.on_lf([g]); assert not st["open"] and g["skip"].startswith("лонг LF не ввімкнено"), g              # без /lf нічого
 st["lf_on"] = True; g = lfsig("LFAUSDT", 1.0); b.on_lf([g]); p = st["open"][0]
@@ -557,4 +558,13 @@ B.SCAN.clear(); B.SCAN.update(info={"JOBUSDT": {"tick": "0.0001", "step": "1", "
 B.n3_job(None, st, b.lock, lambda m: None, scan_fn=lambda api: [("LF", "JOBUSDT", 2.0, {"oiusd": 1e6, "cap": 2e7, "fsum7": 0.3}), ("CR", "JOBUSDT", 2.0, {"crowd": 3.0})], delay=0, live_fn=b.on_lf)
 lv = [x for x in st["open"] if x["tags"] == ["LF"]]; assert len(lv) == 1 and lv[0]["s"] == "JOBUSDT" and lv[0]["qty"] == 75 and st["last_lf"][0]["taken"], (st["open"], st.get("last_lf"))
 assert any(x["rule"] == "LF" for x in st["paper"]["items"]) and any(x["rule"] == "CR" for x in st["paper"]["items"])            # папір іде паралельно
-print("лонг LF наживо (вмикання, без плеча, стоп 50%, ліміти, одна монета — одна позиція, зупинка, зв'язок із N3): ок")
+# фільтр розмивання (DIL): >= 10.9% за 90 діб → не входимо; менше → входимо; монети немає у файлі → входимо; файла немає або він старий → не входимо
+f, st, b = mk(); st["lf_on"] = True; f.px.update(DILAUSDT=1.0, DILBUSDT=1.0, DILCUSDT=1.0, DILDUSDT=1.0)
+B.DIL.update(chk=B.now(), t=B.now(), g={"DILAUSDT": 0.25, "DILBUSDT": 0.05})
+ga, gb, gc = lfsig("DILAUSDT", 1.0), lfsig("DILBUSDT", 1.0), lfsig("DILCUSDT", 1.0); b.on_lf([ga, gb, gc])
+assert ga["skip"] == "розмивання за 90 діб +25%" and gb.get("taken") and gc.get("taken") and gb["dil90"] == 0.05, (ga, gb, gc)
+assert [x["sig"].get("dil90") for x in st["open"]] == [0.05, None], st["open"]
+B.DIL.update(chk=B.now(), t=B.now() - 80 * 3600_000); gd = lfsig("DILDUSDT", 1.0); b.on_lf([gd]); assert gd["skip"] == "немає даних про розмивання", gd      # файл старший за 3 доби
+B.DIL.update(chk=B.now(), t=B.now(), g={}); old = B.LF["dil90"]; B.LF["dil90"] = 0.0; B.DIL.update(g=None); gd = lfsig("DILDUSDT", 1.0); b.on_lf([gd]); assert gd.get("taken"), gd; B.LF["dil90"] = old   # фільтр вимкнено → файл не потрібен
+B.DIL.update(chk=B.now(), t=B.now(), g={})
+print("лонг LF наживо (вмикання, без плеча, стоп 50%, ліміти, одна монета — одна позиція, зупинка, зв'язок із N3, фільтр розмивання): ок")
