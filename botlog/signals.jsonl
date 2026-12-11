@@ -193,3 +193,11 @@
 {"s": "WOOUSDT", "tags": ["S1b"], "px": 0.01314, "f": -0.0993, "fint": 8, "r24": 0.36, "r168": 0.634, "oi24": 1.04, "oi6": 0.229, "oiusd": 4213656, "imb2": 1.05, "a5v": 0.0059, "b5v": 0.0078, "taken": null, "skip": "перерва після угоди", "t": 1796947291731, "mode": "live"}
 {"s": "SKLUSDT", "tags": ["S1b"], "px": 0.00251, "f": -0.1311, "fint": 4, "r24": 0.075, "r168": 0.01, "oi24": 0.512, "oi6": 0.358, "oiusd": 1428049, "imb2": 0.61, "a5v": 0.008, "b5v": 0.022, "taken": true, "skip": null, "t": 1796947291731, "mode": "live"}
 {"s": "PORTALUSDT", "tags": ["S8"], "px": 0.01838, "f": 0.005, "fint": 4, "r24": 0.037, "r168": 0.721, "oi24": -0.068, "oi6": -0.006, "oiusd": 7398700, "imb2": 1.03, "a5v": 0.0606, "b5v": 0.0069, "taken": null, "skip": "сетап не в правилах v2", "t": 1796947291731, "mode": "live"}
+{"crowd": 3.042, "oiusd": 581822666, "s": "SOLUSDT", "px": 57.99, "tags": ["CR"], "taken": true, "paper": true, "t": 1796947426529, "mode": "live"}
+{"crowd": 4.236, "oiusd": 13350478, "s": "EVAAUSDT", "px": 0.4376, "tags": ["CR"], "taken": true, "paper": true, "t": 1796947426529, "mode": "live"}
+{"oiusd": 3407941, "cap": 7827652, "fsum7": 0.499, "s": "AVAAIUSDT", "px": 0.007834, "tags": ["LF"], "taken": true, "paper": true, "t": 1796947426529, "mode": "live"}
+{"oiusd": 2856673, "cap": 17500142, "fsum7": 1.034, "s": "SQDUSDT", "px": 0.01441, "tags": ["LF"], "taken": true, "paper": true, "t": 1796947426529, "mode": "live"}
+{"oiusd": 2698774, "cap": 14682702, "fsum7": 0.316, "s": "BEATUSDT", "px": 0.0391, "tags": ["LF"], "taken": true, "paper": true, "t": 1796947426529, "mode": "live"}
+{"oiusd": 2532713, "cap": 30761954, "fsum7": 0.321, "s": "SPACEUSDT", "px": 0.004505, "tags": ["LF"], "taken": true, "paper": true, "t": 1796947426529, "mode": "live"}
+{"dtop24": 0.307, "snet24": -0.121, "pumps": 7, "oiusd": 1884670, "s": "BMTUSDT", "px": 0.01288, "tags": ["PS"], "taken": true, "paper": true, "t": 1796947426529, "mode": "live"}
+{"dtop24": 0.329, "snet24": -0.0476, "pumps": 10, "oiusd": 2179964, "s": "NILUSDT", "px": 0.03642, "tags": ["PS"], "taken": true, "paper": true, "t": 1796947426529, "mode": "live"}
