@@ -176,6 +176,21 @@ def extra():
     save("x_coins", CO); save("x_dex", DX); print("готово: монет", len(CO), "з DEX", len(DX), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
 
 
+def links():
+    """Офіційні канали й акаунти монет (Telegram, X, Reddit) і поточні лічильники спільноти — для збору історії каналів через t.me/s."""
+    H = json.load(gzip.open("/tmp/cg3_hist.json.gz", "rt")); out = {}
+    for n, (s, v) in enumerate(sorted(H.items())):
+        c = get("/coins/%s" % v["id"], localization="false", tickers="false", market_data="false", community_data="true", developer_data="false", sparkline="false")
+        if not c:
+            continue
+        L = c.get("links") or {}
+        out[s] = {"id": v["id"], "tg": L.get("telegram_channel_identifier"), "x": L.get("twitter_screen_name"), "reddit": L.get("subreddit_url"), "chat": L.get("chat_url"), "ann": L.get("announcement_url"),
+                  "community": c.get("community_data"), "watch": c.get("watchlist_portfolio_users")}
+        if n % 100 == 99:
+            save("x_links", out); print(n + 1, "із", len(H), "з Telegram:", sum(1 for x in out.values() if x["tg"]), flush=True)
+    save("x_links", out); print("готово:", len(out), "монет; з Telegram", sum(1 for x in out.values() if x["tg"]), "; з X", sum(1 for x in out.values() if x["x"]), flush=True)
+
+
 def run():
     T = json.load(gzip.open("research/replay/cg3_targets.json.gz", "rt")); act, ina, by = lists(); inaset = {c["id"] for c in ina}
     print("цілей", len(T), "| активних", len(act), "| знятих", len(ina), flush=True)
@@ -207,5 +222,5 @@ def run():
 if __name__ == "__main__":
     if not KEY:
         print("COINGECKO_KEY не задано: додайте секрет у GitHub → Settings → Secrets and variables → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "probe2": probe2, "run": run, "extra": extra}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "run": run, "extra": extra, "links": links}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump(dict(LOG, finished=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())), open(OUT + "/_log.json", "w"))
