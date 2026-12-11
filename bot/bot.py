@@ -17,6 +17,8 @@
 Ключі читаються тільки зі змінних середовища (файл /etc/altbot.env), у коді й журналах їх немає.
 Папір WS2 (N3, без грошей): три правила з широкого пошуку 11.12.2026 — CR (шорт «натовп у лонгах»), PS (шорт «серійний памп, який продають
 на споті»), LF (лонг «малий OI + підвищений фандинг»). Рахуються у фоні після щогодинного скану, пишуться в paper.jsonl; команда /paper.
+Лонг LF наживо на малі гроші (з 11.12.2026, лише після /lf; вимкнути /lfoff): ті самі сигнали, що в паперового LF, $150 по ринку без плеча,
+стоп 50%, тейк +100% ліміткою, 30 діб, до 6 позицій; одна монета — одна позиція на всі стратегії.
 """
 import base64, calendar, hashlib, hmac, json, os, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -71,6 +73,11 @@ N3 = {"on": E("N3", "1") == "1", "cool_h": 168,
       "ps_dtop": 0.2069, "ps_snet": -0.042, "ps_pumps": 3,     # PS шорт: топ-трейдери за добу +0.2069, спот продають (<= -4.2% обігу), >= 3 ростів на +50% за 90 днів
       "lf_oi": 3.454e6, "lf_cap": 102.3e6, "lf_fund": 0.287}   # LF лонг: OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%
 N3_RULES = ("CR", "PS", "LF")
+# Лонг LF наживо на малі гроші (рішення користувача 11.12.2026 11:56, research/HYPOTHESES.md, розділ LFL): ті самі сигнали, що й паперовий LF
+# (OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%), вхід по ринку, стоп 50%, тейк +100% (лімітка), 30 діб, БЕЗ плеча
+# (за стопа 50% будь-яке плече ставить ліквідацію раніше за стоп). Вмикається лише командою /lf. Паперовий LF іде паралельно.
+LF = {"usd": float(E("LF_USD", "150")), "max": int(E("LF_MAX", "6")), "lev": 1, "stop": 0.50, "tp": 1.0, "hold_h": 720.0, "cool_h": 168.0,
+      "kill_n": int(E("LF_KILL_N", "12")), "kill_usd": float(E("LF_KILL_USD", "300"))}
 N3_NAMES = {"CR": "шорт «натовп у лонгах»", "PS": "шорт «серійний памп, який продають на споті»", "LF": "лонг «малий OI + підвищений фандинг»"}
 SCAN = {}           # дані останнього скану для паперових правил N3: syms, tick, info, dk
 N3T = [None]        # фоновий потік N3
@@ -967,7 +974,7 @@ def n3_text(st):
     return "\n".join(lines)
 
 
-def n3_job(api, st, lock, tg, scan_fn=None, delay=60):
+def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
     """Фоновий потік після щогодинного скану: супровід паперових позицій N3, нові сигнали, раз на добу — підсумок у Telegram.
     Усі зміни стану — під замком бота. Помилки тут не зачіпають живу торгівлю. Починає через хвилину після скану і йде повільно,
     щоб не ділити з живим сканом ліміт запитів біржі."""
@@ -1006,6 +1013,16 @@ def n3_job(api, st, lock, tg, scan_fn=None, delay=60):
                 pp["n3_day"] = day; pp["n3_new"] = []; pp["n3_closed"] = []
             else:
                 msg = None
+            if live_fn:                                                    # живий LF (лише після /lf): ті самі сигнали, окремі ліміти
+                try:
+                    info = SCAN.get("info") or {}
+                    gs = [dict(sig, s=q, px=px, tick=info[q]["tick"], step=info[q]["step"], min_notional=info[q].get("min_notional", 5.0)) for rule, q, px, sig in sigs if rule == "LF" and q in info]
+                    live_fn(gs)
+                    st["last_lf"] = [{k: g.get(k) for k in ("s", "px", "oiusd", "cap", "fsum7", "taken", "skip")} for g in gs]
+                    if any(g.get("taken") for g in gs):
+                        sig_journal([dict(x, tags=["LF"]) for x in st["last_lf"] if x.get("taken")])
+                except Exception as e:  # noqa: BLE001
+                    log("LF наживо:", type(e).__name__, str(e)[:120])
         if msg:
             tg(msg)
         log("N3: сигналів %d, нових паперових %d" % (len(sigs), len(new)))
@@ -1096,6 +1113,47 @@ class Bot:
             busy.add(s); self.save()
             self.tg("🟡 Лімітка на шорт %s %s по %s ($%.0f), сетап %s" % (s, qty, price, float(qty) * float(price), "+".join(tags)))
 
+    def on_lf(self, sigs):
+        """Лонг LF наживо: вхід по ринку без плеча, одразу стоп 50% і тейк +100%. Лише після /lf; свої ліміти (LF_MAX позицій по LF_USD).
+        Одна монета — одна позиція на всі стратегії: якщо монета вже в роботі (шорт, L1, лімітка) — пропуск."""
+        st = self.st; last = st.setdefault("lf_last", {})
+        busy = {x["s"] for x in st["pending"] + st["open"]}; held = None
+        for g in sigs:
+            s = g["s"]
+            d = time.strftime("%Y-%m-%d", time.gmtime())
+            if st["day"] != d:
+                st["day"], st["day_pnl"] = d, 0.0
+            why = ("лонг LF не ввімкнено (/lf)" if not st.get("lf_on") else "LF вимкнено умовою зупинки" if st["off"].get("LF") else "пауза (команда /stop)" if st["paused"]
+                   else "денний ліміт збитку" if st["day_pnl"] <= -DAILY_LOSS else "максимум лонгів LF" if sum(1 for x in st["open"] if "LF" in (x.get("tags") or [])) >= LF["max"]
+                   else "уже в роботі" if s in busy else "монета виключена" if s in EXCLUDE or s in L1_EXCL
+                   else "перерва LF по монеті" if now() - last.get(s, 0) < LF["cool_h"] * 3600_000 else None)
+            if why:
+                g["skip"] = why; continue
+            qty = rnd(LF["usd"] / g["px"], g["step"])
+            if float(qty) <= 0 or float(qty) * g["px"] < g["min_notional"]:
+                g["skip"] = "замала сума"; continue
+            if held is None:
+                try:
+                    held = self.b.positions()
+                except Exception as e:  # noqa: BLE001
+                    log("positions", e); return
+            if s in held:
+                g["skip"] = "позиція користувача"; continue
+            try:
+                self.b.prepare(s, LF["lev"])
+                avg, filled = self.b.market_buy(s, qty)
+            except Exception as e:  # noqa: BLE001
+                log("лонг LF не відкрито", s, e); g["skip"] = "помилка заявки"; continue
+            if filled <= 0:
+                g["skip"] = "не виконано"; continue
+            entry = avg or g["px"]; last[s] = now(); g["taken"] = True; busy.add(s)
+            p = {"s": s, "side": "L", "tags": ["LF"], "qty": filled, "entry": entry, "usd": round(filled * entry, 2), "t_sig": now(), "t_open": now(),
+                 "tick": g["tick"], "step": g["step"], "hold_h": LF["hold_h"], "stop_pct": LF["stop"], "tp_pct": LF["tp"],
+                 "sig": {k: g.get(k) for k in ("px", "oiusd", "cap", "fsum7")}}
+            st["open"].append(p); self.protect(p); self.save(); st["dirty"] = True
+            self.tg("🟩 Лонг LF %s відкрито по %s ($%.0f, без плеча): OI $%.1f млн, капіталізація $%.0f млн, фандинг за 7 діб %.2f%%. Стоп %s, тейк %s, до %d діб"
+                    % (s, entry, p["usd"], (g.get("oiusd") or 0) / 1e6, (g.get("cap") or 0) / 1e6, g.get("fsum7") or 0, p.get("stop"), p.get("tp"), LF["hold_h"] // 24))
+
     def on_l1(self, sigs):
         """Лонг L1: вхід по ринку, одразу стоп і тейк. Лише після /l1; окремі ліміти (L1_MAX позицій по L1_USD)."""
         st = self.st; last = st.setdefault("l1_last", {})
@@ -1107,7 +1165,7 @@ class Bot:
             if st["day"] != d:
                 st["day"], st["day_pnl"] = d, 0.0
             why = ("лонг L1 не ввімкнено (/l1)" if not st.get("l1_on") else "сетап L1 вимкнено" if st["off"].get("L1") else "пауза (команда /stop)" if st["paused"]
-                   else "денний ліміт збитку" if st["day_pnl"] <= -DAILY_LOSS else "максимум лонгів L1" if sum(1 for x in st["open"] if x.get("side") == "L") >= L1["max"]
+                   else "денний ліміт збитку" if st["day_pnl"] <= -DAILY_LOSS else "максимум лонгів L1" if sum(1 for x in st["open"] if "L1" in (x.get("tags") or [])) >= L1["max"]
                    else "уже в роботі" if s in busy else "монета виключена" if s in EXCLUDE or s in L1_EXCL
                    else "перерва L1 по монеті" if now() - last.get(s, 0) < L1["cool_h"] * 3600_000
                    else "немає списку Monitoring" if mon is None else "позначка Binance Monitoring" if asset_of(s) in mon else None)
@@ -1330,12 +1388,12 @@ class Bot:
                 rec = {"s": p["s"], "side": p.get("side", "S"), "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
                        "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "crowd", "dep2oi", "d180", "d365", "btc24",
-                                                                                     "p0", "lvl", "dur", "oi_sq")},
+                                                                                     "p0", "lvl", "dur", "oi_sq", "oiusd", "cap", "fsum7")},
                        "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 self.autodisable(); self.save(); st["dirty"] = True
-                self.tg("%s %s%s закрито: %+.2f$ (%+.1f%%), %s. За добу %+.2f$" % ("🟢" if net > 0 else "⚪", "лонг L1 " if p.get("side") == "L" else "шорт сплеску " if "SQ" in (p.get("tags") or []) else "",
+                self.tg("%s %s%s закрито: %+.2f$ (%+.1f%%), %s. За добу %+.2f$" % ("🟢" if net > 0 else "⚪", "лонг LF " if "LF" in (p.get("tags") or []) else "лонг L1 " if p.get("side") == "L" else "шорт сплеску " if "SQ" in (p.get("tags") or []) else "",
                                                                          p["s"], net, rec["net_pct"], rec["reason"], st["day_pnl"]))
             elif not p.get("protected") and not p.get("closing"):
                 self.b.cancel_protect(p["s"], p.get("algo")); self.protect(p); self.save()
@@ -1360,6 +1418,11 @@ class Bot:
         if not self.st["off"].get("L1") and ((len(r) >= L1["kill_n"] and avg < 0) or tot <= -L1["kill_usd"]):
             self.st["off"]["L1"] = True
             self.tg("⛔ Лонг L1 вимкнено: %d угод, у середньому %+.2f%%, разом %+.0f$ (умова: після %d угод середнє < 0 або збиток $%.0f)" % (len(r), avg, tot, L1["kill_n"], L1["kill_usd"]))
+        r = [x for x in rows if "LF" in x["tags"] and x.get("mode") == MODE]           # лонг LF на малі гроші: 12 угод із середнім < 0 або сумарний збиток LF_KILL_USD
+        tot = sum(x["net_usd"] for x in r); avg = sum(x["net_pct"] for x in r) / len(r) if r else 0
+        if not self.st["off"].get("LF") and ((len(r) >= LF["kill_n"] and avg < 0) or tot <= -LF["kill_usd"]):
+            self.st["off"]["LF"] = True
+            self.tg("⛔ Лонг LF вимкнено: %d угод, у середньому %+.2f%%, разом %+.0f$ (умова: після %d угод середнє < 0 або збиток $%.0f)" % (len(r), avg, tot, LF["kill_n"], LF["kill_usd"]))
         r = [x for x in rows if "SQ" in x["tags"] and x.get("mode") == MODE]           # шорт сплесків: 2 «ліквідації» або сумарний збиток SQ_KILL_USD
         nliq = sum(1 for x in r if x["net_pct"] <= -100); tot = sum(x["net_usd"] for x in r)
         if not self.st["off"].get("SQ") and (nliq >= SQ["kill_liq"] or tot <= -SQ["kill_usd"]):
@@ -1405,7 +1468,7 @@ class Bot:
                "day": st["day"], "day_pnl": round(st["day_pnl"], 4), "balance": bal, "regime": st.get("regime"), "off": st["off"],
                "open": [{k: p.get(k) for k in keep if k in p} for p in st["open"]],
                "pending": [{k: p.get(k) for k in keep if k in p} for p in st["pending"]],
-               "last_signals": st.get("last_sigs"), "rules": st.get("cfg") or {}, "l1": dict(L1, on=bool(st.get("l1_on")), last=st.get("last_l1")),
+               "last_signals": st.get("last_sigs"), "rules": st.get("cfg") or {}, "l1": dict(L1, on=bool(st.get("l1_on")), last=st.get("last_l1")), "lf": dict(LF, on=bool(st.get("lf_on")), last=st.get("last_lf")),
                "sq": dict(SQ, on=bool(st.get("sq_on")), last=st.get("sq_last")), "watch": st.get("watch"), "paper": (st.get("paper") or {}).get("items"), "log": RECENT[-100:]}
         try:
             trades = open(TRADES).read()
@@ -1439,7 +1502,11 @@ class Bot:
                  "Ринок: %s" % json.dumps(st.get("regime", {}), ensure_ascii=False), rules_text(st)]
         l1 = [x for x in rows if "L1" in x["tags"]]
         lines.append("Лонг L1: %s, відкрито %d з %d по $%.0f, закрито %d, разом %+.2f$" % ("вимкнено умовою зупинки" if st["off"].get("L1") else "увімкнено" if st.get("l1_on") else "вимкнено (/l1 — увімкнути)",
-                     sum(1 for p in st["open"] if p.get("side") == "L"), L1["max"], L1["usd"], len(l1), sum(x["net_usd"] for x in l1)))
+                     sum(1 for p in st["open"] if "L1" in (p.get("tags") or [])), L1["max"], L1["usd"], len(l1), sum(x["net_usd"] for x in l1)))
+        lf = [x for x in rows if "LF" in x["tags"]]
+        lines.append("Лонг LF (малі гроші): %s, відкрито %d з %d по $%.0f, закрито %d, разом %+.2f$" % (
+            "вимкнено умовою зупинки" if st["off"].get("LF") else "увімкнено" if st.get("lf_on") else "вимкнено (/lf — увімкнути)",
+            sum(1 for p in st["open"] if "LF" in (p.get("tags") or [])), LF["max"], LF["usd"], len(lf), sum(x["net_usd"] for x in lf)))
         sq = [x for x in rows if "SQ" in x["tags"]]; cand = st.get("sq_last") or []
         lines.append("Шорт сплесків SQ: %s, відкрито %d з %d по $%.0f (маржа $%.0f), закрито %d, разом %+.2f$; кандидатів у журналі %d%s" % (
                      "вимкнено умовою зупинки" if st["off"].get("SQ") else "увімкнено" if st.get("sq_on") else "вимкнено (/sqz — увімкнути)",
@@ -1447,7 +1514,7 @@ class Bot:
                      len(cand), (", останній %s: %s" % (cand[-1]["s"], "взято" if cand[-1].get("taken") else cand[-1].get("skip"))) if cand else ""))
         pi = (st.get("paper") or {}).get("items") or []
         lines.append("Папір WS2 (без грошей): відкрито %s; подробиці: /paper" % ", ".join("%s %d" % (r, sum(1 for x in pi if x.get("rule") == r)) for r in N3_RULES))
-        lines += ["  %s%s вхід %s стоп %s тейк %s" % ("лонг " if p.get("side") == "L" else "сплеск " if "SQ" in (p.get("tags") or []) else "", p["s"], p["entry"], p.get("stop"), p.get("tp")) for p in st["open"]]
+        lines += ["  %s%s вхід %s стоп %s тейк %s" % ("лонг LF " if "LF" in (p.get("tags") or []) else "лонг " if p.get("side") == "L" else "сплеск " if "SQ" in (p.get("tags") or []) else "", p["s"], p["entry"], p.get("stop"), p.get("tp")) for p in st["open"]]
         return "\n".join(lines)
 
 
@@ -1706,7 +1773,7 @@ def main():
                     sig_journal(st["last_sigs"])
                 bot.on_watch(); paper_run(data_api, st, bot.tg); bot.save(); st["dirty"] = True
                 if N3["on"] and not (N3T[0] and N3T[0].is_alive()):               # паперові правила WS2 — у фоні, щоб не затримувати супровід живих позицій
-                    N3T[0] = threading.Thread(target=n3_job, args=(Api(LIVE_URL), st, bot.lock, bot.tg), daemon=True, name="n3"); N3T[0].start()
+                    N3T[0] = threading.Thread(target=n3_job, args=(Api(LIVE_URL), st, bot.lock, bot.tg), kwargs={"live_fn": bot.on_lf}, daemon=True, name="n3"); N3T[0].start()
             with bot.lock:
                 bot.tick()
             if st.pop("dirty", None):
@@ -1738,6 +1805,13 @@ def command(c, st, bot, send):
         st["l1_on"] = True; st["off"].pop("L1", None)
         send("✅ Лонг L1 увімкнено: по $%.0f, не більше %d одночасно, плече %dx, стоп %d%%, тейк +%d%%, до %d діб. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /l1off"
              % (L1["usd"], L1["max"], L1["lev"], L1["stop"] * 100, L1["tp"] * 100, L1["hold_h"] // 24, L1["kill_n"], L1["kill_usd"]))
+    elif c == "/lf":
+        st["lf_on"] = True; st["off"].pop("LF", None)
+        send("✅ Лонг LF увімкнено на малі гроші: по $%.0f, не більше %d одночасно, без плеча, стоп %d%%, тейк +%d%%, до %d діб. Сигнали ті самі, що в паперового LF. "
+             "Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /lfoff"
+             % (LF["usd"], LF["max"], LF["stop"] * 100, LF["tp"] * 100, LF["hold_h"] // 24, LF["kill_n"], LF["kill_usd"]))
+    elif c == "/lfoff":
+        st["lf_on"] = False; send("⏹ Лонг LF вимкнено для нових входів. Відкриті лонги лишаються зі стопами й тейками.")
     elif c == "/l1off":
         st["l1_on"] = False; send("⏹ Лонг L1 вимкнено для нових входів. Відкриті лонги лишаються зі стопами й тейками.")
     elif c == "/sqz":

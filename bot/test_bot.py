@@ -523,3 +523,38 @@ class PxApi:
 pa = PxApi(); dst = {}; db = B.DryBroker(pa, dst); db.market_short("DRYUSDT", 10); oid = db.limit_close("DRYUSDT", 10, 1.3, "BUY")
 assert db.positions() == {"DRYUSDT": -10.0}; pa.v = 1.29; assert db.positions() == {} and dst["dry"]["pos"]["DRYUSDT"]["net"] > 3, dst
 print("шорт сплесків SQ (епізод, швидкість, OI, голка, ліміти, стоп, зупинка, маржа): ок")
+
+# ---- лонг LF наживо на малі гроші (11.12.2026): /lf, $150 без плеча, стоп 50%, тейк +100%, свої ліміти; одна монета — одна позиція
+def lfsig(s, px, **kw): return dict(dict(s=s, px=px, tick="0.0001", step="1", min_notional=5, oiusd=2.5e6, cap=3e7, fsum7=0.4), **kw)
+f, st, b = mk(); f.px["LFAUSDT"] = 1.0
+g = lfsig("LFAUSDT", 1.0); b.on_lf([g]); assert not st["open"] and g["skip"].startswith("лонг LF не ввімкнено"), g              # без /lf нічого
+st["lf_on"] = True; g = lfsig("LFAUSDT", 1.0); b.on_lf([g]); p = st["open"][0]
+assert g.get("taken") and p["side"] == "L" and p["tags"] == ["LF"] and p["qty"] == 150 and abs(p["stop"] - 0.5) < 1e-9 and abs(p["tp"] - 2.0) < 1e-9 and p["hold_h"] == 720, p
+assert f.levs.get("LFAUSDT") == 1 and f.prot["LFAUSDT"]["STOP_MARKET"][3] == "SELL" and ("buy", "LFAUSDT", 150.0) in f.log, (f.levs, f.log)   # без плеча
+g = lfsig("LFAUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "уже в роботі", g
+f.px["LFAUSDT"] = 0.49; b.tick(); rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1])
+assert not st["open"] and rec["tags"] == ["LF"] and rec["net_pct"] < -49 and rec["sig"].get("fsum7") == 0.4, rec                 # стоп 50%
+st["day_pnl"] = 0.0; f.px["LFAUSDT"] = 1.0; g = lfsig("LFAUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "перерва LF по монеті", g                     # 7 діб по монеті
+# ліміт LF_MAX; LF не займає місця L1 і навпаки; монета з L1 чи шортом — пропуск
+f, st, b = mk(); st["lf_on"] = True; st["l1_on"] = True
+for i in range(8): f.px["F%dUSDT" % i] = 1.0
+gs = [lfsig("F%dUSDT" % i, 1.0) for i in range(8)]; b.on_lf(gs)
+assert sum(1 for x in st["open"] if x["tags"] == ["LF"]) == B.LF["max"] == 6 and gs[6]["skip"] == "максимум лонгів LF", [g.get("skip") for g in gs]
+f.px["L1AUSDT"] = 1.0; g1 = l1sig("L1AUSDT", 1.0); b.on_l1([g1]); assert g1.get("taken"), g1                                      # шість LF не заважають L1
+g = l1sig("F0USDT", 1.0); b.on_l1([g]); assert g["skip"] == "уже в роботі", g                                                   # монету тримає LF — L1 не входить
+st["open"] = [x for x in st["open"] if x["tags"] != ["LF"] or x["s"] == "F0USDT"]
+g = lfsig("L1AUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "уже в роботі", g                                                  # монету тримає L1 — LF не входить
+assert sum(1 for x in st["open"] if "L1" in x["tags"]) == 1
+# умова зупинки LF: сумарний збиток LF_KILL_USD
+f, st, b = mk(); st["lf_on"] = True
+open(B.TRADES, "w").write("".join(json.dumps({"s": "X%dUSDT" % i, "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(4)))
+b.autodisable(); assert st["off"].get("LF"), st["off"]
+f.px["KILLUSDT"] = 1.0; g = lfsig("KILLUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "LF вимкнено умовою зупинки", g
+open(B.TRADES, "w").close()
+# n3_job передає сигнали LF у живий модуль разом з кроком ціни й кількості
+f, st, b = mk(); st["lf_on"] = True; f.px["JOBUSDT"] = 2.0
+B.SCAN.clear(); B.SCAN.update(info={"JOBUSDT": {"tick": "0.0001", "step": "1", "min_notional": 5.0}})
+B.n3_job(None, st, b.lock, lambda m: None, scan_fn=lambda api: [("LF", "JOBUSDT", 2.0, {"oiusd": 1e6, "cap": 2e7, "fsum7": 0.3}), ("CR", "JOBUSDT", 2.0, {"crowd": 3.0})], delay=0, live_fn=b.on_lf)
+lv = [x for x in st["open"] if x["tags"] == ["LF"]]; assert len(lv) == 1 and lv[0]["s"] == "JOBUSDT" and lv[0]["qty"] == 75 and st["last_lf"][0]["taken"], (st["open"], st.get("last_lf"))
+assert any(x["rule"] == "LF" for x in st["paper"]["items"]) and any(x["rule"] == "CR" for x in st["paper"]["items"])            # папір іде паралельно
+print("лонг LF наживо (вмикання, без плеча, стоп 50%, ліміти, одна монета — одна позиція, зупинка, зв'язок із N3): ок")
