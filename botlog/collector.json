@@ -1,13 +1,9 @@
 {
  "started": "2026-12-08T10:11:15Z",
- "book_rows": 170390,
- "liq_rows": 101551,
- "rounds": 782,
+ "book_rows": 172764,
+ "liq_rows": 103153,
+ "rounds": 794,
  "errors": [
-  "00:57:20 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
-  "14:33:40 ws market: ConnectionClosedOK received 1001 (going away); then sent 1001 (going away)",
-  "14:53:51 ws мовчить 1200 с: /ws/!forceOrder@arr",
-  "16:58:25 ws market: ConnectionClosedOK received 1001 (going away); then sent 1001 (going away)",
   "06:20:03 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
   "06:40:14 ws мовчить 1200 с: /ws/!forceOrder@arr",
   "08:12:23 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
@@ -18,34 +14,38 @@
   "11:35:30 ws мовчить 1200 с: /ws/!forceOrder@arr",
   "13:28:01 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
   "02:20:56 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
-  "02:41:10 ws мовчить 1200 с: /ws/!forceOrder@arr"
+  "02:41:10 ws мовчить 1200 с: /ws/!forceOrder@arr",
+  "03:21:46 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
+  "03:22:06 ws market: TimeoutError ",
+  "03:23:50 ws ws: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
+  "03:24:10 ws market: TimeoutError "
  ],
- "ws": "wss://fstream.binance.com/market/ws/!forceOrder@arr",
+ "ws": "wss://fstream.binance.com/market/stream?streams=!forceOrder@arr",
  "last_round": [
-  1796959080,
-  198,
-  199
+  1796962680,
+  196,
+  197
  ],
- "updated": "2026-12-11T03:18:19Z",
+ "updated": "2026-12-11T04:18:20Z",
  "files": {
   "book-2026-12-07.csv": 144799,
   "book-2026-12-08.csv": 8173755,
   "book-2026-12-09.csv": 7999263,
   "book-2026-12-10.csv": 8438435,
-  "book-2026-12-11.csv": 1056498,
+  "book-2026-12-11.csv": 1367221,
   "liq-2026-12-08.csv": 920411,
   "liq-2026-12-09.csv": 2021207,
   "liq-2026-12-10.csv": 1712670,
-  "liq-2026-12-11.csv": 234602
+  "liq-2026-12-11.csv": 311761
  },
  "book_tail": [
-  "1796959080,ZILUSDT,0.0007085,14.12,7897,23351,79194,23.08,-1.764,14982,-1.482,11116,13896,28371,56498,28.44,4.869,7688,1.2,7542\n",
-  "1796959080,ZKUSDT,0.0056765,1.76,39682,93335,190672,1.82,-1.489,14040,-1.277,12297,39437,87405,166093,1.96,1.63,12924,1.154,8268\n",
-  "1796959080,ZROUSDT,0.66025,1.51,98122,216284,299323,1.51,-0.689,29387,-0.78,25404,48707,124450,222833,1.54,0.81,32528,1.446,31396\n"
+  "1796962680,ZETAUSDT,0.028935,3.46,25863,65895,182695,3.44,-3.231,64370,-1.02,13042,33559,70612,130252,3.44,3.37,16501,3.266,11789\n",
+  "1796962680,ZKUSDT,0.0057475,5.22,45932,97604,198213,1.78,-1.383,13581,-1.14,6738,41223,84085,147522,2.04,1.696,13095,1.157,8160\n",
+  "1796962680,ZROUSDT,0.65815,1.52,94923,211094,344171,1.51,-0.737,31050,-0.919,25252,56625,151229,197302,1.51,0.874,31811,0.965,24815\n"
  ],
  "liq_tail": [
-  "1796959090078,JELLYJELLYUSDT,SELL,1827.0,0.0529,96.6\n",
-  "1796959091180,JELLYJELLYUSDT,SELL,18440.0,0.0528465,974.5\n",
-  "1796959095207,RIVERUSDT,SELL,82.5,0.6425,53.0\n"
+  "1796962693175,POWERUSDT,SELL,3741.0,0.1326715,496.3\n",
+  "1796962695131,SYNUSDT,SELL,78924.0,0.0660433,5212.4\n",
+  "1796962698148,RIVERUSDT,BUY,2422.0,0.668424,1618.9\n"
  ]
 }
