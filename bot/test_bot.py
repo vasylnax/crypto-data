@@ -409,10 +409,35 @@ rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert rec["si
 g = l1sig("LONGUSDT", 1.0); b.on_l1([g]); assert g["skip"] == "перерва L1 по монеті", g                                           # 7 діб по монеті
 f.px["LSTOPUSDT"] = 1.0; b.on_l1([l1sig("LSTOPUSDT", 1.0)]); f.px["LSTOPUSDT"] = 0.69; b.tick()
 rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["net_pct"] < -29, rec              # стоп 30%
+_ext_h = B.L1["ext_h"]; B.L1["ext_h"] = 0                                                                                       # продовження вимкнено: закриття за часом, як раніше
 f.px["LTIMEUSDT"] = 1.0; b.on_l1([l1sig("LTIMEUSDT", 1.0)]); st["open"][0]["t_open"] -= 719 * 3600_000; b.tick(); assert st["open"]   # 30 діб ще не минуло
 oid_t = st["open"][0]["tp_oid"]; st["open"][0]["t_open"] -= 2 * 3600_000; f.px["LTIMEUSDT"] = 1.1; b.tick(); b.tick()
 assert f.orders[oid_t]["status"] == "CANCELED"                                                                                # лімітку-тейк знято при закритті по часу
 rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["reason"] == "час" and f.pos["LTIMEUSDT"][0] == 0 and rec["net_pct"] > 9, rec
+B.L1["ext_h"] = _ext_h
+# продовження L1 (L1X2): на кінець строку OI/кап >= 0.40 → ще 30 діб із тими самими стопом і тейком, один раз
+class OmApi:
+    def __init__(self, om): self.om = om; self.n = 0
+    def pub(self, path, **p):
+        self.n += 1
+        if self.om is None: raise OSError("немає даних")
+        return [{"sumOpenInterest": str(self.om * 1000), "CMCCirculatingSupply": "1000"}]
+f.px["LEXTUSDT"] = 1.0; b.on_l1([l1sig("LEXTUSDT", 1.0)]); p = st["open"][0]; stop0, tp0, oid0 = p["stop"], p["tp"], p["tp_oid"]; b.api = OmApi(0.55)
+p["t_open"] -= 719 * 3600_000; b.tick(); assert b.api.n == 0 and not p.get("ext")                                                  # до кінця строку OI не питаємо
+p["t_open"] -= 2 * 3600_000; f.px["LEXTUSDT"] = 0.9; n0 = len(msgs); b.tick()
+assert st["open"] == [p] and p["ext"] == 1 and p["hold_h"] == 1440 and p["ext_om"] == 0.55 and p["stop"] == stop0 and p["tp"] == tp0 and f.orders[oid0]["status"] == "NEW" and "тримаю ще 30 діб" in msgs[-1] and len(msgs) == n0 + 1, (p, msgs[-1])
+b.tick(); assert st["open"] == [p] and len(msgs) == n0 + 1                                                                        # повторно не продовжує і не пише
+p["t_open"] -= 720 * 3600_000; b.api = OmApi(0.9); b.tick(); b.tick()                                                              # другий строк минув — закриття за часом без перевірки
+rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["s"] == "LEXTUSDT" and rec["reason"] == "час" and rec["ext"] == 1 and rec["ext_om"] == 0.55 and b.api.n == 0, rec
+for om, sym in ((0.39, "LLOWUSDT"), (7.0, "LBADUSDT")):                                                                           # OI/кап нижче порога або зламані дані — закриття за часом
+    f.px[sym] = 1.0; b.on_l1([l1sig(sym, 1.0)]); p = st["open"][0]; b.api = OmApi(om); p["t_open"] -= 721 * 3600_000; b.tick(); b.tick()
+    rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["s"] == sym and rec["reason"] == "час" and not rec["ext"] and rec["ext_om"] == om, rec
+f.px["LNODUSDT"] = 1.0; b.on_l1([l1sig("LNODUSDT", 1.0)]); p = st["open"][0]; b.api = OmApi(None); p["t_open"] -= 720 * 3600_000 + 60_000; b.tick()
+assert st["open"] == [p] and not p.get("ext") and b.api.n == 1; b.tick(); assert b.api.n == 1                                       # даних немає: чекаємо, перевірка не частіше ніж раз на 5 хв
+p["ext_chk"] -= 301_000; p["t_open"] -= 3600_000; b.tick(); b.tick()                                                              # минула година без даних — закриття за часом
+rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["s"] == "LNODUSDT" and rec["reason"] == "час" and not rec["ext"], rec
+b.api = OmApi(0.9); assert b.l1_extend({"tags": ["LF"], "s": "X", "t_open": 0, "hold_h": 720}) is False and b.api.n == 0             # інші лонги (LF) не продовжуються
+b.api = None
 # ліміти: не більше L1_MAX лонгів; лонги не забирають місця в шортів; позиція користувача не чіпається
 f, st, b = mk(); st["l1_on"] = True
 for i in range(9): f.px["L%dUSDT" % i] = 1.0

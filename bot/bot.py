@@ -65,7 +65,9 @@ V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмика
 L1 = {"usd": float(E("L1_USD", "750")), "max": int(E("L1_MAX", "8")), "lev": int(E("L1_LEV", "2")), "stop": float(E("L1_STOP", "0.30")),
       "tp": float(E("L1_TP", "1.0")), "hold_h": float(E("L1_HOLD_H", "720")), "om": float(E("L1_OM", "0.4")), "lo90": float(E("L1_LO90", "0.865")),
       "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_n": int(E("L1_KILL_N", "20")), "kill_usd": float(E("L1_KILL_USD", "1000")),
-      "liq": float(E("L1_LIQ", "0.39"))}    # фільтр теплової карти: шорт-ліквідацій зверху / лонг-ліквідацій знизу > 0.39 (погоджено 10.12.2026)
+      "liq": float(E("L1_LIQ", "0.39")),
+      "ext_om": float(E("L1_EXT_OM", "0.4")), "ext_h": float(E("L1_EXT_H", "720"))}   # продовження: на кінець строку OI/кап ще >= ext_om → ще ext_h годин із тими самими стопом і тейком, один раз (L1X2, погоджено 11.12.2026; 0 — вимкнено)
+# liq — фільтр теплової карти: шорт-ліквідацій зверху / лонг-ліквідацій знизу > 0.39 (погоджено 10.12.2026)
 L1S = []            # сигнали лонгу L1 з останнього скану
 # Три паперові правила з широкого пошуку WS2 (research/HYPOTHESES.md, розділ N3, 11.12.2026). БЕЗ ГРОШЕЙ: лише записи в paper.jsonl.
 N3 = {"on": E("N3", "1") == "1", "cool_h": 168,
@@ -691,6 +693,16 @@ def liq_ratio(k, oi):
             if ml > gl >= c[i] * 0.90:
                 dn += dd
     return up, dn, up / (dn + 1e-9)
+
+
+def l1_om(api, s):
+    """OI / монет в обігу зараз (ті самі поля, що в l1_scan). None — даних немає."""
+    try:
+        oi = api.pub("/futures/data/openInterestHist", symbol=s, period="1h", limit=2)
+        soi = float(oi[-1].get("sumOpenInterest") or 0); sup = float(oi[-1].get("CMCCirculatingSupply") or 0)
+        return soi / sup if sup > 0 and soi > 0 else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def l1_scan(api, syms, dk, tick, info):
@@ -1488,7 +1500,7 @@ class Bot:
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
                        "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "crowd", "dep2oi", "d180", "d365", "btc24",
                                                                                      "p0", "lvl", "dur", "oi_sq", "oiusd", "cap", "fsum7", "dil90", "float")},
-                       "dip": p.get("dip"), "fill_h": p.get("fill_h")}
+                       "dip": p.get("dip"), "fill_h": p.get("fill_h"), "ext": p.get("ext"), "ext_om": p.get("ext_om")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 self.autodisable(); self.save(); st["dirty"] = True
@@ -1499,7 +1511,26 @@ class Bot:
             elif p.get("side") == "L" and p["s"] in {x[0] for x in DELIST} and not p.get("closing"):
                 self.close(p, "оголошено делістинг"); self.save()                 # не чекати стопу: після оголошення ціна зазвичай падає
             elif now() - p["t_open"] > p.get("hold_h", HOLD_H) * 3600_000 and not p.get("closing"):
-                self.close(p, "час"); self.save()
+                if not self.l1_extend(p):
+                    self.close(p, "час")
+                self.save()
+
+    def l1_extend(self, p):
+        """Кінець строку лонгу L1: якщо OI/кап монети ще >= L1["ext_om"] — тримати ще L1["ext_h"] годин із тими самими стопом і тейком (один раз).
+        True — зараз не закривати. Даних немає — чекаємо до години (перевірка раз на 5 хв), потім закриваємо за часом, як раніше."""
+        if "L1" not in (p.get("tags") or []) or p.get("ext") or not L1["ext_h"] or not L1["ext_om"]:
+            return False
+        if now() - p.get("ext_chk", 0) < 300_000:
+            return True
+        p["ext_chk"] = now(); om = l1_om(self.api, p["s"])
+        if om is None:
+            return now() - p["t_open"] - p.get("hold_h", L1["hold_h"]) * 3600_000 <= 3600_000
+        p["ext_om"] = round(om, 3)
+        if not (L1["ext_om"] <= om <= 5):
+            log("L1 %s: кінець строку, OI/кап %.3f < %.2f — закриваю за часом" % (p["s"], om, L1["ext_om"])); return False
+        p["ext"] = 1; p["hold_h"] = p.get("hold_h", L1["hold_h"]) + L1["ext_h"]
+        self.tg("⏳ Лонг L1 %s: строк минув, OI/кап %.0f%% (поріг %.0f%%) — тримаю ще %d діб, стоп і тейк ті самі" % (p["s"], om * 100, L1["ext_om"] * 100, L1["ext_h"] // 24))
+        return True
 
     def autodisable(self):
         """Вимикає сетап, якщо його останні 30 угод у середньому гірші за -0.5%."""
@@ -1561,7 +1592,7 @@ class Bot:
             bal = self.b.balance()
         except Exception:  # noqa: BLE001
             bal = None
-        keep = ("s", "side", "tags", "entry", "price", "stop", "tp", "tp_px", "qty", "usd", "t_sig", "t_open", "hold_h", "protected", "closing", "sig")
+        keep = ("s", "side", "tags", "entry", "price", "stop", "tp", "tp_px", "qty", "usd", "t_sig", "t_open", "hold_h", "protected", "closing", "sig", "ext", "ext_om")
         rep = {"updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "mode": MODE, "capital": CAPITAL, "trade_usd": TRADE_USD, "max_pos": MAX_POS,
                "lev": st.get("lev") or LEV, "stop": STOP, "tp": TP, "lim": LIM, "fund_min": FUND_MIN, "exclude": sorted(EXCLUDE), "paused": st["paused"],
                "day": st["day"], "day_pnl": round(st["day_pnl"], 4), "balance": bal, "regime": st.get("regime"), "off": st["off"],
@@ -1902,8 +1933,10 @@ def command(c, st, bot, send):
         st["cfg"] = dict(V2); send("✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції не змінюються, а лімітки старих сетапів бот зніме до того, як вони наллються. Назад: /v1")
     elif c == "/l1":
         st["l1_on"] = True; st["off"].pop("L1", None)
-        send("✅ Лонг L1 увімкнено: по $%.0f, не більше %d одночасно, плече %dx, стоп %d%%, тейк +%d%%, до %d діб. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /l1off"
-             % (L1["usd"], L1["max"], L1["lev"], L1["stop"] * 100, L1["tp"] * 100, L1["hold_h"] // 24, L1["kill_n"], L1["kill_usd"]))
+        send("✅ Лонг L1 увімкнено: по $%.0f, не більше %d одночасно, плече %dx, стоп %d%%, тейк +%d%%, до %d діб%s. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /l1off"
+             % (L1["usd"], L1["max"], L1["lev"], L1["stop"] * 100, L1["tp"] * 100, L1["hold_h"] // 24,
+                " (якщо на кінець строку OI/кап ще від %.0f%% — ще %d діб із тими самими стопом і тейком, один раз)" % (L1["ext_om"] * 100, L1["ext_h"] // 24) if L1["ext_h"] and L1["ext_om"] else "",
+                L1["kill_n"], L1["kill_usd"]))
     elif c == "/lf":
         st["lf_on"] = True; st["off"].pop("LF", None)
         send("✅ Лонг LF увімкнено на малі гроші: по $%.0f, не більше %d одночасно, без плеча, стоп %d%%, тейк +%d%%, до %d діб. Сигнали ті самі, що в паперового LF. "
