@@ -4,6 +4,7 @@ os.environ["BOT_STATE_DIR"] = tempfile.mkdtemp(); os.environ["CAPITAL"] = "200";
 import bot as B
 B.upbit_get = lambda path, base=None: None            # тести в мережу не ходять
 B.bithumb_get = lambda path: None
+B.bspot_get = lambda path: None
 
 class Fake:
     def __init__(self): self.px = {}; self.orders = {}; self.pos = {}; self.prot = {}; self.net = {}; self.n = 0; self.fail_protect = False; self.log = []; self.done = set()
@@ -338,6 +339,23 @@ r = B.paper_step(it, mkc([(1.05, 0.95, 0.97)] * 30), B.now()); assert r and r["r
 B.ALLF["FFFUSDT"] = (7.0, old); f0 = up_fetch(["BTC", "ETH"], {}); B.upbit_starts(st, f0, up_fetch(["BTC"], {}))                              # Bithumb: окремий список пар і правило BH
 B.upbit_starts(st, f0, up_fetch(["BTC", "FFF"], {"FFF": c1(15)})); assert B.UPB == [("FFFUSDT", 7.0, 15, "BH")], B.UPB
 new = B.paper_signals(st); assert [(x["rule"], x["s"]) for x in new] == [("BH", "FFFUSDT")] and B.PAPER_RULES["BH"]["stop"] == 0.15
+B.UPB[:] = []
+# SL: старт спот-торгів на Binance для монети з ф'ючерсом (папір)
+def sp_fetch(bases, first):
+    return lambda path: [{"symbol": b + "USDT", "price": "1"} for b in bases] + [{"symbol": "X%dBTC" % i, "price": "1"} for i in range(60)] if path == "/api/v3/ticker/price" else first.get(path.split("symbol=")[1].split("USDT&")[0])
+k1 = lambda mins: [[B.now() - mins * 60_000, "1", "1", "1", "1"]]
+B.ALLF.update({"GGGUSDT": (9.0, old), "HHHUSDT": (8.0, old), "IIIUSDT": (6.0, B.now() - 5 * 3600_000), "JJJUSDT": (5.0, old), "1000KKKUSDT": (4.0, old)})
+B.spot_starts(st, sp_fetch(["BTC", "ETH"], {})); assert B.UPB == [] and st["paper"]["bspot"]["known"] == ["BTC", "ETH"]                        # перший виклик: лише запам'ятати
+B.spot_starts(st, lambda path: None); assert B.UPB == [] and st["paper"]["bspot"]["known"] == ["BTC", "ETH"]                                 # спот недоступний
+allb = ["BTC", "ETH", "GGG", "HHH", "III", "JJJ", "KKK", "QQQ", "WWW"]
+B.spot_starts(st, sp_fetch(allb, {"GGG": k1(20), "III": k1(90), "JJJ": k1(400), "KKK": k1(75), "QQQ": k1(100)}))
+assert B.UPB == [("1000KKKUSDT", 4.0, 75, "SL")] and st["paper"]["bspot"]["wait"].keys() == {"GGG", "HHH", "WWW"}, (B.UPB, st["paper"]["bspot"])  # GGG: ще не минула година; HHH, WWW: торгів немає; III: ф'ючерс молодший за добу; JJJ: запізно; QQQ: ф'ючерсу немає
+new = B.paper_signals(st); assert [(x["rule"], x["s"], x["state"], x["sig"]) for x in new] == [("SL", "1000KKKUSDT", "open", {"spot_late_min": 75})], new
+B.UPB[:] = []; B.spot_starts(st, sp_fetch(allb, {"GGG": k1(65)})); assert B.UPB == [("GGGUSDT", 9.0, 65, "SL")] and st["paper"]["bspot"]["wait"].keys() == {"HHH", "WWW"}   # година минула — сигнал
+it = dict(rule="SL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.30, 0.40, 0.5), (1.51, 0.5, 1.2)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 50.55) < 1e-6, r    # тейку немає; стоп 50% + витрати 0.25% + 0.3%
+it = dict(rule="SL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.05, 0.80, 0.9)] * 170), B.now()); assert r and r["reason"] == "час" and abs(r["pnl_pct"] - 9.75) < 1e-6 and 167 * 3600_000 <= r["t_close"] - T <= 169 * 3600_000, r
 B.UPB[:] = []; json.loads(json.dumps(st))
 print("паперовий облік старту на Upbit і Bithumb: ок")
 
