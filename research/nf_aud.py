@@ -2,13 +2,15 @@
 ST_SUP=cg3 WS2_OUT=/tmp/ws3 python3 research/nf_aud.py"""
 import os, sys, pickle, warnings; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); warnings.filterwarnings('ignore')
 import numpy as np
-import st_lib as S, ws2_search as W, l1a_run as A, cgx_run as G, nf_build as NB
+import st_lib as S, ws2_search as W, l1a_run as A, cgx_run as G, nf_build as NB, nf2_build as N2
+
+SET = os.environ.get('NF_SET', 'nf'); NFN = NB.NFN if SET == 'nf' else N2.NFN
 
 INF = np.inf
 
 if __name__ == '__main__':
     assert S.CG3
-    X, OL, OS, ci, t = W.load(); names = np.array(S.all_names()); nn = lambda k, d: np.nan_to_num(X[k], nan=d); NF = dict(np.load('/tmp/ws3/nf.npz'))
+    X, OL, OS, ci, t = W.load(); names = np.array(S.all_names()); nn = lambda k, d: np.nan_to_num(X[k], nan=d); NF = dict(np.load('/tmp/ws3/%s.npz' % SET))
     a_ = np.searchsorted(ci, np.arange(len(names)), 'left'); b_ = np.searchsorted(ci, np.arange(len(names)), 'right')
 
     def row(c, tt):
@@ -29,7 +31,7 @@ if __name__ == '__main__':
     T = G.s1b(); cm = {n: i for i, n in enumerate(names)}; T = T[T.s.isin(list(cm))]; cc = T.s.map(cm).values.astype(int)
     R['v2 шорт'] = dict(row=np.array([row(int(c), int(x)) for c, x in zip(cc, T.t.values)]), c=cc, t=T.t.values.astype(np.int64), r=T.r.values.astype(float), stop=.07, thr=.004, split=S.T_L); OUT = {}
     for lab, d in R.items():
-        F = {f: np.where(d['row'] >= 0, NF[f][np.maximum(d['row'], 0)], np.nan).astype(float) for f in NB.NFN}; d['F'] = F
+        F = {f: np.where(d['row'] >= 0, NF[f][np.maximum(d['row'], 0)], np.nan).astype(float) for f in NFN}; d['F'] = F
         r, tt = d['r'], d['t']; disc = tt < d['split']; conf = ~disc; y = (r <= -d['stop']).astype(float)
         print('\n=== %s: угод %d (розкриття %d, підтвердження %d); на угоду %+.2f%% / %+.2f%%; стопів %.0f%% / %.0f%%' % (lab, len(r), disc.sum(), conf.sum(), r[disc].mean() * 100, r[conf].mean() * 100, y[disc].mean() * 100, y[conf].mean() * 100))
         for nm, out, thr in (('ДОХІД', r, d['thr']), ('СТОП', y, 0.0)):
@@ -53,6 +55,6 @@ if __name__ == '__main__':
             rows.sort(reverse=True); S_ = [x for x in rows if x[10]]; print('  %s: ознак перевірено %d, відбір на розкритті пройшли %d, підтверджено %d' % (nm, ntest, len(S_), sum(x[11] for x in S_)))
             for x in (S_ if S_ else rows[:2]):
                 print('     %s %-36s третини %.3g / %.3g | НИЗ %+7.2f / %+7.2f | ВЕРХ %+7.2f / %+7.2f | t %+.1f / %+.1f%s' % (
-                    '•' if x[10] else '·', NB.NFN[x[1]][:36], x[2], x[3], x[4] * 100, x[6] * 100, x[5] * 100, x[7] * 100, x[8], x[9], '  ← ПІДТВЕРДЖЕНО' if x[11] else ('' if x[10] else '  (найближче)')))
+                    '•' if x[10] else '·', NFN[x[1]][:36], x[2], x[3], x[4] * 100, x[6] * 100, x[5] * 100, x[7] * 100, x[8], x[9], '  ← ПІДТВЕРДЖЕНО' if x[11] else ('' if x[10] else '  (найближче)')))
             OUT[(lab, nm)] = [(x[1], x[2], x[3], x[8], x[9], x[10], x[11]) for x in rows]
-    pickle.dump(dict(R=R, OUT=OUT), open('/tmp/ws3/nf_aud.pkl', 'wb'))
+    pickle.dump(dict(R=R, OUT=OUT), open('/tmp/ws3/%s_aud.pkl' % SET, 'wb'))
