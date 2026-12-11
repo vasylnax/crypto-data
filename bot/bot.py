@@ -610,6 +610,7 @@ def scan(api):
             o = [float(x["sumOpenInterest"]) for x in oi]
             oi24, oi6 = o[-1] / o[-25] - 1, o[-1] / o[-7] - 1
             oiusd = float(oi[-1].get("sumOpenInterestValue") or 0) or o[-1] * cl[-1]
+            sup_ = float(oi[-1].get("CMCCirculatingSupply") or 0)       # OI / монет в обігу — лише в журнал (AUD-1, 11.12.2026: на історії шорти v2 з OI/кап >= 0.20 слабші)
             t_last = int(fh[-1]["fundingTime"])
             f72 = [float(x["fundingRate"]) * 100 for x in fh if int(x["fundingTime"]) >= t_last - 72 * 3600_000]
             f = float(fh[-1]["fundingRate"]) * 100
@@ -623,7 +624,8 @@ def scan(api):
                 tags.append("S5")
             if tags and f >= FUND_MIN:
                 sigs.append(dict(info[s], s=s, tags=tags, px=cl[-1], f=round(f, 4), r24=round(r24, 3), r168=round(r168, 3),
-                                 oi24=round(oi24, 3), oi6=round(oi6, 3), oiusd=round(oiusd), fint=fint, **book(api, s, float(tick[s]["quoteVolume"]))))
+                                 oi24=round(oi24, 3), oi6=round(oi6, 3), oiusd=round(oiusd), fint=fint, om=round(o[-1] / sup_, 4) if sup_ > 0 else None,
+                                 **book(api, s, float(tick[s]["quoteVolume"]))))
     WATCH[:] = watch
     return sigs, regime
 
@@ -1047,6 +1049,31 @@ def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2):
     return out
 
 
+def n3_extra(api, s, px, oiusd):
+    """Лише в журнал для нових сигналів CR (AUD-1, 11.12.2026): капіталізація, OI/кап, найбільший ріст за 72 год за 90 днів без останнього тижня (mp90),
+    волатильність годинних змін за 7 діб (vol7). На історії CR кращий при mp90 >= 0.281, вищому OI/кап і вищій волатильності. Торгівлі не зачіпає."""
+    out = {}
+    try:
+        v = api.pub("/futures/data/openInterestHist", symbol=s, period="5m", limit=1); sup = float(v[-1].get("CMCCirculatingSupply") or 0) if v else 0.0
+        if sup > 0 and px > 0:
+            out["cap"] = round(sup * px); out["om"] = round(oiusd / (sup * px), 4) if oiusd else None
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        k2 = api.pub("/fapi/v1/klines", symbol=s, interval="1h", limit=1500)
+        k1 = api.pub("/fapi/v1/klines", symbol=s, interval="1h", endTime=int(k2[0][0]) - 1, limit=1500) if k2 else []
+        c = [float(x[4]) for x in k1 + k2 if int(x[6]) < now()]; hi = len(c) - 1 - 168
+        r72 = [c[j] / c[j - 72] - 1 for j in range(max(72, hi - 1991), hi + 1) if c[j - 72] > 0]
+        if len(r72) >= 1300:
+            out["mp90"] = round(max(r72), 3)
+        d = [c[j] / c[j - 1] - 1 for j in range(len(c) - 168, len(c)) if j > 0 and c[j - 1] > 0]
+        if len(d) >= 150:
+            m = sum(d) / len(d); out["vol7"] = round((sum((x - m) ** 2 for x in d) / len(d)) ** 0.5, 4)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def n3_add(st, sigs):
     """Нові паперові позиції N3: по монеті й правилу не частіше ніж раз на 7 діб і не поки така вже відкрита."""
     pp = st.setdefault("paper", {"items": [], "seen": {}, "dl_init": False}); t = now(); new = []
@@ -1095,7 +1122,11 @@ def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
             except Exception:  # noqa: BLE001
                 continue
             with lock:
+                if it not in pp["items"] or it.get("state") != "open":     # інший потік n3_job уже закрив цю позицію (11.12.2026: EVAA записано двічі)
+                    continue
                 rec = paper_step(it, [(int(x[0]), float(x[2]), float(x[3]), float(x[4])) for x in k if int(x[6]) < t], t)
+                if rec:
+                    pp["items"].remove(it)                                 # одразу під замком, щоб паралельний потік не закрив удруге
             if rec:
                 try:                                                       # фактичний фандинг за час угоди: лонг платить додатну ставку, шорт отримує
                     fh = api.pub("/fapi/v1/fundingRate", symbol=rec["s"], startTime=rec["t_open"], endTime=rec["t_close"] + 3600_000, limit=1000)
@@ -1110,6 +1141,12 @@ def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
                     pp.setdefault("n3_closed", []).append("%s %s %+.1f%% (%s)" % (rec["rule"], rec["s"][:-4], rec.get("pnl_f_pct", rec["pnl_pct"]), rec["reason"]))
                     st["dirty"] = True
         sigs = (scan_fn or n3_scan)(api)
+        with lock:                                                         # нові сигнали CR (не в паузі й не відкриті) — дописати ознаки в журнал
+            fresh = [(q, px, sig) for rule, q, px, sig in sigs if rule == "CR" and isinstance(sig, dict) and now() - pp["seen"].get("CR:" + q, 0) >= N3["cool_h"] * 3600_000
+                     and not any(x["s"] == q and x["rule"] == "CR" for x in pp["items"])]
+        for q, px, sig in fresh[:8]:
+            if api is not None:
+                sig.update({k: v for k, v in n3_extra(api, q, px, sig.get("oiusd") or 0).items() if k not in sig})
         with lock:
             new = n3_add(st, sigs)
             if new:

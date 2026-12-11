@@ -283,6 +283,28 @@ try:
 finally:
     time.gmtime = g0
 assert json.loads(open(B.SIGNALS).read().splitlines()[-1])["tags"] == ["CR"]                                     # сигнал записано в журнал
+# нові сигнали CR отримують у журнал капіталізацію, OI/кап, mp90, vol7 (AUD-1); на торгівлю не впливає
+class N3X:
+    def pub(self, path, **p):
+        if path == "/futures/data/openInterestHist": return [{"CMCCirculatingSupply": "1000000", "sumOpenInterest": "1"}]
+        if path == "/fapi/v1/klines":
+            if "startTime" in p: return []
+            n = 1500; t1 = p.get("endTime", NOW - H)
+            return [[t1 - (n - i) * H, "0", "0", "0", str(1.5 if ("endTime" in p and 1200 <= i < 1220) else 1.0), "0", t1 - (n - i) * H + H - 1] for i in range(n)]
+        raise KeyError(path)
+x = B.n3_extra(N3X(), "CRXUSDT", 2.0, 4e5); assert x["cap"] == 2000000 and x["om"] == 0.2 and x["mp90"] == 0.5 and x["vol7"] == 0.0, x
+st2 = {"paper": {"items": [], "seen": {}, "dl_init": True, "n3_day": time.strftime("%Y-%m-%d", time.gmtime())}}
+B.n3_job(N3X(), st2, lk, pm.append, scan_fn=lambda api: [("CR", "CRXUSDT", 2.0, {"crowd": 3.3, "oiusd": 4e5}), ("LF", "LFXUSDT", 1.0, {"oiusd": 1e6})], delay=0)
+it = [q for q in st2["paper"]["items"] if q["rule"] == "CR"][0]; assert it["sig"]["mp90"] == 0.5 and it["sig"]["om"] == 0.2 and it["sig"]["crowd"] == 3.3 and "mp90" not in [q for q in st2["paper"]["items"] if q["rule"] == "LF"][0]["sig"], st2["paper"]["items"]
+assert B.n3_extra(N3Run(), "CRXUSDT", 2.0, 4e5) == {}                                                             # біржа не відповіла — порожньо, без помилок
+# позицію, яку вже закрив інший потік, удруге не закриваємо і не пишемо
+class N3Race(N3Run):
+    def pub(self, path, **p):
+        if path == "/fapi/v1/klines" and "startTime" in p and st3["paper"]["items"]:
+            st3["paper"]["items"].clear()                                                                          # «інший потік» устиг першим
+        return N3Run.pub(self, path, **p)
+st3 = {"paper": {"items": [dict(rule="PS", s="PUMPUSDT", t_sig=NOW - 3 * H, t_last=NOW - 3 * H, state="open", entry=1.0, t_open=NOW - 3 * H, peak=1.0, sig={})], "seen": {}, "dl_init": True, "n3_day": time.strftime("%Y-%m-%d", time.gmtime())}}
+n1 = len(open(B.PAPER).read().splitlines()); B.n3_job(N3Race(), st3, lk, pm.append, scan_fn=lambda api: [], delay=0); assert len(open(B.PAPER).read().splitlines()) == n1 and not st3["paper"].get("n3_closed")
 json.loads(json.dumps(st)); print("паперові правила WS2 (CR, PS, LF): ок")
 
 
