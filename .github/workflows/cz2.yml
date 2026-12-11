@@ -1,0 +1,25 @@
+name: coinalyze-daily-history
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          COINALYZE_KEY: ${{ secrets.COINALYZE_KEY }}
+        run: python3 cz_collect.py
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/cz 2>/dev/null || exit 0
+          [ -n "$(ls -A)" ] || exit 0
+          git init -q -b bt-cz
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "cz"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-cz

@@ -15,12 +15,7 @@ def call(body):
         return e.code, None, e.read().decode()[:300]
 
 
-for sym, chain, addr in COINS:
-    for lt in ("all_holders", "exchange"):
-        st, cost, d = call({"chain": chain, "token_address": addr, "label_type": lt, "aggregate_by_entity": True, "pagination": {"page": 1, "per_page": 25}})
-        if st != 200:
-            print(sym, lt, "http", st, d); continue
-        rows = d.get("data") or []; own = [float(x.get("ownership_percentage") or 0) for x in rows]
-        print("%s %s: кредитів %s, рядків %d, частка топ-5 %.1f%%, топ-10 %.1f%%, усіх %d — %.1f%%" % (sym, lt, cost, len(rows), sum(own[:5]), sum(own[:10]), len(own), sum(own)))
-        for x in rows[:8]:
-            print("    %-38s %6.2f%%  зміна 7д %s  30д %s" % (str(x.get("address_label") or x.get("address"))[:38], float(x.get("ownership_percentage") or 0), x.get("balance_change_7d"), x.get("balance_change_30d")))
+st, cost, d = call({"chain": "bnb", "token_address": COINS[0][2], "label_type": "all_holders", "aggregate_by_entity": False, "pagination": {"page": 1, "per_page": 10}})
+print("http", st, "кредитів", cost)
+for x in (d.get("data") or [])[:10] if isinstance(d, dict) else [d]:
+    print(json.dumps(x, ensure_ascii=False)[:400])
