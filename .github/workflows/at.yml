@@ -1,0 +1,48 @@
+name: binance-aggtrades-by-size
+on:
+  workflow_dispatch:
+    inputs:
+      months:
+        description: "YYYY-MM..YYYY-MM"
+        default: "2024-11..2026-11"
+      daily:
+        description: "daily files from this date (empty = none)"
+        default: ""
+      tag:
+        description: "branch prefix"
+        default: "at"
+      syms:
+        description: "only these symbols (trial; shard 0 only)"
+        default: ""
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - env:
+          AT_SHARD: "${{ matrix.shard }}/20"
+          AT_MONTHS: "${{ inputs.months }}"
+          AT_DAILY: "${{ inputs.daily }}"
+          AT_SYMS: "${{ inputs.syms }}"
+        run: pip install -q numpy pyarrow && python at_collect.py
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/at 2>/dev/null || exit 0
+          [ -n "$(ls -A)" ] || exit 0
+          git init -q -b bt-${{ inputs.tag }}-${{ matrix.shard }}
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "at ${{ matrix.shard }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-${{ inputs.tag }}-${{ matrix.shard }}
