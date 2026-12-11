@@ -2,7 +2,8 @@
 """Записувач ринку: те, чого немає в безкоштовних архівах Binance.
 1) Стакан ф'ючерсів кожні 5 хвилин по всіх ліквідних USDT-монетах (стислі показники глибини і великі заявки).
 2) Потік ліквідацій (усі монети, наживо).
-Файли: <DATA>/book-РРРР-ММ-ДД.csv, liq-РРРР-ММ-ДД.csv. Завершені дні стискаються і викладаються в гілку bot-log (data/).
+3) Відкритий інтерес і ціна кожні 5 хвилин із власним часом заміру (PI3: в архіві Binance час заміру OI під підозрою).
+Файли: <DATA>/book-РРРР-ММ-ДД.csv, liq-РРРР-ММ-ДД.csv, oi-РРРР-ММ-ДД.csv. Завершені дні стискаються і викладаються в гілку bot-log (data/).
 Ключі біржі не використовує. Потрібен лише GH_TOKEN для викладання (без нього просто пише на диск)."""
 import asyncio, base64, gzip, json, os, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +19,7 @@ ME = os.path.abspath(__file__); ME_MTIME = os.path.getmtime(ME)
 MIN_QV = float(E("MIN_QV", "3000000"))
 EVERY = 300; OFFSET = 180            # раунди о xx:03, xx:08, ... (не збігаються зі сканом бота)
 KEEP_DAYS = 45
-ST = {"started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "book_rows": 0, "liq_rows": 0, "rounds": 0, "errors": [], "ws": None}
+ST = {"started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "book_rows": 0, "liq_rows": 0, "oi_rows": 0, "rounds": 0, "errors": [], "ws": None}
 LOCK = threading.Lock()
 
 
@@ -74,6 +75,31 @@ def book_row(sym, ts, d):
 
 BOOK_HEAD = "ts,sym,mid,spread_bp,bid05,bid1,bid2,bid_cov_pct,bw1_pct,bw1_usd,bw2_pct,bw2_usd,ask05,ask1,ask2,ask_cov_pct,aw1_pct,aw1_usd,aw2_pct,aw2_usd"
 LIQ_HEAD = "ts_ms,sym,side,qty,avg_price,usd"
+OI_HEAD = "ts_ms,sym,oi,oi_time_ms,price"
+HEADS = {"book": BOOK_HEAD, "liq": LIQ_HEAD, "oi": OI_HEAD}
+
+
+def oi_round(syms):
+    """OI по кожній монеті (час заміру — з відповіді біржі) і одразу після — ціни всіх монет одним запитом."""
+    def one(s):
+        try:
+            time.sleep(0.03)
+            d = get("/fapi/v1/openInterest?symbol=%s" % s, 5)
+            return [int(time.time() * 1000), s, d["openInterest"], d.get("time", "")]
+        except urllib.error.HTTPError as e:
+            if e.code in (418, 429):
+                raise
+            return None
+        except Exception:  # noqa: BLE001
+            return None
+    with ThreadPoolExecutor(4) as ex:
+        rows = [r for r in ex.map(one, syms) if r]
+    try:
+        px = {t["symbol"]: t["price"] for t in get("/fapi/v1/ticker/price", 10)}
+    except Exception:  # noqa: BLE001
+        px = {}
+    rows = [r + [px.get(r[1], "")] for r in rows]
+    append("oi", rows); ST["oi_rows"] += len(rows); ST["last_oi"] = [int(time.time()), len(rows), len(syms)]
 
 
 def book_round(syms):
@@ -177,7 +203,7 @@ def publish():
             if d >= today:
                 continue
             if not os.path.exists(p + ".sent"):
-                head = (BOOK_HEAD if f.startswith("book") else LIQ_HEAD) + "\n"
+                head = HEADS.get(f.split("-")[0], LIQ_HEAD) + "\n"
                 with LOCK:
                     raw = gzip.compress((head + open(p).read()).encode(), 9)
                 gh_put("data/" + f + ".gz", raw); open(p + ".sent", "w").close(); log("викладено", f, len(raw))
@@ -206,6 +232,12 @@ def main():
         try:
             if time.time() - t_syms > 3600 or not syms:
                 syms = symbols(); t_syms = time.time(); log("монет:", len(syms))
+            try:
+                oi_round(syms)                                              # спершу OI (кілька секунд), потім стакан
+            except urllib.error.HTTPError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                err("oi: %s %s" % (type(e).__name__, str(e)[:100]))
             book_round(syms)
         except urllib.error.HTTPError as e:
             err("book: HTTP %s — пауза 10 хв" % e.code); time.sleep(600)
