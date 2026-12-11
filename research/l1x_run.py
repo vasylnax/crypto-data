@@ -1,64 +1,66 @@
-"""Лонг L1: інші пороги OI/кап і стакан (питання користувача 10.12.2026; описово, після багатьох переглядів)."""
-import glob, math, os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+"""L1X (HYPOTHESES.md 11.12.2026): продовження L1 після 30 діб, якщо сигнал ще діє. ST_SUP=cg3 WS2_OUT=/tmp/ws3 python3 research/l1x_run.py"""
+import os, sys, warnings; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); warnings.filterwarnings('ignore')
 import numpy as np, pandas as pd
-import bth_lib as L, trap_run as TP
-from search_run import DIRS, T_Y2, T_L, SKIP
-from tt_run import TRADFI
-from pm_run import supply_map
-from oml_run import long_out
-src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'liq_run.py')).read()
-exec("W=168; LEV=(10,25,50)\n" + src.split("W=168; LEV=(10,25,50)")[1].split("def first(")[0])
-TH = (0.05, 0.1, 0.15, 0.2, 0.3, 0.5)
+import st_lib as S, l1a_run as A
+
+ST, TP, H0, MAXT = .30, 1.0, 720, 3
+
+
+def leg(h, l, c, P, i, e, end):
+    """Від години i (рівні стопа й тейка від ціни e) до end: (причина, індекс виходу, ціна виходу)."""
+    for j in range(i + 1, end + 1):
+        if l[j] > 0 and l[j] <= e * (1 - ST):
+            return 'стоп', j, e * (1 - ST)
+        if h[j] > 0 and h[j] >= e * (1 + TP):
+            return 'тейк', j, e * (1 + TP)
+    return 'час', end, c[end]
 
 
 def main():
-    D = {}; last = {}
-    for d, yi in DIRS:
-        for fn in sorted(glob.glob(d + '/*.npz')):
-            s = os.path.basename(fn)[:-4]
-            if s in SKIP or s in TRADFI:
+    H = A.load(); m = A.mask(H, om=0.4); E = A.ev_bot(H, m); names = S.all_names(); sig = {ci: set(g.t.values.tolist()) for ci, g in H[m].groupby('ci')}; rows = []
+    for ci, g in E.groupby('ci'):
+        df = S.load_st(names[ci]); df = df.loc[:df.c.last_valid_index()]; h, l, c = (df[x].values.astype(float) for x in ('h', 'l', 'c')); P = np.cumsum(np.nan_to_num(df.fr.values)); t0 = int(df.index[0]); n = len(c)
+        for t in g.t.values:
+            i = int(t) - t0
+            if i + H0 * MAXT + 2 >= n or not (c[i] > 0):
                 continue
-            try:
-                df = L.load(fn)
-            except Exception:  # noqa: BLE001
-                continue
-            ix = pd.RangeIndex(int(df.index.min()), int(df.index.max()) + 1); df = df.reindex(ix); df['fr'] = df.fr.fillna(0.0)
-            if df.c.notna().sum() < 24 * 30:
-                continue
-            D[(s, yi)] = df
-            if yi == 2:
-                cc = df.c.dropna(); last[s] = float(cc.iloc[-1]) if len(cc) else None
-    SUP = supply_map(last); rows = []
-    for (s, yi), df in D.items():
-        if s not in SUP:
-            continue
-        lo, hi = {0: (0, T_Y2), 1: (T_Y2, T_L), 2: (T_L, 10 ** 9)}[yi]
-        t = df.index.values; c = df.c; qv24 = df.qv.rolling(24).sum().values; om = (df.oi / SUP[s]).values
-        ok = (t >= lo) & (t < hi) & (qv24 >= 3e6) & np.isfinite(c.values) & (t <= t.max() - 340)
-        if not (ok & (np.nan_to_num(om) >= min(TH))).any():
-            continue
-        lo90 = (c / df.l.rolling(2160, min_periods=1500).min() - 1).values; mp = TP.feats(s, yi)['maxpump90'].reindex(df.index).values
-        up, dn = liq(df); ratio = up / (dn + 1e-9)
-        h, l, cv, fr = (df[k].values.astype(np.float64) for k in ('h', 'l', 'c', 'fr'))
-        for th in TH:
-            free = -1
-            for i in np.flatnonzero(ok & (np.nan_to_num(om) >= th)):
-                if i < free:
-                    continue
-                free = i + 168
-                rows.append(dict(th=th, s=s, yi=yi, t=int(t[i]), om=om[i], lo=lo90[i], mp=mp[i], liq=ratio[i], f=df.flast.values[i] * 100,
-                                 oiusd=df.oi.values[i] * c.values[i], r=long_out(h, l, cv, fr, i, 0.3, 1.0, 336)))
-    X = pd.DataFrame(rows); X = X[X.yi >= 1].copy()
-    mid = X[X.yi == 2].t.median(); X['p'] = np.where(X.yi == 1, 1, np.where(X.t < mid, 2, 3))
-    X.to_pickle('/tmp/l1x.pkl')
-    print('ПОРІГ OI / капіталізація (стоп 30 / тейк 100% / 14 діб; П1 = 11.2024–10.2025, П2/П3 — половини останнього року)')
-    for th in TH:
-        Y = X[X.th == th]; A = Y[(Y.lo >= 0.865) & (Y.mp <= 0.895)]; AL = A[A.liq > 0.39]
-        for lab, Z in (('усі події', Y), ('кандидат A', A), ('A + карта ліквідацій', AL)):
-            v = Z.r.dropna().sort_values()
-            print('  >= %-5s %-22s %5d угод (%4.1f/тижд.): %+6.1f%% | П1 %+6.1f%% | П2 %+6.1f%% | П3 %+6.1f%% | без 5 найкращих %+5.1f%%'
-                  % (th, lab, len(v), len(v) / 104, v.mean() * 100, *(Z.r[Z.p == p].mean() * 100 for p in (1, 2, 3)), v.iloc[:-5].mean() * 100 if len(v) > 10 else np.nan))
+            e = c[i]; why, j, px = leg(h, l, c, P, i, e, i + H0); fa = -(P[j] - P[i + 1]); rA = px / e - 1 - S.COST - (S.SLIP if why == 'стоп' else 0) + fa
+            rec = dict(ci=ci, t=int(t), whyA=why, rA=rA, r30=px / e - 1, on=False, rB=rA, rC=rA, dB=(j - i) / 24, ext=np.nan, extd=0.0)
+            if why == 'час':
+                # B: тримати далі, поки сигнал діє в годину закінчення строку
+                k = i + H0; whyB = 'час'; jB = k; pxB = c[k]; terms = 1; on = (int(t) + H0) in sig.get(ci, ()); rec['on'] = on
+                while on and terms < MAXT:
+                    whyB, jB, pxB = leg(h, l, c, P, k, e, k + H0); terms += 1
+                    if whyB != 'час':
+                        break
+                    k = jB; on = (t0 + k) in sig.get(ci, ())
+                if rec['on']:
+                    rec['rB'] = pxB / e - 1 - S.COST - (S.SLIP if whyB == 'стоп' else 0) - (P[jB] - P[i + 1]); rec['dB'] = (jB - i) / 24
+                    rec['ext'] = (pxB - c[i + H0]) / e - (S.SLIP if whyB == 'стоп' else 0) - (P[jB] - P[i + H0]); rec['extd'] = (jB - i - H0) / 24
+                    # C: закрити й відкрити заново з новими рівнями
+                    k = i + H0; tot = rA; terms = 1; on = True
+                    while on and terms < MAXT:
+                        e2 = c[k]; w2, j2, p2 = leg(h, l, c, P, k, e2, k + H0); tot += (p2 / e2 - 1 - S.COST - (S.SLIP if w2 == 'стоп' else 0) - (P[j2] - P[k + 1])) * (e2 / e) ** 0; terms += 1
+                        if w2 != 'час':
+                            break
+                        k = j2; on = (t0 + k) in sig.get(ci, ())
+                    rec['rC'] = tot
+            rows.append(rec)
+    R = pd.DataFrame(rows); R['te'] = R.t >= S.T_L; print('угод L1 (0.40) із запасом 90 діб даних: %d (навчання %d, останній рік %d); вихід A: %s' % (len(R), (~R.te).sum(), R.te.sum(), R.whyA.value_counts().to_dict()))
+    T = R[R.whyA == 'час']; print('дожили до 30 діб: %d (%.0f%%); з них у мінусі на 30-й день %d, у плюсі %d; сигнал ще діє в %d (%.0f%%)' % (len(T), len(T) / len(R) * 100, (T.r30 < 0).sum(), (T.r30 >= 0).sum(), T.on.sum(), T.on.mean() * 100))
+    fresh = R.rA.mean() / (R.dB[R.whyA != 'час'].sum() + 30 * (R.whyA == 'час').sum()) * len(R)
+    for lab, q in (('усі продовжені', T[T.on]), ('  на 30-й день у мінусі', T[T.on & (T.r30 < 0)]), ('  на 30-й день у плюсі', T[T.on & (T.r30 >= 0)]), ('сигнал уже не діє (закрито, як зараз)', T[~T.on])):
+        a = q[~q.te]; b = q[q.te]
+        if lab.startswith('сигнал'):
+            print('%-36s n %3d / %3d | результат за 30 діб %+6.2f / %+6.2f%% | що було б далі за 30 діб — не рахую (умова не діє)' % (lab, len(a), len(b), a.rA.mean() * 100, b.rA.mean() * 100)); continue
+        d = q.rB - q.rA; w = pd.DataFrame({'v': d - d.mean(), 'g': q.t // 168}).groupby('g').v.sum().values; t = d.mean() / max(np.sqrt((w ** 2).sum()) / max(len(d), 1), 1e-12) if len(d) > 5 else np.nan
+        print('%-36s n %3d / %3d | A (закрити) %+6.2f / %+6.2f%% | B (тримати) %+6.2f / %+6.2f%% | C (перезайти) %+6.2f / %+6.2f%% | саме продовження %+6.2f / %+6.2f%% за %.0f діб (на добу %+.3f / %+.3f%%) | t різниці B−A %+.1f | у продовженні: стопів %.0f%%, тейків %.0f%%' % (
+            lab, len(a), len(b), a.rA.mean() * 100, b.rA.mean() * 100, a.rB.mean() * 100, b.rB.mean() * 100, a.rC.mean() * 100, b.rC.mean() * 100, a.ext.mean() * 100, b.ext.mean() * 100, q.extd.mean(),
+            a.ext.sum() / max(a.extd.sum(), 1) * 100, b.ext.sum() / max(b.extd.sum(), 1) * 100, t, (q.rB - q.r30 < -.25).mean() * 100 if len(q) else 0, (q.rB > .95).mean() * 100 if len(q) else 0))
+    print('для порівняння: нова угода L1 у середньому %+.2f%% за угоду, на добу в позиції %+.3f%%' % (R.rA.mean() * 100, fresh * 100))
+    print('усі угоди разом: A %+.2f%% / %+.2f%% на угоду | B %+.2f%% / %+.2f%% | C %+.2f%% / %+.2f%%' % (R[~R.te].rA.mean() * 100, R[R.te].rA.mean() * 100, R[~R.te].rB.mean() * 100, R[R.te].rB.mean() * 100, R[~R.te].rC.mean() * 100, R[R.te].rC.mean() * 100))
+    R.to_pickle('/tmp/ws3/l1x.pkl')
 
 
 if __name__ == '__main__':
-    main()
+    assert S.CG3; main()
