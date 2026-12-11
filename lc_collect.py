@@ -62,26 +62,35 @@ F = ("interactions", "posts_created", "posts_active", "contributors_active", "co
      "circulating_supply", "market_cap", "market_dominance", "close")
 
 
+def save_parts(name, res, per):
+    """Частинами по per монет: файл за рік на всі монети важить понад 100 МБ, а GitHub таких не приймає (11.12.2026: саме так утрачено перший збір)."""
+    ks = sorted(res)
+    for k in range(0, max(len(ks), 1), per):
+        save("%s_%d" % (name, k // per), {x: res[x] for x in ks[k:k + per]})
+
+
 def hourx():
     """Спроба взяти погодинні ряди за 365 діб (окремий файл lc_hourx → гілка bt-lchx). Якщо перші 5 монет дають не більше 90 діб — зупиняється, щоб не палити квоту."""
-    hour(days=365, name="lc_hourx", probe=5)
+    hour(days=365, name="lc_hourx", probe=5, per=100)
 
 
-def hour(days=90, name="lc_hour", probe=0):
+def hour(days=90, name="lc_hour", probe=0, per=0):
     """Погодинні ряди за останні 90 діб (скільки віддасть план) для монет, уже зіставлених у lc_hist (/tmp/lc_ids.json.gz, гілка bt-lc). Вихід lc_hour.json.gz → гілка bt-lch."""
     ids = {s: v["id"] for s, v in json.load(gzip.open("/tmp/lc_ids.json.gz", "rt")).items()}; now = int(time.time()); res = {}
     try:
         for n, (s, cid) in enumerate(sorted(ids.items())):
+            if LOG["429"] >= 20:
+                print("денний ліміт запитів — зупиняюсь, зібране збережено", flush=True); break
             if probe and n == probe and max((len(v["t"]) for v in res.values()), default=0) <= 2200:
                 print("план віддає не більше 90 діб погодинних даних — зупиняюсь", flush=True); break
             d = get("/coins/%s/time-series/v2" % cid, bucket="hour", start=now - days * 86400, end=now); rows = (d or {}).get("data") or []
             if rows:
                 res[s] = {"id": cid, "f": list(F), "t": [r["time"] for r in rows], "v": [[(float(r[k]) if r.get(k) is not None else None) for k in F] for r in rows]}
             if n % 40 == 39:
-                save(name, res); print(n + 1, "із", len(ids), "з рядами", len(res), "годин у останньому", len(rows), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
+                (save_parts(name, res, per) if per else save(name, res)); print(n + 1, "із", len(ids), "з рядами", len(res), "годин у останньому", len(rows), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
     except RuntimeError:
         print("стеля запитів на запуск", flush=True)
-    save(name, res); print("готово:", len(res), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
+    (save_parts(name, res, per) if per else save(name, res)); print("готово:", len(res), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
 
 
 def run():
