@@ -345,3 +345,25 @@ r = json.loads(_gz.decompress(puts["bybit_oi/AAAUSDT.json.gz"])); assert len(r["
 assert json.loads(_gz.decompress(puts["bybit_oi/ZZZUSDT.json.gz"]))["oi"] == [] and "bybit_oi/_done.json" in puts
 n0 = len(calls); assert A.bybit_oi_job(fetch=_fetch, put=lambda n, raw: puts.__setitem__(n, raw), pause=0) == 0 and len(calls) == n0 + 1   # повторно нічого не качає
 print("агент: завантаження OI з Bybit: ок")
+
+# ---- разове завантаження монет, які є лише на Bybit: відбір (немає на Binance, не стейбл), сторінки, продовження
+A.BYBIT_ONLY = os.path.join(_d, "only.json"); json.dump({"id": "o1", "start": 0, "end": 2500 * 3600_000, "max": 5}, open(A.BYBIT_ONLY, "w")); calls2 = []
+def _f2(url, p):
+    calls2.append(url)
+    if url.endswith("/instruments-info"):
+        mk = lambda b, **kw: dict(dict(symbol=b + "USDT", baseCoin=b, quoteCoin="USDT", contractType="LinearPerpetual", status="Trading", launchTime="0"), **kw)
+        return {"result": {"list": [mk("ONLY"), mk("1000PEPE"), mk("USDC"), mk("OLD", status="Closed"), mk("LATE", launchTime=str(2400 * 3600_000))], "nextPageCursor": ""}}
+    if url.endswith("/exchangeInfo"): return {"symbols": [{"baseAsset": "1000PEPE", "quoteAsset": "USDT"}, {"baseAsset": "BTC", "quoteAsset": "USDT"}]}
+    if url.endswith("/tickers"): return {"result": {"list": [{"symbol": "ONLYUSDT", "turnover24h": "5"}, {"symbol": "LATEUSDT", "turnover24h": "9"}]}}
+    a, b = (p.get("start", p.get("startTime")), p.get("end", p.get("endTime"))); hs = [h for h in range(2500, 0, -1) if a <= h * 3600_000 <= b][:p["limit"]]
+    if url.endswith("/kline"): return {"result": {"list": [[str(h * 3600_000), "1", "1.2", "0.9", "1.1", "10", "11"] for h in hs]}}
+    if url.endswith("/open-interest"): return {"result": {"list": [{"timestamp": str(h * 3600_000), "openInterest": str(100 + h)} for h in hs]}}
+    if url.endswith("/funding/history"): return {"result": {"list": [{"fundingRateTimestamp": str(h * 3600_000), "fundingRate": "0.0001"} for h in hs if h % 8 == 0]}}
+    return {"result": {"list": [{"timestamp": str(h * 3600_000), "buyRatio": "0.6", "sellRatio": "0.4"} for h in hs]}}
+puts2 = {}
+assert A.bybit_only_job(fetch=_f2, put=lambda n, raw: puts2.__setitem__(n, raw), pause=0) == 2, list(puts2)
+assert set(puts2) == {"bybit_only/ONLYUSDT.json.gz", "bybit_only/LATEUSDT.json.gz", "bybit_only/_done.json"}, list(puts2)       # PEPE є на Binance, USDC — стейбл, OLD не торгується
+r = json.loads(_gz.decompress(puts2["bybit_only/ONLYUSDT.json.gz"])); assert len(r["t"]) == 2500 and r["t"][0] == 1 and r["t"][-1] == 2500 and len(r["oi"]) == 2500 and len(r["ls"]) == 2500 and len(r["fr"]) == 312 and r["c"][0] == 1.1, (len(r["t"]), len(r["oi"]), len(r["fr"]))
+r2 = json.loads(_gz.decompress(puts2["bybit_only/LATEUSDT.json.gz"])); assert r2["t"][0] == 2400 and len(r2["t"]) == 101, (r2["t"][:2], len(r2["t"]))     # історія з дати лістингу
+n0 = len(calls2); assert A.bybit_only_job(fetch=_f2, put=lambda n, raw: puts2.__setitem__(n, raw), pause=0) == 0 and len(calls2) == n0                 # завершене завдання більше нічого не питає
+print("агент: завантаження монет лише з Bybit: ок")

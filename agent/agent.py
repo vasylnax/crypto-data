@@ -1081,6 +1081,8 @@ def main():
         threading.Thread(target=hl_loop, daemon=True).start()
     if E("AGENT_BYBIT_OI", "1") != "0" and os.path.exists(BYBIT_OI_LIST):
         threading.Thread(target=bybit_oi_loop, daemon=True).start()
+    if E("AGENT_BYBIT_ONLY", "1") != "0" and os.path.exists(BYBIT_ONLY):
+        threading.Thread(target=bybit_only_loop, daemon=True).start()
     st = load_state(); mt = os.path.getmtime(__file__); t_news = t_tick = 0.0; sensor = Sensor(); sensor.seen.update(st.get("sensor_seen") or {}); sensor.start(); told = None   # пам'ять сенсора переживає перезапуск
     tg("🧠 Агент v1 запущено (паперовий режим). Трейдери: %s; сортування: %s; межа витрат на API $%.0f на добу. Розбирає: %s." % (
         ", ".join(short(t) + (" (лише: %s)" % ", ".join(sorted(ONLY[t])) if t in ONLY else "") for t in TRADERS), short(TRIAGE), BUDGET,
@@ -1307,6 +1309,100 @@ def bybit_oi_job(fetch=None, put=None, pause=0.15, now_ms=None):
             json.dump(done, f)
         log("bybit OI: завдання завершено")
     return n
+
+
+BYBIT_ONLY = os.path.join(HERE, "bybit_only.json")
+_NORM = lambda b: b.lstrip("0123456789").upper() or b.upper()          # 1000PEPE, 10000SATS, 1000000MOG → PEPE, SATS, MOG
+_BSTABLE = {"USDC", "USDE", "FDUSD", "TUSD", "DAI", "USDD", "PYUSD", "BUSD", "USD1", "EUR", "USDT"}
+
+
+def _pages(fetch, url, p, key, ts, start, end, limit, pause):
+    """Усі сторінки назад у часі від end до start; ts(x) — час рядка в мс."""
+    out = {}; e = end
+    while e > start:
+        time.sleep(pause)
+        try:
+            L = (fetch(url, dict(p, **{key[0]: start, key[1]: e, "limit": limit})).get("result") or {}).get("list") or []
+        except Exception as ex:  # noqa: BLE001
+            log("bybit only %s: %s" % (p.get("symbol"), str(ex)[:100])); time.sleep(5); L = []
+        new = [x for x in L if ts(x) not in out and start <= ts(x) <= e]
+        if not new:
+            break
+        for x in new:
+            out[ts(x)] = x
+        e = min(ts(x) for x in new) - 1
+    return [out[k] for k in sorted(out)]
+
+
+def bybit_only_job(fetch=None, put=None, pause=0.12):
+    """Разове завдання (запит користувача 11.12.2026: «може є монети Bybit, яких немає на Binance, і в них краща статистика»):
+    безстрокові USDT-контракти Bybit, яких немає на ф'ючерсах Binance → погодинні свічки, OI, фандинг і лонг/шорт рахунків від job["start"]
+    -> botlog/bybit_only/<монета>.json.gz. Лише публічні дані, без ключів. Продовжує з місця зупинки."""
+    fetch = fetch or (lambda url, p: http_json(url, p, timeout=20)); put = put or gh_put
+    try:
+        job = json.load(open(BYBIT_ONLY))
+    except Exception:  # noqa: BLE001
+        return 0
+    donef = os.path.join(SDIR, "bybit_only_done.json")
+    try:
+        done = json.load(open(donef))
+    except Exception:  # noqa: BLE001
+        done = {}
+    if done.get("_job") != job.get("id"):
+        done = {"_job": job.get("id")}
+    if done.get("_reported"):
+        return 0
+    B = "https://api.bybit.com/v5/market"
+    try:
+        ins = []; cur = ""
+        for _ in range(10):
+            r = fetch(B + "/instruments-info", dict({"category": "linear", "limit": 1000}, **({"cursor": cur} if cur else {})))["result"]; ins += r.get("list") or []; cur = r.get("nextPageCursor") or ""
+            if not cur:
+                break
+        bn = {_NORM(x["baseAsset"]) for x in fetch(FAPI + "/fapi/v1/exchangeInfo", {})["symbols"] if x.get("quoteAsset") == "USDT"}
+        tick = {x["symbol"]: float(x.get("turnover24h") or 0) for x in fetch(B + "/tickers", {"category": "linear"})["result"]["list"]}
+    except Exception as e:  # noqa: BLE001
+        log("bybit only: немає списків: %s" % str(e)[:120]); return 0
+    syms = [x for x in ins if x.get("quoteCoin") == "USDT" and x.get("contractType") == "LinearPerpetual" and x.get("status") == "Trading"
+            and _NORM(x.get("baseCoin", "")) not in bn and _NORM(x.get("baseCoin", "")) not in _BSTABLE]
+    syms = sorted(syms, key=lambda x: -tick.get(x["symbol"], 0))[:int(job.get("max", 220))]; n = 0
+    for x in syms:
+        s = x["symbol"]
+        if s in done:
+            continue
+        st = max(int(job["start"]), int(x.get("launchTime") or 0)); en = int(job["end"]); q = {"category": "linear", "symbol": s}
+        k = _pages(fetch, B + "/kline", dict(q, interval="60"), ("start", "end"), lambda r: int(r[0]), st, en, 1000, pause)
+        oi = _pages(fetch, B + "/open-interest", dict(q, intervalTime="1h"), ("startTime", "endTime"), lambda r: int(r["timestamp"]), st, en, 200, pause)
+        fr = _pages(fetch, B + "/funding/history", q, ("startTime", "endTime"), lambda r: int(r["fundingRateTimestamp"]), st, en, 200, pause)
+        ls = _pages(fetch, B + "/account-ratio", dict(q, period="1h"), ("startTime", "endTime"), lambda r: int(r["timestamp"]), st, en, 500, pause)
+        g6 = lambda v: float("%.6g" % float(v))
+        rec = {"s": s, "base": x.get("baseCoin"), "launch": int(x.get("launchTime") or 0), "turn24": tick.get(s, 0), "t": [int(r[0]) // 3600_000 for r in k],
+               "o": [g6(r[1]) for r in k], "h": [g6(r[2]) for r in k], "l": [g6(r[3]) for r in k], "c": [g6(r[4]) for r in k], "q": [round(float(r[6])) for r in k],
+               "oi": [[int(r["timestamp"]) // 3600_000, g6(r["openInterest"])] for r in oi], "fr": [[int(r["fundingRateTimestamp"]) // 60_000, float(r["fundingRate"])] for r in fr],
+               "ls": [[int(r["timestamp"]) // 3600_000, float(r["buyRatio"])] for r in ls]}
+        try:
+            put("bybit_only/%s.json.gz" % s, gzip.compress(json.dumps(rec, separators=(",", ":")).encode()))
+        except Exception as e:  # noqa: BLE001
+            log("bybit only %s: не вдалось викласти: %s" % (s, str(e)[:100])); continue
+        done[s] = len(k); n += 1
+        with open(donef, "w") as f:
+            json.dump(done, f)
+        if n % 10 == 0:
+            log("bybit only: %d монет готово (усього %d з %d)" % (n, len(done) - 1, len(syms)))
+    if all(x["symbol"] in done for x in syms):
+        put("bybit_only/_done.json", json.dumps({"job": job.get("id"), "symbols": [x["symbol"] for x in syms], "bybit_total": len(ins), "hours": {k: v for k, v in done.items() if not k.startswith("_")}}).encode())
+        done["_reported"] = True
+        with open(donef, "w") as f:
+            json.dump(done, f)
+        log("bybit only: завдання завершено, монет %d" % len(syms))
+    return n
+
+
+def bybit_only_loop():
+    try:
+        bybit_only_job()
+    except Exception as e:  # noqa: BLE001
+        log("bybit only: %s" % str(e)[:160])
 
 
 def bybit_oi_loop():
