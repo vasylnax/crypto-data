@@ -94,6 +94,40 @@ def dilution():
         except Exception as e:  # noqa: BLE001
             log("розмивання: файл не отримано", type(e).__name__, str(e)[:80])
     return DIL["g"] if DIL["g"] is not None and now() - DIL["t"] <= 72 * 3600_000 else None
+UNL_URL = E("UNL_URL", "https://raw.githubusercontent.com/vasylnax/crypto-data/bt-unlf/unl_next.json")   # оновлює workflow unlock-feed раз на добу
+UNLF = {"chk": 0, "ev": []}
+UNL_MIN = 0.10      # правило UN: розблокування понад 10% від уже розблокованої кількості
+
+
+def unlocks(fetch=None):
+    """Найближчі розблокування [{s, day, pct, cat}] із файла unl_next.json (оновлення не частіше ніж раз на 3 год). Файла немає чи він старший за 4 доби — порожньо."""
+    if fetch or now() - UNLF["chk"] > 3 * 3600_000:
+        UNLF["chk"] = now()
+        try:
+            if fetch:
+                d = fetch()
+            else:
+                with urllib.request.urlopen(urllib.request.Request(UNL_URL, headers={"User-Agent": "altbot"}), timeout=15) as r:
+                    d = json.loads(r.read().decode())
+            UNLF["ev"] = (d.get("ev") or []) if now() - int(d.get("updated") or 0) <= 96 * 3600_000 else []
+        except Exception as e:  # noqa: BLE001
+            log("розблокування: файл не отримано", type(e).__name__, str(e)[:80])
+    return UNLF["ev"]
+
+
+def unl_starts(fetch=None):
+    """Правило UN (папір): шорт за 7 діб до разового розблокування > 10% (вхід у перші 6 год доби D−6, тобто одразу після закриття дня D−7), вихід через 10 діб (закриття D+3).
+    Викликати ПІСЛЯ upbit_starts (той очищає UPB). Потрібен ф'ючерс старший за 30 діб."""
+    t = now()
+    for e in unlocks(fetch):
+        try:
+            s, t_in, pct = e["s"], (int(e["day"]) - 6 * 86400) * 1000, float(e["pct"])
+        except Exception:  # noqa: BLE001
+            continue
+        if pct >= UNL_MIN and 0 <= t - t_in < 6 * 3600_000 and s in ALLF and ALLF[s][1] < t - 30 * 86400_000:
+            UPB.append((s, ALLF[s][0], round(pct * 100, 1), "UN"))
+
+
 N3_NAMES = {"CR": "шорт «натовп у лонгах»", "PS": "шорт «серійний памп, який продають на споті»", "LF": "лонг «малий OI + підвищений фандинг»"}
 SCAN = {}           # дані останнього скану для паперових правил N3: syms, tick, info, dk
 N3T = [None]        # фоновий потік N3
@@ -599,6 +633,7 @@ PAPER_RULES = {
     "UP": {"side": -1, "stop": 0.15, "tp": 0.15, "trail": 0, "hold": 24, "fee": 0.0025},  # старт торгів KRW-пари на Upbit: шорт ф'ючерсу (HYPOTHESES.md, 09.12.2026; фандинг у результат не входить)
     "BH": {"side": -1, "stop": 0.15, "tp": 0.15, "trail": 0, "hold": 24, "fee": 0.0025},  # те саме для Bithumb (ефект удвічі слабший: +1.5…1.8% проти +2.7…2.9%)
     "SL": {"side": -1, "stop": 0.50, "tp": 0, "trail": 0, "hold": 168, "fee": 0.0025, "slip": 0.003},  # старт спот-торгів на Binance для монети з ф'ючерсом: шорт через 1 год, 7 діб (HYPOTHESES.md, SL, 11.12.2026; фандинг додається при закритті)
+    "UN": {"side": -1, "stop": 0.30, "tp": 0, "trail": 0, "hold": 240, "fee": 0.0025, "slip": 0.003},  # шорт за 7 діб до розблокування > 10%, вихід через 3 доби після (HYPOTHESES.md, UNL, 10.12.2026; фандинг додається при закритті)
     "SD": {"side": 1, "stop": 0.10, "trail": 0.25, "hold": 168, "fee": 0.001},         # серійна: лімітка -5% від ціни сигналу, чекати 24 год
     "SB": {"side": 1, "stop": 0.15, "trail": 0.30, "hold": 168, "fee": 0.001},         # серійна: пробій максимуму 72 год +1%, чекати 24 год
     # WS2 / N3 (11.12.2026): комісія 0.25%, на стопі ще 0.3%, фандинг додається окремо (pnl_f_pct)
@@ -821,7 +856,7 @@ def paper_signals(st):
         if 24 * 3600_000 <= t - ob < 30 * 3600_000:
             add("NL", s, state="open", entry=px, t_open=t, peak=px)
     for s, px, late, rule in UPB:
-        add(rule, s, state="open", entry=px, t_open=t, peak=px, sig={"spot_late_min" if rule == "SL" else "upbit_late_min": late})
+        add(rule, s, state="open", entry=px, t_open=t, peak=px, sig={{"SL": "spot_late_min", "UN": "unlock_pct"}.get(rule, "upbit_late_min"): late})
     for w in WATCH:
         if w.get("delist") or not w.get("serial"):
             continue
@@ -875,7 +910,7 @@ def paper_step(it, candles, t_now):
 def paper_run(api, st, tg):
     """Раз на годину після скану: нові заявки + супровід. Помилки тут не зачіпають живу торгівлю."""
     try:
-        upbit_starts(st); spot_starts(st); new = paper_signals(st); pp = st["paper"]; t = now()
+        upbit_starts(st); spot_starts(st); unl_starts(); new = paper_signals(st); pp = st["paper"]; t = now()
         for it in list(pp["items"]):
             if it["rule"] in N3_RULES:                                 # правила N3 веде фоновий потік n3_job
                 continue
@@ -885,7 +920,7 @@ def paper_run(api, st, tg):
                 except Exception:  # noqa: BLE001
                     k = []
                 rec = paper_step(it, [(int(x[0]), float(x[2]), float(x[3]), float(x[4])) for x in k if int(x[6]) < t], t)
-                if rec and it["rule"] == "SL":                         # тижневий шорт: фандинг помітний (на історії близько −3% за 7 діб) — додаємо до результату
+                if rec and it["rule"] in ("SL", "UN"):                         # тижневий шорт: фандинг помітний (на історії близько −3% за 7 діб) — додаємо до результату
                     try:
                         fr = api.pub("/fapi/v1/fundingRate", symbol=it["s"], startTime=rec["t_open"], endTime=rec["t_close"], limit=1000)
                         rec["fund_pct"] = round(sum(float(x["fundingRate"]) for x in fr) * 100, 2); rec["pnl_pct"] = round(rec["pnl_pct"] + rec["fund_pct"], 2)
@@ -897,7 +932,7 @@ def paper_run(api, st, tg):
                     tg("📝 Папір %s %s закрито: %+.1f%% (%s)" % (rec["rule"], rec["s"], rec["pnl_pct"], rec["reason"]))
             if it["state"] in ("closed", "expired"):
                 pp["items"].remove(it)
-        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій", "NL": "шорт нового лістингу (+24 год)", "UP": "шорт після старту торгів на Upbit", "SL": "шорт після старту споту на Binance (+1 год)", "BH": "шорт після старту торгів на Bithumb"}
+        names = {"DL": "шорт після делістингу", "SD": "лонг лімітка -5%", "SB": "лонг на пробій", "NL": "шорт нового лістингу (+24 год)", "UP": "шорт після старту торгів на Upbit", "SL": "шорт після старту споту на Binance (+1 год)", "UN": "шорт за 7 діб до розблокування", "BH": "шорт після старту торгів на Bithumb"}
         for it in new:
             if it["state"] == "open":
                 tg("📝 Папір (без грошей): %s %s по %s, стоп %d%%" % (names[it["rule"]], it["s"], it["entry"], PAPER_RULES[it["rule"]]["stop"] * 100))

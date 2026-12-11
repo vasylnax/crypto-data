@@ -1,0 +1,33 @@
+name: unlock-feed
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: unlfeed
+  cancel-in-progress: false
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: git fetch -q origin bt-cg3 && git show FETCH_HEAD:cg3_hist.json.gz > /tmp/cg3_hist.json.gz
+      - env:
+          UNL_OUT: /tmp/unl
+        run: python unl_feed.py
+      - name: Publish
+        run: |
+          test -s /tmp/unlf/unl_next.json
+          cd /tmp/unlf
+          git init -q -b bt-unlf
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "unlocks $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-unlf

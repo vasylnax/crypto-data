@@ -5,6 +5,7 @@ import bot as B
 B.upbit_get = lambda path, base=None: None            # тести в мережу не ходять
 B.bithumb_get = lambda path: None
 B.bspot_get = lambda path: None
+B.UNL_URL = "http://127.0.0.1:9/none"            # файл розблокувань у тестах недоступний
 
 class Fake:
     def __init__(self): self.px = {}; self.orders = {}; self.pos = {}; self.prot = {}; self.net = {}; self.n = 0; self.fail_protect = False; self.log = []; self.done = set()
@@ -356,6 +357,22 @@ it = dict(rule="SL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T
 r = B.paper_step(it, mkc([(1.30, 0.40, 0.5), (1.51, 0.5, 1.2)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 50.55) < 1e-6, r    # тейку немає; стоп 50% + витрати 0.25% + 0.3%
 it = dict(rule="SL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
 r = B.paper_step(it, mkc([(1.05, 0.80, 0.9)] * 170), B.now()); assert r and r["reason"] == "час" and abs(r["pnl_pct"] - 9.75) < 1e-6 and 167 * 3600_000 <= r["t_close"] - T <= 169 * 3600_000, r
+# UN: шорт за 7 діб до розблокування > 10% (папір)
+B.UPB[:] = []; d0 = B.now() // 86400_000 * 86400; young = B.now() - 5 * 86400_000; old90 = B.now() - 90 * 86400_000; B.ALLF.update({"LLLUSDT": (3.0, old90), "MMMUSDT": (2.0, old90), "NNNUSDT": (1.0, young), "OOOUSDT": (1.5, old90), "PPPUSDT": (2.5, old90)})
+feed = lambda upd=None: lambda: {"updated": upd or B.now(), "ev": [{"s": "LLLUSDT", "day": d0 + 6 * 86400, "pct": 0.25, "cat": "insiders"}, {"s": "MMMUSDT", "day": d0 + 6 * 86400, "pct": 0.07, "cat": "x"},
+                                                                  {"s": "NNNUSDT", "day": d0 + 6 * 86400, "pct": 0.5, "cat": "x"}, {"s": "OOOUSDT", "day": d0 + 8 * 86400, "pct": 0.3, "cat": "x"},
+                                                                  {"s": "PPPUSDT", "day": d0 + 5 * 86400, "pct": 0.3, "cat": "x"}, {"s": "ZZZZUSDT", "day": d0 + 6 * 86400, "pct": 0.4, "cat": "x"}, {"bad": 1}]}
+real_now = B.now; B.now = lambda: d0 * 1000 + 2 * 3600_000                                                                                   # друга година доби D−6
+B.unl_starts(feed()); assert B.UPB == [("LLLUSDT", 3.0, 25.0, "UN")], B.UPB     # MMM: менше 10%; NNN: ф'ючерс молодий; OOO: ще рано; PPP: день входу минув; ZZZZ: ф'ючерсу немає
+new = B.paper_signals(st); assert [(x["rule"], x["s"], x["state"], x["sig"]) for x in new] == [("UN", "LLLUSDT", "open", {"unlock_pct": 25.0})], new
+B.UPB[:] = []; B.now = lambda: d0 * 1000 + 7 * 3600_000; B.unl_starts(feed()); assert B.UPB == []                                            # після перших 6 год доби не входимо
+B.now = lambda: d0 * 1000 + 2 * 3600_000; B.unl_starts(feed(d0 * 1000 - 5 * 86400_000)); assert B.UPB == []                                  # файл старший за 4 доби — подій немає
+def boom(): raise OSError("x")
+B.unl_starts(boom); assert B.UPB == []; B.now = real_now                                                                                      # файл недоступний — нічого не ламається
+it = dict(rule="UN", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.31, 0.9, 1.2)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 30.55) < 1e-6, r
+it = dict(rule="UN", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.05, 0.85, 0.9)] * 245), B.now()); assert r and r["reason"] == "час" and 239 * 3600_000 <= r["t_close"] - T <= 241 * 3600_000, r
 B.UPB[:] = []; json.loads(json.dumps(st))
 print("паперовий облік старту на Upbit і Bithumb: ок")
 
