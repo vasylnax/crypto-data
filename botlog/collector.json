@@ -1,46 +1,47 @@
 {
  "started": "2026-12-11T08:13:37Z",
- "book_rows": 12624,
- "liq_rows": 10585,
- "oi_rows": 12622,
- "rounds": 61,
+ "book_rows": 15107,
+ "liq_rows": 12451,
+ "oi_rows": 15114,
+ "rounds": 73,
  "errors": [
   "09:59:12 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
   "10:05:38 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
-  "10:18:58 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received"
+  "10:18:58 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
+  "13:32:34 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received"
  ],
- "ws": "wss://fstream.binance.com/market/stream?streams=!forceOrder@arr",
+ "ws": "wss://fstream.binance.com/market/ws/!forceOrder@arr",
  "last_oi": [
-  1796995094,
-  211,
-  213
+  1796998694,
+  206,
+  208
  ],
  "last_round": [
-  1796995094,
-  211,
-  213
+  1796998694,
+  206,
+  208
  ],
- "updated": "2026-12-11T13:18:35Z",
+ "updated": "2026-12-11T14:18:35Z",
  "files": {
   "book-2026-12-07.csv": 144799,
   "book-2026-12-08.csv": 8173755,
   "book-2026-12-09.csv": 7999263,
   "book-2026-12-10.csv": 8438435,
-  "book-2026-12-11.csv": 4195785,
+  "book-2026-12-11.csv": 4519762,
   "liq-2026-12-08.csv": 920411,
   "liq-2026-12-09.csv": 2021207,
   "liq-2026-12-10.csv": 1712670,
-  "liq-2026-12-11.csv": 1261271,
-  "oi-2026-12-11.csv": 713475
+  "liq-2026-12-11.csv": 1351399,
+  "oi-2026-12-11.csv": 854315
  },
  "book_tail": [
-  "1796995094,ZETAUSDT,0.02802,7.14,29142,64205,135715,3.57,-3.212,13491,-3.141,12737,35777,64883,127939,3.57,3.39,12322,3.426,10596\n",
-  "1796995094,ZKUSDT,0.0059185,1.69,47383,98216,178180,1.7,-1.259,7809,-1.428,7183,35996,86839,143874,2.29,1.867,13639,2.171,11774\n",
-  "1796995094,ZROUSDT,0.64295,1.56,108906,189784,280322,1.55,-0.91,30206,-0.443,17940,120934,219405,364473,1.63,0.692,32644,1.345,30903\n"
+  "1796998694,ZETAUSDT,0.027555,3.63,57992,120207,188367,3.61,-2.014,26006,-0.345,17047,31873,85918,162533,3.61,3.393,17226,0.708,14789\n",
+  "1796998694,ZKUSDT,0.005958,3.36,42501,90372,176099,1.73,-1.343,10465,-1.46,9040,42587,82180,137378,2.37,2.367,15764,1.829,8728\n",
+  "1796998694,ZROUSDT,0.6448,3.1,71105,157549,251086,1.57,-0.791,30147,-1.551,7344,95013,200471,323952,1.6,1.427,40318,0.62,30486\n"
  ],
  "liq_tail": [
-  "1796995112149,ATUSDT,BUY,3465.0,0.144913,502.1\n",
-  "1796995113136,BTWUSDT,SELL,74.0,3.9857,294.9\n",
-  "1796995113276,LTCUSDT,BUY,0.731,37.37,27.3\n"
+  "1796998711199,BTCUSDT,BUY,0.002,46637.2,93.3\n",
+  "1796998713710,BEATUSDT,BUY,3106.0,0.0433519,134.7\n",
+  "1796998714128,PREDICTUSDT,SELL,7.0,0.719,5.0\n"
  ]
 }
