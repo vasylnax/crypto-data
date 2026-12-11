@@ -1,0 +1,44 @@
+name: telegram-public
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe або run"
+        default: "probe"
+      channels:
+        description: "JSON-список каналів для run"
+        default: '["binance_announcements"]'
+permissions:
+  contents: write
+jobs:
+  probe:
+    if: ${{ github.event.inputs.mode != 'run' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tg_collect.py probe
+      - name: Publish
+        if: always()
+        run: |
+          cd /tmp/tg && git init -q -b bt-tg-probe && git config user.name "crypto-data-bot" && git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "tg probe" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-tg-probe
+  run:
+    if: ${{ github.event.inputs.mode == 'run' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        ch: ${{ fromJson(github.event.inputs.channels) }}
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          TG_CH: ${{ matrix.ch }}
+        run: python3 tg_collect.py run
+      - name: Publish
+        if: always()
+        run: |
+          cd /tmp/tg && git init -q -b "bt-tg-${{ matrix.ch }}" && git config user.name "crypto-data-bot" && git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "tg ${{ matrix.ch }}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "bt-tg-${{ matrix.ch }}"
