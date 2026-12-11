@@ -1,0 +1,35 @@
+name: supply-feed
+on:
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: supfeed
+  cancel-in-progress: false
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          git fetch -q origin bt-cg3 && git show FETCH_HEAD:cg3_hist.json.gz > /tmp/cg3_hist.json.gz
+          if git fetch -q origin bt-sup 2>/dev/null; then git show FETCH_HEAD:sup_hist.json.gz > /tmp/sup_hist.json.gz || true; fi
+      - env:
+          COINGECKO_KEY: ${{ secrets.COINGECKO_KEY }}
+        run: python sup_feed.py
+      - name: Publish
+        run: |
+          test -s /tmp/sup/sup90.json
+          cd /tmp/sup
+          git init -q -b bt-sup
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "supply $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-sup
