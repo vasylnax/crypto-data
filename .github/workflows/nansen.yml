@@ -1,0 +1,14 @@
+name: nansen-probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          NANSEN_KEY: ${{ secrets.NANSEN_KEY }}
+        run: python3 nansen_probe.py
