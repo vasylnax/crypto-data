@@ -8,6 +8,9 @@ on:
       sym:
         description: "монета для режиму token"
         default: "IOTX"
+      chains:
+        description: "мережі для режиму token через кому"
+        default: "ethereum"
   push:
     paths:
       - ark_request.txt
@@ -30,6 +33,7 @@ jobs:
           ARKHAM_KEY: ${{ secrets.ARKHAM_KEY }}
           ARK_SYM: ${{ github.event.inputs.sym || 'IOTX' }}
           ARK_MODE: ${{ github.event.inputs.mode }}
+          ARK_CHAINS: ${{ github.event.inputs.chains || 'ethereum' }}
         run: python ark_collect.py "${ARK_MODE:-$(head -1 ark_request.txt)}"
       - name: Publish to data branch
         if: always()

@@ -125,7 +125,9 @@ def run():
             if not tok:
                 miss.append(it["sym"]); continue
             fl = {}
-            for dep in tok["deployments"][:3]:
+            want = [x for x in os.environ.get("ARK_CHAINS", "ethereum").split(",") if x]                 # основна мережа першою: у SYN перші три розгортання — дрібні (менше 1% емісії)
+    deps = sorted([d for d in tok["deployments"] if d.get("chain") in want], key=lambda d: want.index(d["chain"])) or tok["deployments"][:2]
+    for dep in deps:
                 try:
                     v = get("/token/volume/%s/%s" % (dep["chain"], dep["address"]), timeLast="1100d", granularity="1d")
                     fl[dep["chain"]] = [[x["time"][:10], round(x.get("inUSD") or 0), round(x.get("outUSD") or 0)] for x in v]
@@ -160,7 +162,9 @@ def token():
     if not tok:
         res["err"] = "token not found"; save("token_" + sym, res); print("не знайдено"); return
     res["token"] = {k: tok.get(k) for k in ("id", "name", "symbol", "price", "deployments")}; print("token", json.dumps(res["token"])[:600], flush=True)
-    for dep in tok["deployments"][:3]:
+    want = [x for x in os.environ.get("ARK_CHAINS", "ethereum").split(",") if x]                 # основна мережа першою: у SYN перші три розгортання — дрібні (менше 1% емісії)
+    deps = sorted([d for d in tok["deployments"] if d.get("chain") in want], key=lambda d: want.index(d["chain"])) or tok["deployments"][:2]
+    for dep in deps:
         chain, addr = dep.get("chain"), dep.get("address")
         if not chain or not addr:
             continue
