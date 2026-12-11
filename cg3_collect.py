@@ -113,6 +113,35 @@ def probe2():
     json.dump(res, open(OUT + "/_probe2.json", "w"), ensure_ascii=False, indent=1)
 
 
+def probe3():
+    """11.12.2026: що ще є в плані Analyst, чого ми не брали — глибина спот-ринків, деривативи по всіх біржах, погодинний DEX, власники, емісія (FDV), увага."""
+    res = {}; now = int(time.time()); D = 86400; cid = os.environ.get("CG_COIN", "synapse-2"); addr = os.environ.get("CG_ADDR", "0x0f2d719407fdbeff09d87557abb7232601fd9f29")
+
+    def t(name, path, keep=None, **q):
+        d = get(path, **q); res[name] = (keep(d) if keep else shape(d)) if d is not None else "ERR " + LOG["last_err"]; print(name, json.dumps(res[name], ensure_ascii=False)[:1800], flush=True); return d
+    t("tickers_depth", "/coins/%s/tickers" % cid, depth="true", keep=lambda d: {"n": len(d.get("tickers", [])), "rows": [{k: x.get(k) for k in ("base", "target", "volume", "bid_ask_spread_percentage", "cost_to_move_up_usd", "cost_to_move_down_usd", "trust_score")} | {"ex": x["market"]["name"]} for x in d.get("tickers", [])[:12]]})
+    t("derivatives", "/derivatives", keep=lambda d: {"n": len(d), "keys": sorted(d[0]) if d else [], "syn": [x for x in d if str(x.get("index_id", "")).upper() == "SYN"][:12], "markets": len({x.get("market") for x in d})})
+    t("deriv_exchanges", "/derivatives/exchanges", per_page=100, keep=lambda d: {"n": len(d), "top": [(x.get("name"), x.get("open_interest_btc"), x.get("number_of_perpetual_pairs")) for x in d[:8]]})
+    t("markets_bulk", "/coins/markets", vs_currency="usd", ids="%s,pepe,arbitrum,iotex" % cid, keep=lambda d: [{k: x.get(k) for k in ("id", "market_cap", "fully_diluted_valuation", "circulating_supply", "total_supply", "max_supply", "market_cap_rank")} for x in d])
+    t("coin_full", "/coins/%s" % cid, localization="false", tickers="false", market_data="false", community_data="true", developer_data="true", sparkline="false",
+      keep=lambda d: {k: d.get(k) for k in ("watchlist_portfolio_users", "sentiment_votes_up_percentage", "sentiment_votes_down_percentage", "market_cap_rank", "community_data", "public_notice", "additional_notices", "status_updates", "genesis_date", "categories")})
+    t("supply_breakdown", "/coins/%s/supply_breakdown" % cid); t("circ_chart", "/coins/%s/circulating_supply_chart" % cid, days="30"); t("total_supply_chart", "/coins/%s/total_supply_chart" % cid, days="30")
+    t("mc_hourly_90d", "/coins/%s/market_chart" % cid, vs_currency="usd", days="90", keep=lambda d: {k: [len(v), v[:1], v[-1:]] for k, v in d.items()})
+    t("gainers", "/coins/top_gainers_losers", vs_currency="usd", duration="24h", keep=lambda d: {k: [(x.get("symbol"), round(x.get("usd_24h_change") or 0, 1)) for x in v[:6]] for k, v in d.items()})
+    t("trending", "/search/trending", keep=lambda d: [x["item"]["symbol"] for x in d.get("coins", [])]); t("new_coins", "/coins/list/new", keep=lambda d: {"n": len(d), "first": d[:2]})
+    base = "/onchain/networks/eth/tokens/%s" % addr
+    t("oc_info", base + "/info", keep=lambda d: (d.get("data") or {}).get("attributes"))
+    t("oc_top_holders", base + "/top_holders", holders="20"); t("oc_holders_chart_max", base + "/holders_chart", days="max", keep=lambda d: (lambda L: {"n": len(L), "first": L[:1], "last": L[-1:]})((((d.get("data") or {}).get("attributes") or {}).get("token_holders_list") or [])))
+    t("oc_pools", base + "/pools", keep=lambda d: [{k: (x.get("attributes") or {}).get(k) for k in ("name", "reserve_in_usd", "locked_liquidity_percentage", "pool_created_at")} | {"vol24": ((x.get("attributes") or {}).get("volume_usd") or {}).get("h24"), "tx24": ((x.get("attributes") or {}).get("transactions") or {}).get("h24")} for x in (d.get("data") or [])[:5]])
+    for tf, agg, back in (("hour", 1, 0), ("hour", 1, 400), ("hour", 1, 900), ("minute", 5, 0), ("minute", 5, 200)):
+        d = get(base + "/ohlcv/%s" % tf, aggregate=agg, limit=1000, **({"before_timestamp": now - back * D} if back else {})); L = (((d or {}).get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
+        res["oc_ohlcv_%s_%d" % (tf, back)] = {"n": len(L), "first": L[-1] if L else None, "last": L[0] if L else None, "err": "" if d else LOG["last_err"]}; print("oc_ohlcv", tf, back, res["oc_ohlcv_%s_%d" % (tf, back)], flush=True)
+    t("oc_trades_big", base + "/trades", trade_volume_in_usd_greater_than="2000", keep=lambda d: {"n": len(d.get("data") or []), "sample": [(x.get("attributes") or {}) for x in (d.get("data") or [])[:2]]})
+    t("ex_tickers_binance", "/exchanges/binance/tickers", coin_ids=cid, depth="true", keep=lambda d: [{k: x.get(k) for k in ("base", "target", "volume", "bid_ask_spread_percentage", "cost_to_move_up_usd", "cost_to_move_down_usd")} for x in d.get("tickers", [])[:4]])
+    t("key", "/key")
+    json.dump(res, open(OUT + "/_probe3.json", "w"), ensure_ascii=False, indent=1)
+
+
 def extra():
     """Додаткові історичні дані для знайдених монет (/tmp/cg3_hist.json.gz з гілки bt-cg3): категорії й контракти, денні обсяги на DEX, історія кількості власників,
     обсяги бірж (Upbit, Bithumb, Binance, …), індекс страху/жадібності, загальна капіталізація."""
@@ -222,5 +251,5 @@ def run():
 if __name__ == "__main__":
     if not KEY:
         print("COINGECKO_KEY не задано: додайте секрет у GitHub → Settings → Secrets and variables → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "probe2": probe2, "run": run, "extra": extra, "links": links}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "run": run, "extra": extra, "links": links, "probe3": probe3}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump(dict(LOG, finished=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())), open(OUT + "/_log.json", "w"))
