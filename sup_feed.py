@@ -7,6 +7,9 @@ KEY = os.environ.get("COINGECKO_KEY", ""); OUT = "/tmp/sup"; os.makedirs(OUT, ex
 BASE = "https://pro-api.coingecko.com/api/v3" if KEY else "https://api.coingecko.com/api/v3"
 
 
+MAXS = {}                                                                  # максимальна (або загальна) емісія — для частки в обігу (лише журнал, LF2)
+
+
 def markets(ids):
     out = {}
     for i in range(0, len(ids), 200):
@@ -16,7 +19,7 @@ def markets(ids):
                 with urllib.request.urlopen(urllib.request.Request(url, headers=dict({"Accept": "application/json", "User-Agent": "crypto-data"}, **({"x-cg-pro-api-key": KEY} if KEY else {}))), timeout=60) as r:
                     for x in json.loads(r.read()):
                         if x.get("circulating_supply"):
-                            out[x["id"]] = float(x["circulating_supply"])
+                            out[x["id"]] = float(x["circulating_supply"]); MAXS[x["id"]] = x.get("max_supply") or x.get("total_supply")
                 break
             except Exception as e:  # noqa: BLE001
                 print("markets", type(e).__name__, str(e)[:80], flush=True); time.sleep(30 + 30 * k)
@@ -60,7 +63,8 @@ def main():
         x = growth(h, today)
         if x is not None:
             g[s] = round(x, 4)
-    json.dump({"updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "t": int(time.time()), "day": today, "n": len(g), "fresh": sum(1 for s in ids if ids[s] in cur), "g": g}, open(OUT + "/sup90.json", "w"), separators=(",", ":"))
+    json.dump({"updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "t": int(time.time()), "day": today, "n": len(g), "fresh": sum(1 for s in ids if ids[s] in cur), "g": g,
+               "fl": {s: round(cur[i] / MAXS[i], 4) for s, i in ids.items() if i in cur and MAXS.get(i)}}, open(OUT + "/sup90.json", "w"), separators=(",", ":"))
     with gzip.open(OUT + "/sup_hist.json.gz", "wt") as f:
         json.dump(hist, f, separators=(",", ":"))
     big = sorted(g.items(), key=lambda x: -x[1])[:12]; print("монет із ростом за 90 діб:", len(g), "| свіжих значень:", len(cur), "| >= 10.9%:", sum(1 for x in g.values() if x >= 0.109), "| найбільші:", big, flush=True)

@@ -90,7 +90,7 @@ def dilution():
         try:
             with urllib.request.urlopen(urllib.request.Request(SUP_URL, headers={"User-Agent": "altbot"}), timeout=15) as r:
                 d = json.loads(r.read().decode())
-            DIL["g"], DIL["t"] = d.get("g") or {}, int(d.get("t") or 0) * 1000
+            DIL["g"], DIL["t"], DIL["fl"] = d.get("g") or {}, int(d.get("t") or 0) * 1000, d.get("fl") or {}
         except Exception as e:  # noqa: BLE001
             log("розмивання: файл не отримано", type(e).__name__, str(e)[:80])
     return DIL["g"] if DIL["g"] is not None and now() - DIL["t"] <= 72 * 3600_000 else None
@@ -920,7 +920,7 @@ def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2):
         _, v = call(lambda q: api.pub("/futures/data/openInterestHist", symbol=q, period="5m", limit=1), s)
         sup = float(v[-1].get("CMCCirculatingSupply") or 0) if v else 0.0
         if 0 < sup * px[s] <= N3["lf_cap"]:
-            out.append(("LF", s, px[s], {"oiusd": round(oiusd[s]), "cap": round(sup * px[s]), "fsum7": round(fs, 3), "dil90": (dilution() or {}).get(s)}))
+            out.append(("LF", s, px[s], {"oiusd": round(oiusd[s]), "cap": round(sup * px[s]), "fsum7": round(fs, 3), "dil90": (dilution() or {}).get(s), "float": (DIL.get("fl") or {}).get(s)}))
     # PS: серійний памп, який продають на споті, а топ-трейдери додають лонги
     spots = spot_set() if spots is None else spots
 
@@ -1168,7 +1168,7 @@ class Bot:
             entry = avg or g["px"]; last[s] = now(); g["taken"] = True; busy.add(s)
             p = {"s": s, "side": "L", "tags": ["LF"], "qty": filled, "entry": entry, "usd": round(filled * entry, 2), "t_sig": now(), "t_open": now(),
                  "tick": g["tick"], "step": g["step"], "hold_h": LF["hold_h"], "stop_pct": LF["stop"], "tp_pct": LF["tp"],
-                 "sig": {k: g.get(k) for k in ("px", "oiusd", "cap", "fsum7", "dil90")}}
+                 "sig": {k: g.get(k) for k in ("px", "oiusd", "cap", "fsum7", "dil90", "float")}}
             st["open"].append(p); self.protect(p); self.save(); st["dirty"] = True
             self.tg("🟩 Лонг LF %s відкрито по %s ($%.0f, без плеча): OI $%.1f млн, капіталізація $%.0f млн, фандинг за 7 діб %.2f%%. Стоп %s, тейк %s, до %d діб"
                     % (s, entry, p["usd"], (g.get("oiusd") or 0) / 1e6, (g.get("cap") or 0) / 1e6, g.get("fsum7") or 0, p.get("stop"), p.get("tp"), LF["hold_h"] // 24))
@@ -1407,7 +1407,7 @@ class Bot:
                 rec = {"s": p["s"], "side": p.get("side", "S"), "tags": p["tags"], "t_open": p["t_open"], "t_close": now(), "entry": p["entry"], "usd": p["usd"],
                        "net_usd": round(net, 4), "net_pct": round(net / p["usd"] * 100, 2) if p["usd"] else 0, "reason": p.get("closing", "стоп/тейк"), "mode": MODE,
                        "sig": {k: v for k, v in (p.get("sig") or {}).items() if k in ("f", "fint", "r24", "r168", "oi24", "oi6", "imb2", "a5v", "b5v", "full5", "om", "lo90r", "mp", "liq", "crowd", "dep2oi", "d180", "d365", "btc24",
-                                                                                     "p0", "lvl", "dur", "oi_sq", "oiusd", "cap", "fsum7", "dil90")},
+                                                                                     "p0", "lvl", "dur", "oi_sq", "oiusd", "cap", "fsum7", "dil90", "float")},
                        "dip": p.get("dip"), "fill_h": p.get("fill_h")}
                 with open(TRADES, "a") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
