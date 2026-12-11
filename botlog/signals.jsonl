@@ -262,3 +262,6 @@
 {"s": "ATUSDT", "px": 0.14886, "om": 0.507, "lo90r": 2.875, "mp": 0.239, "liq": 1.0, "imb2": 0.41, "dep2oi": 0.0248, "d180": -0.195, "d365": -0.27, "btc24": -0.0237, "crowd": 0.407, "taken": true, "skip": null, "tags": ["L1"], "t": 1796986900625, "mode": "live"}
 {"s": "TRUSTUSDT", "px": 0.08292, "om": 0.494, "lo90r": 1.296, "mp": 0.331, "liq": 99, "imb2": 1.43, "dep2oi": 0.0103, "d180": -0.054, "d365": -0.362, "btc24": -0.0237, "crowd": 1.132, "taken": null, "skip": "максимум лонгів L1", "tags": ["L1"], "t": 1796986900625, "mode": "live"}
 {"s": "ELSAUSDT", "px": 0.11782, "om": 0.408, "lo90r": 1.47, "mp": 0.875, "liq": 5.91, "imb2": 0.97, "dep2oi": 0.0095, "d180": -0.084, "d365": -0.542, "btc24": -0.0237, "crowd": 1.543, "taken": null, "skip": "максимум лонгів L1", "tags": ["L1"], "t": 1796986900625, "mode": "live"}
+{"oiusd": 2681384, "cap": 16046391, "fsum7": 0.355, "dil90": 0.0867, "s": "BSBUSDT", "px": 0.06249, "tags": ["LF"], "taken": true, "paper": true, "t": 1796987044808, "mode": "live"}
+{"s": "SQDUSDT", "px": 0.01417, "oiusd": 2659642, "cap": 17208676, "fsum7": 0.999, "dil90": 0.0112, "taken": true, "skip": null, "tags": ["LF"], "t": 1796987048833, "mode": "live"}
+{"s": "BSBUSDT", "px": 0.06249, "oiusd": 2681384, "cap": 16046391, "fsum7": 0.355, "dil90": 0.0867, "taken": true, "skip": null, "tags": ["LF"], "t": 1796987048833, "mode": "live"}
