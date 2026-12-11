@@ -1,0 +1,27 @@
+name: defillama-tvl
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: git fetch -q origin bt-cg3 && git show FETCH_HEAD:cg3_hist.json.gz > /tmp/cg3_hist.json.gz
+      - run: python tvl_collect.py
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/tvl
+          ls -la
+          git init -q -b bt-tvl
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "tvl $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-tvl

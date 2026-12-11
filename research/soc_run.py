@@ -1,5 +1,5 @@
 """SOC (HYPOTHESES.md 11.12.2026): погодинний сплеск соцактивності LunarCrush. Дані: гілка bt-lch → /tmp/lch/lc_hour.json.gz. ST_SUP=cg3 python3 research/soc_run.py"""
-import os, sys, gzip, json, warnings; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); warnings.filterwarnings('ignore')
+import os, sys, glob, gzip, json, warnings; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); warnings.filterwarnings('ignore')
 import numpy as np, pandas as pd
 import st_lib as S
 
@@ -7,7 +7,10 @@ HZ = (4, 24, 72)
 
 if __name__ == '__main__':
     assert S.CG3
-    L = json.load(gzip.open('/tmp/lch/lc_hour.json.gz', 'rt')); acc = {h: [] for h in HZ}; ev = []; tmin = min(v['t'][0] for v in L.values()) // 3600
+    L = {}
+    for p in (sorted(glob.glob('/tmp/lchx/lc_hourx_*.json.gz')) if os.environ.get('SOC_YEAR') else ['/tmp/lch/lc_hour.json.gz']):
+        L.update(json.load(gzip.open(p, 'rt')))
+    NEED = 200 if os.environ.get('SOC_YEAR') else 60; acc = {h: [] for h in HZ}; ev = []; tmin = min(v['t'][0] for v in L.values()) // 3600
     for s in S.all_names():
         df = S.load_st(s); df = df.loc[:df.c.last_valid_index()]
         if int(df.index[-1]) < tmin + 200:
@@ -45,7 +48,7 @@ if __name__ == '__main__':
             for h, thr in ((4, None), (24, .01), (72, .02)):
                 v = q['x%d' % h].dropna(); w = pd.DataFrame({'v': v - v.mean(), 'g': q.loc[v.index].t // 24}).groupby('g').v.sum().values; t = v.mean() / max(np.sqrt((w ** 2).sum()) / len(v), 1e-12); ma, mb = a['x%d' % h].mean(), b['x%d' % h].mean()
                 out += ' %d год: %+5.2f / %+5.2f%% (t %+.1f) |' % (h, ma * 100, mb * 100, t)
-                if thr and min(len(a), len(b)) >= 60 and ma * mb > 0 and min(abs(ma), abs(mb)) >= thr and abs(t) >= 3:
+                if thr and min(len(a), len(b)) >= NEED and ma * mb > 0 and min(abs(ma), abs(mb)) >= thr and abs(t) >= 3:
                     ok = True
             print(out + ('  ← ЗАРАХОВАНО' if ok else ''))
             if ok:
