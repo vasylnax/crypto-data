@@ -1,0 +1,32 @@
+name: funding-minutes
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pandas numpy
+      - env:
+          FCM_SHARD: "${{ matrix.shard }}/6"
+        run: python fcm_collect.py
+      - name: Publish
+        if: always()
+        run: |
+          cd /tmp/fcm
+          git init -q -b "bt-fcm-${{ matrix.shard }}"
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "funding minutes ${{ matrix.shard }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "bt-fcm-${{ matrix.shard }}"
