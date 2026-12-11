@@ -62,19 +62,26 @@ F = ("interactions", "posts_created", "posts_active", "contributors_active", "co
      "circulating_supply", "market_cap", "market_dominance", "close")
 
 
-def hour():
+def hourx():
+    """Спроба взяти погодинні ряди за 365 діб (окремий файл lc_hourx → гілка bt-lchx). Якщо перші 5 монет дають не більше 90 діб — зупиняється, щоб не палити квоту."""
+    hour(days=365, name="lc_hourx", probe=5)
+
+
+def hour(days=90, name="lc_hour", probe=0):
     """Погодинні ряди за останні 90 діб (скільки віддасть план) для монет, уже зіставлених у lc_hist (/tmp/lc_ids.json.gz, гілка bt-lc). Вихід lc_hour.json.gz → гілка bt-lch."""
     ids = {s: v["id"] for s, v in json.load(gzip.open("/tmp/lc_ids.json.gz", "rt")).items()}; now = int(time.time()); res = {}
     try:
         for n, (s, cid) in enumerate(sorted(ids.items())):
-            d = get("/coins/%s/time-series/v2" % cid, bucket="hour", start=now - 90 * 86400, end=now); rows = (d or {}).get("data") or []
+            if probe and n == probe and max((len(v["t"]) for v in res.values()), default=0) <= 2200:
+                print("план віддає не більше 90 діб погодинних даних — зупиняюсь", flush=True); break
+            d = get("/coins/%s/time-series/v2" % cid, bucket="hour", start=now - days * 86400, end=now); rows = (d or {}).get("data") or []
             if rows:
                 res[s] = {"id": cid, "f": list(F), "t": [r["time"] for r in rows], "v": [[(float(r[k]) if r.get(k) is not None else None) for k in F] for r in rows]}
             if n % 40 == 39:
-                save("lc_hour", res); print(n + 1, "із", len(ids), "з рядами", len(res), "годин у останньому", len(rows), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
+                save(name, res); print(n + 1, "із", len(ids), "з рядами", len(res), "годин у останньому", len(rows), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
     except RuntimeError:
         print("стеля запитів на запуск", flush=True)
-    save("lc_hour", res); print("готово:", len(res), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
+    save(name, res); print("готово:", len(res), {k: v for k, v in LOG.items() if k != "last_err"}, flush=True)
 
 
 def run():
@@ -122,5 +129,5 @@ def run():
 if __name__ == "__main__":
     if not KEY:
         print("LUNARCRUSH_KEY не задано: додайте секрет у GitHub → Settings → Secrets and variables → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "run": run, "hour": hour}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "run": run, "hour": hour, "hourx": hourx}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump(dict(LOG, finished=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())), open(OUT + "/_log.json", "w"))

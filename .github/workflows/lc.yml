@@ -28,7 +28,7 @@ jobs:
       - name: Publish to data branch
         if: always()
         env:
-          BR: ${{ github.event.inputs.mode == 'hour' && 'bt-lch' || (github.event.inputs.mode == 'run' && 'bt-lc' || 'bt-lcp') }}
+          BR: ${{ github.event.inputs.mode == 'hour' && 'bt-lch' || (github.event.inputs.mode == 'hourx' && 'bt-lchx' || (github.event.inputs.mode == 'run' && 'bt-lc' || 'bt-lcp')) }}
         run: |
           cd /tmp/lc
           git init -q -b "$BR"
