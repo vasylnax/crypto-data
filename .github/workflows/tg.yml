@@ -12,7 +12,7 @@ permissions:
   contents: write
 jobs:
   probe:
-    if: ${{ github.event.inputs.mode != 'run' }}
+    if: ${{ github.event.inputs.mode == 'probe' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -42,3 +42,25 @@ jobs:
         run: |
           cd /tmp/tg && git init -q -b "bt-tg-${{ matrix.ch }}" && git config user.name "crypto-data-bot" && git config user.email "actions@users.noreply.github.com"
           git add -A && git commit -q -m "tg ${{ matrix.ch }}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "bt-tg-${{ matrix.ch }}"
+  coins:
+    if: ${{ github.event.inputs.mode == 'coins' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git fetch -q origin bt-cg3l
+          git show FETCH_HEAD:x_links.json.gz > /tmp/x_links.json.gz
+      - env:
+          TG_SHARD: "${{ matrix.shard }}/12"
+        run: python3 tg_collect.py coins
+      - name: Publish
+        if: always()
+        run: |
+          cd /tmp/tg && git init -q -b "bt-tgc-${{ matrix.shard }}" && git config user.name "crypto-data-bot" && git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "tg coins ${{ matrix.shard }}" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "bt-tgc-${{ matrix.shard }}"

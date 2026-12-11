@@ -88,5 +88,32 @@ def run():
     print("готово", ch, "постів", len(rows), "сторінок", pages, LOG, flush=True)
 
 
+def coins():
+    """Офіційні канали монет (список — /tmp/x_links.json.gz із гілки bt-cg3l): по кожному каналу час, перегляди й довжина постів до 01.10.2023 (не більше TG_CAP сторінок).
+    Групи-чати через t.me/s не відкриваються — такі пропускаються. TG_SHARD=k/n."""
+    L = json.load(gzip.open("/tmp/x_links.json.gz", "rt")); k, nsh = (int(x) for x in os.environ.get("TG_SHARD", "0/1").split("/")); cap = int(os.environ.get("TG_CAP", "500"))
+    items = [(s, v["tg"]) for s, v in sorted(L.items()) if v.get("tg")]; items = [x for i, x in enumerate(items) if i % nsh == k]; res = {}; t0 = time.time()
+    for n, (s, ch) in enumerate(items):
+        ch = ch.strip().lstrip("@").split("/")[-1]; rows = {}; before = None; pages = 0; subs = None
+        while pages < cap:
+            p = get("https://t.me/s/%s%s" % (ch, "?before=%d" % before if before else "")); m = parse(p) if p else []
+            if p and subs is None:
+                g = re.search(r'<span class="counter_value">([^<]+)</span>\s*<span class="counter_type">subscribers', p); subs = g.group(1) if g else ""
+            if not m:
+                break
+            for x in m:
+                rows[x[0]] = [x[0], x[1], x[2], len(x[3])]
+            pages += 1; lo = min(x[0] for x in m); tmin = min((x[1] for x in m if x[1]), default="9")
+            if tmin < T0 or lo <= 1 or lo == before:
+                break
+            before = lo
+        res[s] = {"ch": ch, "subs": subs, "posts": sorted(rows.values())}
+        if n % 10 == 9 or n == len(items) - 1:
+            with gzip.open("%s/coins_%d.json.gz" % (OUT, k), "wt") as f:
+                json.dump(res, f, separators=(",", ":"))
+            print(n + 1, "із", len(items), s, ch, "постів", len(rows), "| каналів із постами", sum(1 for v in res.values() if v["posts"]), LOG, round(time.time() - t0), "с", flush=True)
+    json.dump(dict(LOG, shard=k, channels=len(items), with_posts=sum(1 for v in res.values() if v["posts"])), open(OUT + "/_log.json", "w"))
+
+
 if __name__ == "__main__":
-    {"probe": probe, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "run": run, "coins": coins}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
