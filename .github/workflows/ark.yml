@@ -1,6 +1,13 @@
 name: arkham
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "режим (порожньо — з ark_request.txt)"
+        default: ""
+      sym:
+        description: "монета для режиму token"
+        default: "IOTX"
   push:
     paths:
       - ark_request.txt
@@ -21,7 +28,9 @@ jobs:
       - name: Arkham
         env:
           ARKHAM_KEY: ${{ secrets.ARKHAM_KEY }}
-        run: python ark_collect.py $(head -1 ark_request.txt)
+          ARK_SYM: ${{ github.event.inputs.sym || 'IOTX' }}
+          ARK_MODE: ${{ github.event.inputs.mode }}
+        run: python ark_collect.py "${ARK_MODE:-$(head -1 ark_request.txt)}"
       - name: Publish to data branch
         if: always()
         run: |

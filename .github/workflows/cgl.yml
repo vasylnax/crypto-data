@@ -1,0 +1,38 @@
+name: coinglass
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe або coin"
+        default: "probe"
+      sym:
+        description: "монета для режиму coin"
+        default: "SYN"
+permissions:
+  contents: write
+concurrency:
+  group: cgl
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - env:
+          COINGLASS_KEY: ${{ secrets.COINGLASS_KEY }}
+          CGL_SYM: ${{ github.event.inputs.sym }}
+        run: python cgl_collect.py "${{ github.event.inputs.mode }}"
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/cgl
+          git init -q -b bt-cgl
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "coinglass $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-cgl
