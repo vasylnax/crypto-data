@@ -125,9 +125,7 @@ def run():
             if not tok:
                 miss.append(it["sym"]); continue
             fl = {}
-            want = [x for x in os.environ.get("ARK_CHAINS", "ethereum").split(",") if x]                 # основна мережа першою: у SYN перші три розгортання — дрібні (менше 1% емісії)
-    deps = sorted([d for d in tok["deployments"] if d.get("chain") in want], key=lambda d: want.index(d["chain"])) or tok["deployments"][:2]
-    for dep in deps:
+            for dep in tok["deployments"][:3]:
                 try:
                     v = get("/token/volume/%s/%s" % (dep["chain"], dep["address"]), timeLast="1100d", granularity="1d")
                     fl[dep["chain"]] = [[x["time"][:10], round(x.get("inUSD") or 0), round(x.get("outUSD") or 0)] for x in v]
