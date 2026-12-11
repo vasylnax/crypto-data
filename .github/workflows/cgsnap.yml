@@ -1,0 +1,41 @@
+name: coingecko-snapshot
+on:
+  schedule:
+    - cron: "23 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "1 — разом із власниками й пулами DEX"
+        default: "0"
+permissions:
+  contents: write
+concurrency:
+  group: cgsnap
+  cancel-in-progress: false
+jobs:
+  snap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          git fetch -q origin bt-cg3
+          git show FETCH_HEAD:cg3_hist.json.gz > /tmp/cg3_hist.json.gz
+          git fetch -q origin bt-cg3x && git show FETCH_HEAD:x_dex.json.gz > /tmp/x_dex.json.gz
+      - env:
+          COINGECKO_KEY: ${{ secrets.COINGECKO_KEY }}
+          CG_OUT: /tmp/cgsnap_new
+          CG_BUDGET: "4000"
+          CG_FULL: ${{ github.event.inputs.full }}
+        run: mkdir -p /tmp/cgsnap_new && python cg3_collect.py snap
+      - name: Append to data branch
+        run: |
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$URL" bt-cgsnap >/dev/null 2>&1; then git clone -q --depth 1 -b bt-cgsnap "$URL" /tmp/cgsnap; else mkdir -p /tmp/cgsnap && cd /tmp/cgsnap && git init -q -b bt-cgsnap && git remote add origin "$URL"; fi
+          cd /tmp/cgsnap && mkdir -p snap && cp -n /tmp/cgsnap_new/snap/*.json.gz snap/ 2>/dev/null || true
+          cp /tmp/cgsnap_new/_log.json . 2>/dev/null || true
+          git config user.name "crypto-data-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "snapshot $(date -u +%Y-%m-%dT%H:%MZ)" && git push -q origin bt-cgsnap

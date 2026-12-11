@@ -142,6 +142,84 @@ def probe3():
     json.dump(res, open(OUT + "/_probe3.json", "w"), ensure_ascii=False, indent=1)
 
 
+def dexh():
+    """Погодинні ціна й обсяг на DEX (головна мережа монети) від 01.10.2023. Вхід: /tmp/x_dex.json.gz (гілка bt-cg3x). CG_SHARD=k/n → dexh_k.json.gz: {монета: {net, addr, t, c, v}}."""
+    X = json.load(gzip.open("/tmp/x_dex.json.gz", "rt")); k, nsh = (int(x) for x in os.environ.get("CG_SHARD", "0/1").split("/")); syms = [s for i, s in enumerate(sorted(X)) if i % nsh == k]; res = {}; t0 = time.time()
+    for n, s in enumerate(syms):
+        best = None
+        for net, v in X[s].items():
+            vol = sum(float(r[2] or 0) for r in v.get("ohlcv") or [])
+            if v.get("addr") and (best is None or vol > best[0]):
+                best = (vol, net, v["addr"])
+        if not best or best[0] <= 0:
+            continue
+        _, net, addr = best; rows = {}; before = int(time.time())
+        for _ in range(40):
+            d = get("/onchain/networks/%s/tokens/%s/ohlcv/hour" % (net, addr), aggregate=1, limit=1000, before_timestamp=before)
+            L = (((d or {}).get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
+            if not L:
+                break
+            for r in L:
+                rows[int(r[0])] = (r[4], r[5])
+            lo = min(int(r[0]) for r in L)
+            if lo <= T0 or lo >= before:
+                break
+            before = lo
+        ts = sorted(x for x in rows if x >= T0)
+        if ts:
+            res[s] = {"net": net, "addr": addr, "t": ts, "c": [float("%.6g" % rows[x][0]) if rows[x][0] else 0 for x in ts], "v": [round(float(rows[x][1] or 0), 1) for x in ts]}
+        if n % 10 == 9 or n == len(syms) - 1:
+            with gzip.open("%s/dexh_%d.json.gz" % (OUT, k), "wt") as f:
+                json.dump(res, f, separators=(",", ":"))
+            print(n + 1, "із", len(syms), s, "годин", len(ts), "| монет із рядами", len(res), LOG, round(time.time() - t0), "с", flush=True)
+
+
+def snap():
+    """Знімок «на зараз»: глибина спот-ринків, деривативи по біржах, емісія, тренди; о 00–03 UTC ще топ-власники і головний пул DEX. Вхід: /tmp/cg3_hist.json.gz, /tmp/x_dex.json.gz."""
+    H = json.load(gzip.open("/tmp/cg3_hist.json.gz", "rt")); ids = {s: v["id"] for s, v in H.items() if not v.get("dead") and not v.get("inactive")}; now = int(time.time()); S = {"t": now, "depth": {}, "deriv": {}, "sup": {}}
+    idl = sorted(set(ids.values())); by = {}
+    for i in range(0, len(idl), 200):
+        for x in get("/coins/markets", vs_currency="usd", ids=",".join(idl[i:i + 200]), per_page=250) or []:
+            by[x["id"]] = [x.get("current_price"), x.get("market_cap"), x.get("circulating_supply"), x.get("total_supply"), x.get("max_supply"), x.get("total_volume")]
+    S["sup"] = {s: by[i] for s, i in ids.items() if i in by}
+    for n, (s, i) in enumerate(sorted(ids.items())):
+        d = get("/coins/%s/tickers" % i, depth="true", order="volume_desc")
+        tk = [x for x in (d or {}).get("tickers", []) if not x.get("is_stale") and not x.get("is_anomaly")]
+        if tk:
+            f = lambda x, q: round(float(x.get(q) or 0))
+            S["depth"][s] = {"n": len(tk), "up": sum(f(x, "cost_to_move_up_usd") for x in tk), "dn": sum(f(x, "cost_to_move_down_usd") for x in tk),
+                             "top": [[x["market"]["name"][:14], x.get("target"), round(float((x.get("converted_volume") or {}).get("usd") or 0)), round(float(x.get("bid_ask_spread_percentage") or 0), 3), f(x, "cost_to_move_up_usd"), f(x, "cost_to_move_down_usd")] for x in tk[:8]]}
+        if n % 100 == 99:
+            print("depth", n + 1, len(ids), LOG, flush=True)
+    for ex in (get("/derivatives/exchanges/list") or []):
+        nm = str(ex.get("name", "")).lower()
+        if any(q in nm for q in ("binance (futures)", "bybit (futures)", "okx (futures)", "gate (futures)", "hyperliquid", "bitget futures", "mexc (futures)", "kucoin futures", "bingx", "htx futures")):
+            d = get("/derivatives/exchanges/%s" % ex["id"], include_tickers="unexpired") or {}
+            S["deriv"][ex["id"]] = {str(x.get("base")): [round(float(x.get("open_interest_usd") or 0)), x.get("funding_rate"), round(float((x.get("converted_volume") or {}).get("usd") or 0))] for x in d.get("tickers", []) if x.get("contract_type") == "perpetual" and str(x.get("target", "")).upper() in ("USDT", "USD", "USDC")}
+    tr = get("/search/trending") or {}; S["trending"] = [x["item"].get("symbol") for x in tr.get("coins", [])]
+    g = get("/coins/top_gainers_losers", vs_currency="usd", duration="24h") or {}; S["gainers"] = [x.get("symbol") for x in g.get("top_gainers", [])]; S["losers"] = [x.get("symbol") for x in g.get("top_losers", [])]
+    if time.gmtime(now).tm_hour < 4 or os.environ.get("CG_FULL") == "1":
+        X = json.load(gzip.open("/tmp/x_dex.json.gz", "rt")); S["hold"] = {}; S["pool"] = {}
+        for n, (s, v) in enumerate(sorted(X.items())):
+            best = max(((sum(float(r[2] or 0) for r in q.get("ohlcv") or []), net, q.get("addr")) for net, q in v.items() if q.get("addr")), default=None)
+            if not best or best[0] <= 0:
+                continue
+            base = "/onchain/networks/%s/tokens/%s" % (best[1], best[2])
+            h = ((((get(base + "/top_holders", holders="20") or {}).get("data") or {}).get("attributes") or {}).get("holders")) or []
+            if h:
+                S["hold"][s] = [[str(x.get("address"))[:12], x.get("label"), x.get("percentage"), x.get("amount")] for x in h]
+            pl = (get(base + "/pools") or {}).get("data") or []
+            if pl:
+                a = pl[0].get("attributes") or {}; tx = (a.get("transactions") or {}).get("h24") or {}
+                S["pool"][s] = [a.get("name"), a.get("reserve_in_usd"), (a.get("volume_usd") or {}).get("h24"), tx.get("buys"), tx.get("sells"), tx.get("buyers"), tx.get("sellers"), sum(float((p.get("attributes") or {}).get("reserve_in_usd") or 0) for p in pl)]
+            if n % 100 == 99:
+                print("hold", n + 1, len(X), LOG, flush=True)
+    os.makedirs(OUT + "/snap", exist_ok=True)
+    with gzip.open("%s/snap/%s.json.gz" % (OUT, time.strftime("%Y%m%d_%H", time.gmtime(now))), "wt") as f:
+        json.dump(S, f, separators=(",", ":"), ensure_ascii=False)
+    print("знімок:", {k: len(v) for k, v in S.items() if isinstance(v, (dict, list))}, LOG, flush=True)
+
+
 def extra():
     """Додаткові історичні дані для знайдених монет (/tmp/cg3_hist.json.gz з гілки bt-cg3): категорії й контракти, денні обсяги на DEX, історія кількості власників,
     обсяги бірж (Upbit, Bithumb, Binance, …), індекс страху/жадібності, загальна капіталізація."""
@@ -251,5 +329,5 @@ def run():
 if __name__ == "__main__":
     if not KEY:
         print("COINGECKO_KEY не задано: додайте секрет у GitHub → Settings → Secrets and variables → Actions"); json.dump({"err": "no key"}, open(OUT + "/_probe.json", "w")); sys.exit(0)
-    {"probe": probe, "probe2": probe2, "run": run, "extra": extra, "links": links, "probe3": probe3}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "run": run, "extra": extra, "links": links, "probe3": probe3, "dexh": dexh, "snap": snap}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
     json.dump(dict(LOG, finished=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())), open(OUT + "/_log.json", "w"))
