@@ -7,6 +7,34 @@ import st_lib as S
 OUT = os.environ.get('WS2_OUT', '/tmp/ws2')
 QL, QH = (0.10, 0.20, 0.33), (0.67, 0.80, 0.90)
 MIN_N, MIN_Y, T_MIN, TOPK, BEAM = 150, 20, 3.0, 30, 150
+NEW = [x for x in os.environ.get('WS2_NEW', '').split(',') if x]      # нові ознаки (CGX, LC): /tmp/cgx/feat.pkl, /tmp/lc/feat.pkl; з WS2_NEW шукаю лише правила, де є хоча б одна з них
+SEL = os.environ.get('WS2_SEL', 'sel')
+NEWFN = {'fdom': "частка ф'ючерсу Binance в обсязі", 'vol_mc': 'обсяг / капіталізація', 'dexsh': 'частка DEX', 'dexchg': 'DEX-обсяг 7д / 30д', 'hold30': 'власники за 30 діб', 'meme': 'мем', 'ai': 'AI', 'depin': 'DePIN', 'l1l2': 'L1/L2',
+         'defi': 'DeFi', 'game': 'ігри', 'krsh': 'корейська частка 7д / 30д', 'fng': 'страх/жадібність', 'dfng': 'зміна страху/жадібності за 7 діб', 'soc_spike': 'сплеск взаємодій', 'post_spike': 'сплеск постів',
+         'auth_spike': 'сплеск нових авторів', 'soc7': 'взаємодії 7д / 30д', 'sent': 'настрій', 'dsent7': 'зміна настрою за 7 діб', 'hype': 'соцчастка / ринкова частка', 'spamsh': 'частка спаму', 'galaxy': 'galaxy score', 'altrank': 'alt rank'}
+
+
+def add_new(X, ci, t):
+    names = S.all_names(); FT = [pd.read_pickle(f) for f in ('/tmp/cgx/feat.pkl', '/tmp/lc/feat.pkl')]; d = (t // 24).astype(int)
+    for f in NEW:
+        X[f] = np.full(len(t), np.nan, np.float32)
+    o = np.argsort(ci, kind='stable'); cs = ci[o]; st = np.flatnonzero(np.r_[True, cs[1:] != cs[:-1]]); en = np.r_[st[1:], len(o)]
+    for a, b in zip(st, en):
+        ix = o[a:b]; s = names[int(cs[a])]
+        for F in FT:
+            T = F['coin'].get(s)
+            if T is None:
+                continue
+            for f in NEW:
+                if f in T:
+                    X[f][ix] = T[f].reindex(d[ix]).values
+    for F in FT:
+        for f in NEW:
+            if f in F['mkt']:
+                X[f] = F['mkt'][f].reindex(d).values.astype(np.float32)
+    for f in NEW:
+        if f not in S.FEAT:
+            S.FEAT.append(f); S.FN[f] = NEWFN.get(f, f)
 
 
 def load():
@@ -19,6 +47,8 @@ def load():
 
 def prep():
     X, OL, OS, ci, t = load(); full = np.isfinite(OL).all(1) & np.isfinite(OS).all(1)
+    if NEW:
+        add_new(X, ci, t)
     yr = np.where(t < S.T_Y2, 0, np.where(t < S.T_L, 1, 2)); tr = full & (yr < 2); te = full & (yr == 2)
     ut, tix = np.unique(t, return_inverse=True); nT = len(ut); base = {}
     for side, O in ((1, OL), (-1, OS)):
@@ -82,6 +112,8 @@ def search():
     MT = MK & tr[None, :]; days = {1: S.exit_days(1), -1: S.exit_days(-1)}; res = []; allp = {1: [], -1: []}; cnt = dict(eval=0, combos=0, passed=0)
 
     def ev(rule, m):
+        if NEW and not any(C[a][0] in NEW for a in rule):
+            return
         idx = np.flatnonzero(m)
         if len(idx) < MIN_N:
             return
@@ -145,7 +177,7 @@ def search():
         sel.append(r._asdict()); sets.append(idx); firstc[f0] = firstc.get(f0, 0) + 1
         if len(sel) >= TOPK:
             break
-    pickle.dump(dict(C=C, R=R, sel=sel, cnt=cnt), open(OUT + '/sel.pkl', 'wb'))
+    pickle.dump(dict(C=C, R=R, sel=sel, cnt=cnt), open(OUT + '/%s.pkl' % SEL, 'wb'))
     show(sel, C); print('готово', round(time.time() - t0), 'с')
 
 
@@ -162,7 +194,7 @@ def show(sel, C):
 
 
 def test():
-    P = pickle.load(open(OUT + '/sel.pkl', 'rb')); C, sel = P['C'], P['sel']; X, O, ci, t, yr, tr, te, tix, base = prep()
+    P = pickle.load(open(OUT + '/%s.pkl' % SEL, 'rb')); C, sel = P['C'], P['sel']; X, O, ci, t, yr, tr, te, tix, base = prep()
     tmid = int(np.median(np.unique(t[te]))); out = []
     print('перевірка: %s … %s, середина %s' % tuple(pd.to_datetime(np.array([t[te].min(), t[te].max(), tmid]) * 3600, unit='s').strftime('%d.%m.%Y')))
     for k, r in enumerate(sel):
@@ -180,7 +212,7 @@ def test():
               % (k + 1, 'ЛОНГ' if side > 0 else 'ШОРТ', rname(r['rule'], C), S.exit_names(side)[e], r['n'], r['m'] * 100, r['x'] * 100, r['tx'], n, st['wk'], st['m'] * 100, st['x'] * 100, st['tx'],
                  st['h1'] * 100, st['h2'] * 100, st['w5'] * 100, st['win'] * 100, 'ЗАРАХОВАНО' if ok else 'ні'))
     print('\nзараховано %d із %d' % (sum(o['ok'] for o in out), len(out)))
-    pickle.dump(out, open(OUT + '/test.pkl', 'wb'))
+    pickle.dump(out, open(OUT + '/%s.pkl' % ('test' if SEL == 'sel' else SEL + '_test'), 'wb'))
 
 
 if __name__ == '__main__':
