@@ -73,8 +73,9 @@ L1S = []            # сигнали лонгу L1 з останнього ск�
 N3 = {"on": E("N3", "1") == "1", "cool_h": 168,
       "cr_crowd": 2.873, "cr_oi": 12.6e6,                      # CR шорт: лонг/шорт рахунків >= 2.873 (74% рахунків у лонгу) і OI >= $12.6 млн
       "ps_dtop": 0.2069, "ps_snet": -0.042, "ps_pumps": 3,     # PS шорт: топ-трейдери за добу +0.2069, спот продають (<= -4.2% обігу), >= 3 ростів на +50% за 90 днів
-      "lf_oi": 3.454e6, "lf_cap": 102.3e6, "lf_fund": 0.287}   # LF лонг: OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%
-N3_RULES = ("CR", "PS", "LF")
+      "lf_oi": 3.454e6, "lf_cap": 102.3e6, "lf_fund": 0.287,   # LF лонг: OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%
+      "ta_lo": 0.5812, "ta_top": 3.171}                        # TA шорт (лише папір, NF-2 12.12.2026): ціна >= +58.12% над мінімумом 90 діб і лонг/шорт РАХУНКІВ топ-трейдерів >= 3.171
+N3_RULES = ("CR", "PS", "LF", "TA")
 # Лонг LF наживо на малі гроші (рішення користувача 11.12.2026 11:56, research/HYPOTHESES.md, розділ LFL): ті самі сигнали, що й паперовий LF
 # (OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%), вхід по ринку, стоп 50%, тейк +100% (лімітка), 30 діб, БЕЗ плеча
 # (за стопа 50% будь-яке плече ставить ліквідацію раніше за стоп). Вмикається лише командою /lf. Паперовий LF іде паралельно.
@@ -130,7 +131,7 @@ def unl_starts(fetch=None):
             UPB.append((s, ALLF[s][0], round(pct * 100, 1), "UN"))
 
 
-N3_NAMES = {"CR": "шорт «натовп у лонгах»", "PS": "шорт «серійний памп, який продають на споті»", "LF": "лонг «малий OI + підвищений фандинг»"}
+N3_NAMES = {"CR": "шорт «натовп у лонгах»", "PS": "шорт «серійний памп, який продають на споті»", "LF": "лонг «малий OI + підвищений фандинг»", "TA": "шорт «далеко над дном, топ-трейдери в лонгах»"}
 SCAN = {}           # дані останнього скану для паперових правил N3: syms, tick, info, dk
 N3T = [None]        # фоновий потік N3
 SPOT_URL = "https://api.binance.com"
@@ -644,6 +645,7 @@ PAPER_RULES = {
     "CR": {"side": -1, "stop": 0.50, "tp": 0.50, "trail": 0, "hold": 720, "fee": 0.0025, "slip": 0.003, "fund": True},
     "PS": {"side": -1, "stop": 0.50, "tp": 0.15, "trail": 0, "hold": 336, "fee": 0.0025, "slip": 0.003, "fund": True},
     "LF": {"side": 1, "stop": 0.50, "tp": 1.00, "trail": 0, "hold": 720, "fee": 0.0025, "slip": 0.003, "fund": True},
+    "TA": {"side": -1, "stop": 0.50, "tp": 0.15, "trail": 0, "hold": 720, "fee": 0.0025, "slip": 0.003, "fund": True},   # NF-2 / TA2 (12.12.2026): лише папір, рішення користувача 12.12.2026 00:29
 }
 
 
@@ -1044,6 +1046,16 @@ def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2):
             _, vv = call(lambda q: api.pub("/futures/data/openInterestHist", symbol=q, period="5m", limit=1), s)   # капіталізація — лише в журнал: на історії PS із кап. < $48 млн вибиває стопом утричі частіше (PSS, 11.12.2026)
             sup = float(vv[-1].get("CMCCirculatingSupply") or 0) if vv else 0.0
             out.append(("PS", s, px[s], {"dtop24": round(dv, 3), "snet24": round(sn, 4), "pumps": n, "oiusd": round(oiusd.get(s, 0)), "cap": round(sup * px[s]) if sup > 0 else None}))
+    # TA: монета далеко над мінімумом 90 діб, а серед рахунків топ-трейдерів лонгів утричі більше, ніж шортів (лише папір)
+    far = {}
+    for s in ok:
+        d = dk.get(s) or []; lows = [float(x[3]) for x in d]
+        if len(d) >= 62 and min(lows) > 0 and px[s] / min(lows) - 1 >= N3["ta_lo"]:
+            far[s] = px[s] / min(lows) - 1
+    with ThreadPoolExecutor(3) as ex:
+        for s, v in ex.map(lambda s: call(lambda q: float(api.pub("/futures/data/topLongShortAccountRatio", symbol=q, period="5m", limit=1)[-1]["longShortRatio"]), s), list(far)):
+            if v is not None and v >= N3["ta_top"]:
+                out.append(("TA", s, px[s], {"topacc": round(v, 3), "lo90": round(far[s], 3), "oiusd": round(oiusd.get(s, 0))}))
     if err[0]:
         log("N3: помилок запитів %d%s" % (err[0], " — скан обірвано" if err[0] >= 15 else ""))
     return out

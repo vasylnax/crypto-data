@@ -253,6 +253,23 @@ na = N3Api(); sg = B.n3_scan(na, sc, spots={"PUMP", "PUMP2", "MID", "BIG"}, spot
 assert sorted((r, s) for r, s, _, _ in sg) == [("CR", "BIGUSDT"), ("LF", "SMALLUSDT"), ("PS", "PUMPUSDT")], sg
 d3 = {r: g for r, s, _, g in sg}; assert d3["CR"]["crowd"] == 3.0 and abs(d3["LF"]["fsum7"] - 0.30) < 1e-6 and d3["LF"]["cap"] == 5e7 and d3["PS"]["pumps"] == 3 and d3["PS"]["snet24"] == -0.05 and d3["PS"]["cap"] == 9e7, d3
 assert not any(s == "DELUSDT" for _, s in na.calls) and ("/futures/data/topLongShortPositionRatio", "BIGUSDT") not in na.calls           # делістинг не чіпаємо; без «розмаху 90 днів» PS не перевіряємо
+# TA (лише папір, 12.12.2026): ціна >= +58.12% над мінімумом 90 діб і лонг/шорт рахунків топ-трейдерів >= 3.171
+class TAApi(N3Api):
+    OI = dict(N3Api.OI, FARUSDT=5e6, FAR2USDT=5e6, NEARUSDT=5e6); TOPACC = {"FARUSDT": 3.5, "FAR2USDT": 3.0}
+    def pub(self, path, **p):
+        if path.endswith("topLongShortAccountRatio"):
+            self.calls.append((path, p.get("symbol"))); return [{"longShortRatio": str(self.TOPACC[p["symbol"]]), "timestamp": NOW}]
+        return N3Api.pub(self, path, **p)
+names4 = names3 + ["FARUSDT", "FAR2USDT", "NEARUSDT"]; dkf = [[0, "1", "1", "0.6", "1"]] * 91; dkn = [[0, "1", "1", "0.7", "1"]] * 91
+sc4 = dict(syms=names4, tick={s: {"lastPrice": "1", "quoteVolume": "5000000"} for s in names4}, info={s: {"delist": s == "DELUSDT", "onboard": NOW - 100 * 86400_000} for s in names4},
+           dk=dict(sc["dk"], FARUSDT=dkf, FAR2USDT=dkf, NEARUSDT=dkn))
+ta = TAApi(); sg4 = B.n3_scan(ta, sc4, spots={"PUMP", "PUMP2", "MID", "BIG"}, spot_net=lambda s: {"PUMPUSDT": -0.05, "PUMP2USDT": -0.01}.get(s), pace=0)
+assert sorted((r, s) for r, s, _, _ in sg4) == [("CR", "BIGUSDT"), ("LF", "SMALLUSDT"), ("PS", "PUMPUSDT"), ("TA", "FARUSDT")], sg4
+g4 = [g for r, s, _, g in sg4 if r == "TA"][0]; assert g4["topacc"] == 3.5 and abs(g4["lo90"] - 0.667) < 1e-3 and g4["oiusd"] == 5e6, g4
+assert ("/futures/data/topLongShortAccountRatio", "NEARUSDT") not in ta.calls and ("/futures/data/topLongShortAccountRatio", "BIGUSDT") not in ta.calls     # без «далеко над дном» рахунки топів не запитуємо
+assert B.PAPER_RULES["TA"] == dict(B.PAPER_RULES["PS"], hold=720) and "TA" in B.N3_RULES and "TA" in B.N3_NAMES
+it4 = dict(rule="TA", s="FARUSDT", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0); r4 = B.paper_step(it4, [(T + H, 1.0, 0.84, 0.86)], T + 2 * H); assert r4 and r4["reason"].startswith("тейк") and abs(r4["pnl_pct"] - 14.75) < 0.01, r4
+it4 = dict(rule="TA", s="FARUSDT", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0); r4 = B.paper_step(it4, [(T + H, 1.51, 1.0, 1.4)], T + 2 * H); assert r4 and r4["reason"].startswith("стоп") and abs(r4["pnl_pct"] + 50.55) < 0.01, r4
 st = {"paper": {"items": [], "seen": {}, "dl_init": True}}; new = B.n3_add(st, sg); assert len(new) == 3 and all(x["state"] == "open" and x["entry"] == 1.0 for x in new)
 assert B.n3_add(st, sg) == [] and len(st["paper"]["items"]) == 3                                                # повторно — ні: позиція відкрита
 st["paper"]["items"].clear(); assert B.n3_add(st, sg) == []                                                     # і після закриття — пауза 7 діб
