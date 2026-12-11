@@ -911,7 +911,9 @@ def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2):
             return [float(x[4]) for x in k1 + k2 if int(x[6]) < t]
         _, c = call(closes, s); n = n3_pumps(c) if c else None
         if n is not None and n >= N3["ps_pumps"]:
-            out.append(("PS", s, px[s], {"dtop24": round(dv, 3), "snet24": round(sn, 4), "pumps": n, "oiusd": round(oiusd.get(s, 0))}))
+            _, vv = call(lambda q: api.pub("/futures/data/openInterestHist", symbol=q, period="5m", limit=1), s)   # капіталізація — лише в журнал: на історії PS із кап. < $48 млн вибиває стопом утричі частіше (PSS, 11.12.2026)
+            sup = float(vv[-1].get("CMCCirculatingSupply") or 0) if vv else 0.0
+            out.append(("PS", s, px[s], {"dtop24": round(dv, 3), "snet24": round(sn, 4), "pumps": n, "oiusd": round(oiusd.get(s, 0)), "cap": round(sup * px[s]) if sup > 0 else None}))
     if err[0]:
         log("N3: помилок запитів %d%s" % (err[0], " — скан обірвано" if err[0] >= 15 else ""))
     return out

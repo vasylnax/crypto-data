@@ -230,7 +230,7 @@ r = B.paper_step(it, mkc([(1.05, 0.9, 0.95)]), B.now()); assert r and r["reason"
 NOW = B.now(); H0 = NOW // H * H
 class N3Api:
     OI = {"BIGUSDT": 2e7, "BIG2USDT": 2e7, "SMALLUSDT": 2e6, "SMALL2USDT": 2e6, "SMALL3USDT": 2e6, "PUMPUSDT": 5e6, "PUMP2USDT": 5e6, "DELUSDT": 2e7, "MIDUSDT": 5e6}
-    CROWD = {"BIGUSDT": 3.0, "BIG2USDT": 2.5, "DELUSDT": 4.0}; FUND = {"SMALLUSDT": 0.30, "SMALL2USDT": 0.20, "SMALL3USDT": 0.40}; SUP = {"SMALLUSDT": 5e7, "SMALL3USDT": 2e8}
+    CROWD = {"BIGUSDT": 3.0, "BIG2USDT": 2.5, "DELUSDT": 4.0}; FUND = {"SMALLUSDT": 0.30, "SMALL2USDT": 0.20, "SMALL3USDT": 0.40}; SUP = {"SMALLUSDT": 5e7, "SMALL3USDT": 2e8, "PUMPUSDT": 9e7}
     DTOP = {"PUMPUSDT": 0.3, "PUMP2USDT": 0.3, "MIDUSDT": 0.1}
     def __init__(self): self.calls = []
     def pub(self, path, **p):
@@ -249,7 +249,7 @@ sc = dict(syms=names3, tick={s: {"lastPrice": "1", "quoteVolume": "5000000"} for
           info={s: {"delist": s == "DELUSDT", "onboard": NOW - 100 * 86400_000} for s in names3}, dk={s: (dkp if s.startswith("PUMP") or s == "MIDUSDT" else dkk) for s in names3})
 na = N3Api(); sg = B.n3_scan(na, sc, spots={"PUMP", "PUMP2", "MID", "BIG"}, spot_net=lambda s: {"PUMPUSDT": -0.05, "PUMP2USDT": -0.01}.get(s), pace=0)
 assert sorted((r, s) for r, s, _, _ in sg) == [("CR", "BIGUSDT"), ("LF", "SMALLUSDT"), ("PS", "PUMPUSDT")], sg
-d3 = {r: g for r, s, _, g in sg}; assert d3["CR"]["crowd"] == 3.0 and abs(d3["LF"]["fsum7"] - 0.30) < 1e-6 and d3["LF"]["cap"] == 5e7 and d3["PS"]["pumps"] == 3 and d3["PS"]["snet24"] == -0.05, d3
+d3 = {r: g for r, s, _, g in sg}; assert d3["CR"]["crowd"] == 3.0 and abs(d3["LF"]["fsum7"] - 0.30) < 1e-6 and d3["LF"]["cap"] == 5e7 and d3["PS"]["pumps"] == 3 and d3["PS"]["snet24"] == -0.05 and d3["PS"]["cap"] == 9e7, d3
 assert not any(s == "DELUSDT" for _, s in na.calls) and ("/futures/data/topLongShortPositionRatio", "BIGUSDT") not in na.calls           # делістинг не чіпаємо; без «розмаху 90 днів» PS не перевіряємо
 st = {"paper": {"items": [], "seen": {}, "dl_init": True}}; new = B.n3_add(st, sg); assert len(new) == 3 and all(x["state"] == "open" and x["entry"] == 1.0 for x in new)
 assert B.n3_add(st, sg) == [] and len(st["paper"]["items"]) == 3                                                # повторно — ні: позиція відкрита
