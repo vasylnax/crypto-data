@@ -51,7 +51,10 @@ if __name__ == "__main__":
     tasks = []
     for t in TK:
         pr = 1 if t["extra"] else 2; tasks += [(0, t["s"], d) for d in t["extra"]] + [(pr, t["s"], d) for d in months(date.fromisoformat(t["d0"]))]
-    by = {t["s"]: t for t in TK}; tasks = sorted(set(x for x in tasks if x[2] not in (R.get(x[1]) or {}).get("S", {})))
+    by = {t["s"]: t for t in TK}; best = {}
+    for pr, s, d in tasks:                                  # одна дата монети — один запит (найвища черговість)
+        best[(s, d)] = min(pr, best.get((s, d), 9))
+    tasks = sorted((pr, s, d) for (s, d), pr in best.items() if d not in (R.get(s) or {}).get("S", {}))
     print("у файлі вже знімків %d; лишилось запитів %d (дати сигналів %d, місячні з сигналами %d, решта %d); за цей запуск до %d" % (sum(len(v["S"]) for v in R.values()), len(tasks), *[sum(x[0] == k for x in tasks) for k in (0, 1, 2)], LIMIT))
     n = ok = empty = err = 0; shown = 0; stop = ""
     for pr, s, d in tasks:
