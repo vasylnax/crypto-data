@@ -699,6 +699,75 @@ def liq_ratio(k, oi):
     return up, dn, up / (dn + 1e-9)
 
 
+def map_text(api, sym):
+    """Команда /map МОНЕТА (прохання користувача 13.12.2026): живий стан монети й оцінка зон ліквідацій. Та сама модель, що liq_ratio
+    (нові позиції за 168 год розкладено на плечі 10/25/50, пройдені рівні відкинуто), але по смугах відстані. Лише читає дані, нічого не торгує."""
+    s = "".join(ch for ch in str(sym).upper() if ch.isalnum())
+    if not s:
+        return "Напиши монету: /map SYN"
+    s = s if s.endswith(("USDT", "USDC")) else s + "USDT"; H = 3600_000
+    try:
+        k = api.pub("/fapi/v1/klines", symbol=s, interval="1h", limit=200); oi = api.pub("/futures/data/openInterestHist", symbol=s, period="1h", limit=200)
+    except Exception as e:  # noqa: BLE001
+        return "🗺 %s: даних немає (%s). Перевір назву монети на ф'ючерсах Binance." % (s, str(e)[:80])
+    if not k or len(k) < 30 or not oi:
+        return "🗺 %s: замало даних (монета нова або такої немає на ф'ючерсах Binance)." % s
+    o = {int(x["timestamp"]) // H - 1: float(x["sumOpenInterest"]) for x in oi}
+    hrs = [int(x[0]) // H for x in k]; c = [float(x[4]) for x in k]; h = [float(x[2]) for x in k]; lo = [float(x[3]) for x in k]; i = len(k) - 1; px = c[i]
+    up, dn = [], []; mh, ml = float("-inf"), float("inf")
+    for lag in range(1, 169):
+        j = i - lag
+        if j < 1:
+            break
+        mh, ml = max(mh, h[j + 1]), min(ml, lo[j + 1]); a, b = o.get(hrs[j]), o.get(hrs[j] - 1)
+        if a is None or b is None or a <= b:
+            continue
+        dd = (a - b) * c[j] / 3
+        for lv in (10, 25, 50):
+            sl, gl = c[j] * (1 + 0.9 / lv), c[j] * (1 - 0.9 / lv)
+            if sl > mh and sl > px:
+                up.append((sl / px - 1, dd))
+            if gl < ml and gl < px:
+                dn.append((1 - gl / px, dd))
+    m = lambda v: ("$%.2f млн" % (v / 1e6)) if v >= 1e5 else ("$%.0f тис." % (v / 1e3))
+    fmt = lambda v: "%.6g" % v
+    def bands(lv, sign):
+        out = []
+        for a, b in ((0, .05), (.05, .10), (.10, .20), (.20, 9)):
+            v = sum(d for x, d in lv if a <= x < b)
+            out.append("%s %s" % (("до %s5%%" % sign) if a == 0 else ("%s%d…%d%%" % (sign, a * 100, b * 100)) if b < 9 else ("далі %s20%%" % sign), m(v) if v else "—"))
+        return " | ".join(out)
+    def peak(lv, sign):
+        if not lv:
+            return "немає"
+        bins = {}
+        for x, d in lv:
+            bins[int(x * 100)] = bins.get(int(x * 100), 0) + d
+        b = max(bins, key=bins.get); mid = (b + 0.5) / 100
+        return "%s (%s%.0f%%, %s)" % (fmt(px * (1 + mid if sign == "+" else 1 - mid)), sign if sign == "+" else "−", mid * 100, m(bins[b]))
+    u10 = sum(d for x, d in up if x <= .10); d10 = sum(d for x, d in dn if x <= .10)
+    L = ["🗺 %s: ціна %s (за добу %+.1f%%)." % (s, fmt(px), (px / c[i - 24] - 1) * 100 if i >= 24 and c[i - 24] > 0 else 0)]
+    try:
+        soi = float(oi[-1].get("sumOpenInterest") or 0); sup = float(oi[-1].get("CMCCirculatingSupply") or 0); x = "OI %s" % m(soi * px)
+        L.append(x + ((", OI/кап %.2f" % (soi / sup)) if sup > 0 else "") + ("; за 7 діб %+.0f%%." % ((soi / float(oi[-169]["sumOpenInterest"]) - 1) * 100) if len(oi) >= 169 and float(oi[-169]["sumOpenInterest"]) > 0 else "."))
+    except Exception:  # noqa: BLE001
+        pass
+    for lab, path, key in (("Рахунки лонг/шорт", "/futures/data/globalLongShortAccountRatio", "longShortRatio"), ("позиції топ-трейдерів", "/futures/data/topLongShortPositionRatio", "longShortRatio")):
+        try:
+            L.append("%s %.2f." % (lab, float(api.pub(path, symbol=s, period="5m", limit=1)[-1][key])))
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        L.append("Фандинг %+.3f%%." % (float(api.pub("/fapi/v1/premiumIndex", symbol=s)["lastFundingRate"]) * 100))
+    except Exception:  # noqa: BLE001
+        pass
+    head = L[0] + " " + " ".join(x[0].upper() + x[1:] if n == 0 else x for n, x in enumerate(L[1:]))
+    return "\n".join([head, "Оцінка зон ліквідацій (модель з росту OI за 7 діб, плечі 10 / 25 / 50; це не точні рівні):",
+                      "ШОРТИ вище ціни: " + bands(up, "+"), "ЛОНГИ нижче ціни: " + bands(dn, "−"),
+                      "Найбільше скупчення: шорти біля %s; лонги біля %s." % (peak(up, "+"), peak(dn, "−")),
+                      "У межах ±10%%: шортів %s, лонгів %s, відношення %.2f (L1 бере понад %.2f)." % (m(u10) if u10 else "—", m(d10) if d10 else "—", u10 / (d10 + 1e-9) if d10 else 0, L1["liq"])])
+
+
 def l1_om(api, s):
     """OI / монет в обігу зараз (ті самі поля, що в l1_scan). None — даних немає."""
     try:
@@ -2027,6 +2096,8 @@ def command(c, st, bot, send):
         send(bot.watch_text(st.get("watch") or []))
     elif c == "/paper":
         send(n3_text(st))
+    elif c.startswith("/map"):
+        send(map_text(bot.api, c[4:].strip()))
     elif c == "/update":
         git_update(send, force=True); send("Оновлень немає.")
 

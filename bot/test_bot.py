@@ -670,4 +670,16 @@ B.DIL.update(chk=B.now(), t=B.now(), g={}); old = B.LF["dil90"]; B.LF["dil90"] =
 B.DIL.update(chk=B.now(), t=B.now(), g={})
 m3 = B.n3_ps_text({"s": "MARSUSDT", "entry": 0.04002, "sig": {"pumps": 3, "dtop24": 0.33, "snet24": -0.0584}}); assert "угода після третього пампу" in m3 and "MARSUSDT" in m3 and "-5.8%" in m3 and "без грошей" in m3, m3
 assert "угода після 10 пампів" in B.n3_ps_text({"s": "NILUSDT", "entry": 0.03675, "sig": {"pumps": 10, "dtop24": 0.409, "snet24": -0.0485}})                              # повідомлення про паперовий PS
+class MapApi:                                                                                                                      # /map: живий стан монети й зони ліквідацій (13.12.2026)
+    def pub(self, path, **p):
+        H = 3600_000; t0 = 1_797_000_000_000 // H * H
+        if path == "/fapi/v1/klines":
+            return [[t0 + j * H, "1", str(1.0 + 0.001 * j + 0.02), str(1.0 + 0.001 * j - 0.02), str(1.0 + 0.001 * j), "0", t0 + (j + 1) * H - 1] for j in range(200)]
+        if path == "/futures/data/openInterestHist":
+            return [{"timestamp": t0 + (j + 1) * H, "sumOpenInterest": str(1e6 + 5e3 * j), "CMCCirculatingSupply": "1e7"} for j in range(200)]
+        if path == "/fapi/v1/premiumIndex": return {"lastFundingRate": "-0.0002"}
+        return [{"longShortRatio": "1.95"}]
+mt = B.map_text(MapApi(), "syn"); assert mt.startswith("🗺 SYNUSDT: ціна") and "ШОРТИ вище ціни" in mt and "ЛОНГИ нижче ціни" in mt and "OI/кап 0.20" in mt and "Фандинг -0.020%" in mt and "відношення" in mt, mt
+assert "Напиши монету" in B.map_text(MapApi(), "") and "замало даних" in B.map_text(type("E", (), {"pub": lambda self, path, **p: []})(), "xxx")
+sent = []; B.command("/map syn", {}, type("Bt", (), {"api": MapApi()})(), sent.append); assert len(sent) == 1 and "SYNUSDT" in sent[0]
 print("лонг LF наживо (вмикання, без плеча, стоп 50%, ліміти, одна монета — одна позиція, зупинка, зв'язок із N3, фільтр розмивання): ок")
