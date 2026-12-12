@@ -199,14 +199,14 @@ def snap():
             S["deriv"][ex["id"]] = {str(x.get("base")): [round(float(x.get("open_interest_usd") or 0)), x.get("funding_rate"), round(float((x.get("converted_volume") or {}).get("usd") or 0))] for x in d.get("tickers", []) if x.get("contract_type") == "perpetual" and str(x.get("target", "")).upper() in ("USDT", "USD", "USDC")}
     tr = get("/search/trending") or {}; S["trending"] = [x["item"].get("symbol") for x in tr.get("coins", [])]
     g = get("/coins/top_gainers_losers", vs_currency="usd", duration="24h") or {}; S["gainers"] = [x.get("symbol") for x in g.get("top_gainers", [])]; S["losers"] = [x.get("symbol") for x in g.get("top_losers", [])]
-    if time.gmtime(now).tm_hour < 4 or os.environ.get("CG_FULL") == "1":
+    if time.gmtime(now).tm_hour < 8 or os.environ.get("CG_FULL") == "1":      # до 08:00 UTC — щоб щоденний ручний запуск о 06:30 UTC теж брав власників
         X = json.load(gzip.open("/tmp/x_dex.json.gz", "rt")); S["hold"] = {}; S["pool"] = {}
         for n, (s, v) in enumerate(sorted(X.items())):
             best = max(((sum(float(r[2] or 0) for r in q.get("ohlcv") or []), net, q.get("addr")) for net, q in v.items() if q.get("addr")), default=None)
             if not best or best[0] <= 0:
                 continue
             base = "/onchain/networks/%s/tokens/%s" % (best[1], best[2])
-            h = ((((get(base + "/top_holders", holders="20") or {}).get("data") or {}).get("attributes") or {}).get("holders")) or []
+            h = ((((get(base + "/top_holders", holders="max") or {}).get("data") or {}).get("attributes") or {}).get("holders")) or []
             if h:
                 S["hold"][s] = [[str(x.get("address"))[:12], x.get("label"), x.get("percentage"), x.get("amount")] for x in h]
             pl = (get(base + "/pools") or {}).get("data") or []
