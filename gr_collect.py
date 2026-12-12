@@ -48,7 +48,9 @@ if __name__ == "__main__":
     if not K:
         sys.exit(0)
     for lab, u, hd in (("список мереж, Bearer", "https://api.covalenthq.com/v1/chains/", {"Authorization": "Bearer " + K}), ("список мереж, Basic", "https://api.covalenthq.com/v1/chains/", {"Authorization": "Basic " + __import__("base64").b64encode((K + ":").encode()).decode()}),
-                       ("власники зараз, Bearer", "https://api.covalenthq.com/v1/eth-mainnet/tokens/0x6b175474e89094c44da98b954eedeac495271d0f/token_holders_v2/?page-size=100", {"Authorization": "Bearer " + K})):
+                       ("власники зараз, Bearer", "https://api.covalenthq.com/v1/eth-mainnet/tokens/0x6b175474e89094c44da98b954eedeac495271d0f/token_holders_v2/?page-size=100", {"Authorization": "Bearer " + K}),
+                       ("api.goldrush.dev, Bearer", "https://api.goldrush.dev/v1/chains/", {"Authorization": "Bearer " + K}), ("api.covalenthq.com, ключ у параметрі", "https://api.covalenthq.com/v1/chains/?key=" + K, {}),
+                       ("api.covalenthq.com, баланс адреси", "https://api.covalenthq.com/v1/eth-mainnet/address/0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045/balances_v2/", {"Authorization": "Bearer " + K})):
         try:                                                # діагностика: чи ключ працює взагалі (у лог — лише код і текст помилки)
             with urllib.request.urlopen(urllib.request.Request(u, headers={**hd, "User-Agent": "Mozilla/5.0 (crypto-data research; github.com/vasylnax/crypto-data)"}), timeout=60) as r:
                 print("  діагностика %s: HTTP %d, %d байт" % (lab, r.status, len(r.read())))
