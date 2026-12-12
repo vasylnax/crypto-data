@@ -326,6 +326,34 @@ hs3 = {"hl_own_t": time.time()}; assert A.hl_once(hs3, fetch=stale, put=lambda n
 def bad_put(n, raw):
     raise OSError("409")
 r = A.hl_once(hs, fetch=fresh, put=bad_put, mod=HLM); assert r is not None                                                       # не вдалось викласти — знімок лишається, агент живе
+# ---- тінь: живі позиції бота → рішення лише в журнал (12.12.2026)
+H = 3600_000; A.shadow_prices = lambda: {"LIVEUSDT": 1.0, "NEWUSDT": 1.0}
+bot = {"open": [{"s": "LIVEUSDT", "side": "L", "tags": ["L1"], "entry": 0.8, "stop": 0.528, "tp": 1.6, "usd": 750.0, "t_open": now() - 3 * H, "hold_h": 720.0},
+                {"s": "NEWUSDT", "tags": ["S1b"], "entry": 1.0, "stop": 1.08, "tp": 0.88, "usd": 1000.0, "t_open": now() - H}]}
+json.dump(bot, open(A.BOT_STATE, "w"))
+st = A.load_state(); st["queue"] = []; st["spend"] = {}; st["market"] = {"t": now(), "btc10": 0.0, "up": 10, "dn": 10, "n": 230}
+ev = A.shadow_events(st); assert len(ev) == 1 and ev[0]["kind"] == "shadow" and ev[0]["s"] == "LIVEUSDT" and "перша перевірка" in ev[0]["note"], ev      # NEWUSDT молодша за 2 год
+assert A.shadow_events(st) == []                                                                                                    # щойно пробували — не частіше ніж раз на 30 хв
+seen["dec"][A.SHADOW_MODEL] = {"action": "move_stop", "stop_px": 0.7, "confidence": 0.7, "reason": "OI пішов з монети"}; m0 = len(msgs); sp0 = A.spent(st)
+A.shadow_consult(st, ev[0], "")
+r = A.rows()[-1]; assert r["type"] == "shadow" and r["action"] == "move_stop" and r["stop_px"] == 0.7 and r["rule"] == "L1" and r["side"] == 1 and r["pnl_pct"] > 0 and r["n"] == 1 and r["entry"] == 0.8, r
+assert "ЖИВА ПОЗИЦІЯ БОТА" in seen[A.SHADOW_MODEL] and seen["sys:" + A.SHADOW_MODEL].startswith("Ти дивишся на ЖИВУ позицію") and seen["n"][-1] == (A.SHADOW_MODEL, "manage")
+assert len(msgs) == m0 + 1 and "Тінь" in msgs[-1] and "бот нічого не міняє" in msgs[-1] and A.spent(st) > sp0 and not st["pos"]              # лише запис: паперових позицій не з'явилось
+assert A.shadow_events(st) == []                                                                                                    # наступна перевірка не раніше ніж за 2 год
+clock[0] += 3 * H; ev = A.shadow_events(st); assert len(ev) == 1 and ev[0]["s"] == "NEWUSDT" and "S1b" in ev[0]["note"], ev                 # тепер черга другої позиції
+seen["dec"][A.SHADOW_MODEL] = {"action": "hold", "confidence": 0.4, "reason": "нічого нового"}; m0 = len(msgs); A.enqueue(st, ev); assert A.cycle(st, "")
+r = A.rows()[-1]; assert r["type"] == "shadow" and r["action"] == "hold" and r["side"] == -1 and len(msgs) == m0 and not st["queue"], r     # через чергу; «тримати» — без повідомлення
+assert A.shadow_events(st) == []                                                                                                    # LIVE: 3 год після перевірки, ціна та сама, до планової далеко
+A.shadow_prices = lambda: {"LIVEUSDT": 1.25, "NEWUSDT": 1.0}; ev = A.shadow_events(st); assert len(ev) == 1 and ev[0]["s"] == "LIVEUSDT" and "ціна змінилась на +" in ev[0]["note"], ev
+A.shadow_consult(st, ev[0], ""); assert "Твоє попереднє рішення" in seen[A.SHADOW_MODEL] and A.rows()[-1]["n"] == 2
+clock[0] += 25 * H; A.shadow_prices = lambda: {}; ev = A.shadow_events(st); assert len(ev) == 1 and "планова перевірка" in ev[0]["note"], ev
+day = time.strftime("%Y-%m-%d", time.gmtime()); st["shadow"][ev[0]["key"]]["t_try"] = 0; st["shadow_day"] = {day: A.SHADOW_DAY}; assert A.shadow_events(st) == []   # денна межа
+st["shadow_day"] = {day: 0}; st["spend"] = {day: A.BUDGET * 0.85}; assert A.shadow_events(st) == []; st["spend"] = {}                # останні 20% бюджету — не для тіні
+assert A.shadow_norm({"action": "move_stop"}, 1)["action"] == "hold" and A.shadow_norm({"action": "add", "add_pct": 500, "confidence": 2}, 1) == {"action": "add", "stop_px": None, "add_pct": 100, "confidence": 1, "reason": ""}
+assert A.shadow_norm({"action": "sell all"}, -1)["action"] == "hold"
+json.dump({"open": []}, open(A.BOT_STATE, "w")); assert A.shadow_events(st) == [] and st["shadow"] == {}                             # позиції закрились — пам'ять чиститься
+os.remove(A.BOT_STATE); assert A.shadow_events(st) == []                                                                            # файла бота немає — тихо нічого
+print("агент: тінь по живих позиціях бота: ок")
 print("агент: усі тести пройдено (%d записів у журналі, %d повідомлень)" % (len(A.rows()), len(msgs)))
 
 # ---- разове завантаження OI з Bybit: сторінки, монета без Bybit, продовження з місця зупинки

@@ -63,11 +63,18 @@ STATE = os.path.join(SDIR, "agent_state.json"); JOURNAL = os.path.join(SDIR, "ag
 SIGNALS = os.path.join(SDIR, "signals.jsonl"); LIQDIR = E("COLLECT_DIR", os.path.join(SDIR, "data"))
 HERE = os.path.dirname(os.path.abspath(__file__)); PLAYBOOK = os.path.join(HERE, "PLAYBOOK.md")
 UA = {"User-Agent": "Mozilla/5.0 (altagent)"}
-SENSOR_KINDS = ("fast", "liq", "mover"); DIRECT = ("position", "recheck", "news")
+SENSOR_KINDS = ("fast", "liq", "mover"); DIRECT = ("position", "recheck", "news", "shadow")
+# Тінь (рішення користувача 12.12.2026): агент дивиться на ЖИВІ позиції бота й записує, що зробив би (тримати / закрити / переставити стоп / докупити).
+# Лише запис у журнал: агент не має доступу до біржі, бот нічого не змінює. Порівняння «як було» з «як було б» — потім, за журналом і свічками.
+SHADOW = E("AGENT_SHADOW", "1") != "0"; SHADOW_MODEL = E("AGENT_SHADOW_MODEL") or "claude-sonnet-5-5"
+SHADOW_EVERY_H = num("AGENT_SHADOW_EVERY_H", 24)   # планова перевірка кожної позиції, год
+SHADOW_MOVE = num("AGENT_SHADOW_MOVE", 12)         # позачергова перевірка, якщо ціна змінилась на стільки % від попередньої перевірки
+SHADOW_DAY = int(num("AGENT_SHADOW_DAY", 30))      # не більше стількох тіньових рішень за добу (UTC)
+BOT_STATE = os.path.join(SDIR, "state.json")
 # які види подій агент розбирає взагалі: типово лише сигнали бота й оголошення біржі (10.12.2026 — користувач вимкнув пампи й різкі рухи: це ~85% витрат).
 # Відкриті паперові позиції агент веде до кінця за будь-яких налаштувань. Повернути все: AGENT_KINDS=signal,news,fast,mover,liq
 KINDS = set((os.environ.get("AGENT_KINDS") or "signal,news").replace("+", ",").replace(" ", "").split(","))
-PRIO = {"position": 0, "recheck": 1, "news": 2, "signal": 3, "liq": 4, "fast": 5, "mover": 6}
+PRIO = {"position": 0, "recheck": 1, "news": 2, "shadow": 2.5, "signal": 3, "liq": 4, "fast": 5, "mover": 6}
 now = lambda: int(time.time() * 1000)
 
 SYSTEM = """Ти керуєш паперовим рахунком на ф'ючерсах Binance (USDT-перпетуали). Власник рахунку — приватний трейдер; він перевіряє, чи модель, яка бачить ринок наживо, приймає рішення краще за прості правила його бота. Гроші не ризикуються, але кожне твоє рішення записується і через хвилини чи дні порівнюється з тим, що сталось насправді. Від цього порівняння залежить, чи тобі довірять реальні гроші, тому важить не кількість угод і не обережність сама по собі, а результат після витрат.
@@ -135,6 +142,26 @@ JUDGE = {"name": "judge", "description": "Рішення по сигналу б�
              "confidence": {"type": "number", "description": "від 0 до 1: ймовірність, що ця угода бота закриється в плюс"},
              "reason": {"type": "string", "description": "1–3 речення: які факти з досьє роблять цей сигнал кращим або гіршим за звичайний"}},
              "required": ["take", "confidence", "reason"]}}
+
+MANAGE = {"name": "manage", "description": "Що б ти зробив зараз із живою позицією бота. Лише запис: бот нічого не змінює.",
+          "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+              "action": {"type": "string", "enum": ["hold", "close", "move_stop", "add"],
+                         "description": "hold — нічого не міняти; close — закрити зараз по ринку; move_stop — переставити стоп на stop_px; add — збільшити позицію на add_pct відсотків"},
+              "stop_px": {"type": "number", "description": "лише для move_stop: нова ціна стопа"},
+              "add_pct": {"type": "number", "description": "лише для add: на скільки відсотків збільшити позицію, від 10 до 100"},
+              "confidence": {"type": "number", "description": "від 0 до 1: ймовірність, що твоя дія дасть кращий результат, ніж нічого не чіпати"},
+              "reason": {"type": "string", "description": "1–3 речення: які факти з досьє змушують втрутитись або не втручатись"}},
+              "required": ["action", "confidence", "reason"]}}
+SHADOW_SYSTEM = """Ти дивишся на ЖИВУ позицію торгового бота на ф'ючерсах Binance (справжні гроші власника). Бот веде її сам за фіксованими правилами: стоп і тейк уже стоять на біржі, вихід по часу теж його. Ти нічого не виконуєш: твоя відповідь лише записується, а потім ми порівняємо, що вийшло в бота і що вийшло б за твоїм рішенням.
+
+Правила бота: v2 (мітка S1b) — шорт, стоп 8%, тейк 12%, до 72 год. L1 — лонг після пампу з великим OI до капіталізації, стоп 30–34%, тейк +100%, 30 діб (ще 30, якщо OI лишився). LF — лонг малої монети з додатним фандингом, без плеча, стоп 50%, тейк +100%, 30 діб. SQ — шорт швидкого сплеску.
+
+Перевірка на історії показала: прості втручання (підтягнути стоп, беззбиток, закрити раніше, усереднити) у середньому погіршують результат цих правил, бо зрізають угоди, які потім доходять до тейка. Тому за замовчуванням — hold. Втручайся, лише якщо бачиш конкретний факт, якого правило не враховує: новину про монету (делістинг, злам, розблокування, лістинг), різку зміну OI чи фандингу, рух усього ринку, ознаки, що причина входу зникла. Якщо факту немає — hold.
+
+Нижче — пам'ятка з перевірених фактів про цей ринок.
+
+"""
+SHADOW_ASK = "\n\nЩо б ти зробив із цією позицією зараз? Оформи рішення викликом інструмента manage."
 
 REPLAY_S1B = """Це повтор на історичних даних: перевіряємо, чи ти вмієш відсіювати сигнали торгового бота. Назву монети й дату приховано, ціни подано в індексі (100 = поточна ціна), веб-пошуку немає.
 
@@ -820,9 +847,112 @@ def position_events(st, fresh):
     return out
 
 
+_SHPX = {"t": 0.0, "d": {}}
+
+
+def shadow_prices():
+    """Ціни всіх монет одним запитом, не частіше ніж раз на 5 хв."""
+    if time.time() - _SHPX["t"] > 300:
+        try:
+            _SHPX["d"] = {x["symbol"]: float(x["price"]) for x in pub("/fapi/v1/ticker/price")}; _SHPX["t"] = time.time()
+        except Exception as e:  # noqa: BLE001
+            log("тінь: ціни", type(e).__name__, str(e)[:120]); _SHPX["t"] = time.time() - 240
+    return _SHPX["d"]
+
+
+def bot_positions():
+    """Живі позиції бота з його файла стану (лише читання)."""
+    try:
+        b = json.load(open(BOT_STATE, encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return []
+    return [p for p in (b.get("open") or []) if isinstance(p, dict) and p.get("s") and p.get("entry") and p.get("t_open")]
+
+
+def shadow_events(st):
+    """Тінь: не більше однієї події за раз — позиція бота, яку найдовше не дивились. Перша перевірка через 2 год після входу, далі раз на SHADOW_EVERY_H
+    або коли ціна пішла на SHADOW_MOVE % від попередньої перевірки (не частіше ніж раз на 2 год)."""
+    if not SHADOW:
+        return []
+    sh = st.setdefault("shadow", {}); day = time.strftime("%Y-%m-%d", time.gmtime()); st["shadow_day"] = {day: (st.get("shadow_day") or {}).get(day, 0)}
+    pos = bot_positions(); key = lambda p: "%s:%d" % (p["s"], int(p["t_open"])); live = {key(p) for p in pos}
+    for k in [k for k in sh if k not in live]:
+        del sh[k]
+    if not pos or st["shadow_day"][day] >= SHADOW_DAY or spent(st) >= BUDGET * 0.8 or any(e["kind"] == "shadow" for e in st["queue"]):
+        return []
+    due = []; prices = None
+    for p in pos:
+        k = key(p); r = sh.get(k) or {}; t = now(); age = (t - p["t_open"]) / 3600_000; since = (t - r.get("t", 0)) / 3600_000
+        if age < 2 or since < 2 or t - r.get("t_try", 0) < 30 * 60_000 or r.get("n", 0) >= 60:
+            continue
+        why = None
+        if not r.get("t"):
+            why = "перша перевірка"
+        elif since >= SHADOW_EVERY_H:
+            why = "планова перевірка"
+        elif r.get("px"):
+            prices = shadow_prices() if prices is None else prices; px = prices.get(p["s"])
+            if px and abs(px / r["px"] - 1) * 100 >= SHADOW_MOVE:
+                why = "ціна змінилась на %+.0f%% від попередньої перевірки" % ((px / r["px"] - 1) * 100)
+        if why:
+            due.append((r.get("t", 0), k, p, why))
+    if not due:
+        return []
+    _, k, p, why = min(due, key=lambda x: x[:2]); sh.setdefault(k, {})["t_try"] = now()
+    return [{"kind": "shadow", "s": p["s"], "t": now(), "key": k, "note": "жива позиція бота (%s): %s" % ("+".join(p.get("tags") or []) or "?", why),
+             "pos": {x: p.get(x) for x in ("s", "side", "tags", "entry", "stop", "tp", "usd", "t_open", "hold_h", "ext")}}]
+
+
+def shadow_norm(dec, side):
+    a = str(dec.get("action") or "").strip().lower(); d = {"action": a if a in ("hold", "close", "move_stop", "add") else "hold", "stop_px": None, "add_pct": None}
+    try:
+        if d["action"] == "move_stop":
+            d["stop_px"] = float(dec.get("stop_px")); assert d["stop_px"] > 0
+        if d["action"] == "add":
+            d["add_pct"] = clamp(dec.get("add_pct"), 10, 100, 50)
+    except Exception:  # noqa: BLE001
+        d = dict(d, action="hold", stop_px=None)                       # переставити стоп без ціни — це «тримати»
+    d["confidence"] = clamp(dec.get("confidence"), 0, 1, 0.5); d["reason"] = str(dec.get("reason") or "")[:600]
+    return d
+
+
+def shadow_consult(st, ev, playbook):
+    """Досьє монети + опис живої позиції → одна модель → запис «тінь» у журнал. Нічого не виконує."""
+    s, k, p = ev["s"], ev["key"], ev["pos"]; sh = st.setdefault("shadow", {}); r = sh.setdefault(k, {})
+    try:
+        text, feat, px = dossier(s, ev["note"], st)
+    except Exception as e:  # noqa: BLE001
+        log("тінь: досьє", s, "помилка:", type(e).__name__, str(e)[:200]); bump(st, "dossier_err"); return
+    side = 1 if p.get("side") == "L" else -1; entry = float(p["entry"]); pnl = side * (px / entry - 1) * 100; age = (now() - p["t_open"]) / 3600_000
+    left = (float(p.get("hold_h") or 72) * (2 if p.get("ext") else 1)) - age
+    tail = ("\n\nЖИВА ПОЗИЦІЯ БОТА: правило %s, %s, розмір $%s. Вхід %s, зараз %s (%+.1f%% без витрат). Стоп %s, тейк %s. Відкрита %.0f год тому; за правилом по часу закриється через %.0f год." % (
+        "+".join(p.get("tags") or []) or "?", "лонг" if side > 0 else "шорт", "%.0f" % float(p.get("usd") or 0), fmt(entry, 6), fmt(px, 6), pnl, fmt(p.get("stop") or 0, 6), fmt(p.get("tp") or 0, 6), age, max(left, 0)))
+    if r.get("last"):
+        tail += "\nТвоє попереднє рішення по цій позиції (%.0f год тому, ціна була %s): %s — %s" % ((now() - r["t"]) / 3600_000, fmt(r.get("px") or 0, 6), r["last"]["action"], r["last"]["reason"][:240])
+    try:
+        dec, usage, queries = run(SHADOW_MODEL, SHADOW_SYSTEM + playbook, text + tail + SHADOW_ASK, MANAGE, True, EFFORT or None)
+    except Halt:
+        raise
+    except Exception as e:  # noqa: BLE001
+        log("тінь: рішення", s, "помилка:", type(e).__name__, str(e)[:240]); bump(st, "decide_err"); return
+    try:
+        px_dec = float(pub("/fapi/v1/ticker/price", symbol=s)["price"])
+    except Exception:  # noqa: BLE001
+        px_dec = px
+    cost = charge(st, SHADOW_MODEL, usage); d = shadow_norm(dec, side); n = r.get("n", 0) + 1; day = time.strftime("%Y-%m-%d", time.gmtime())
+    journal({"type": "shadow", "trader": SHADOW_MODEL, "s": s, "rule": "+".join(p.get("tags") or []), "side": side, "t_open": p["t_open"], "entry": entry, "stop": p.get("stop"), "tp": p.get("tp"),
+             "usd": p.get("usd"), "px": px, "px_dec": px_dec, "pnl_pct": round(pnl, 2), "age_h": round(age, 1), "why": ev["note"][:200], "n": n, "cost": cost,
+             "tok": [usage.get("input_tokens"), usage.get("output_tokens"), usage.get("cache_read_input_tokens")], "web": queries, "feat": feat, **d})
+    r.update(t=now(), px=px_dec, n=n, last={"action": d["action"], "reason": d["reason"]}); st["shadow_day"] = {day: (st.get("shadow_day") or {}).get(day, 0) + 1}; bump(st, "shadow")
+    log("тінь", s, "+".join(p.get("tags") or []), d["action"], d["confidence"], "$%.3f" % cost, d["reason"][:140])
+    if d["action"] != "hold" and E("AGENT_SHADOW_TG", "1") != "0":
+        what = {"close": "закрив би зараз", "move_stop": "переставив би стоп на %s" % fmt(d["stop_px"] or 0, 6), "add": "докупив би %d%%" % (d["add_pct"] or 0)}[d["action"]]
+        tg("👁 Тінь %s (лише запис, бот нічого не міняє): %s %s, зараз %+.1f%% — %s. Впевненість %.2f\nЧому: %s" % (short(SHADOW_MODEL), s, "+".join(p.get("tags") or []), pnl, what, d["confidence"], d["reason"]))
+
+
 def intake(st, fresh):
     """Що з нових подій іде в чергу: перевірки відкритих позицій (з будь-яких подій по їхніх монетах) + події дозволених видів."""
-    return ev_wake(st) + position_events(st, fresh) + [e for e in fresh if e["kind"] in KINDS or e["kind"] in DIRECT]
+    return ev_wake(st) + position_events(st, fresh) + shadow_events(st) + [e for e in fresh if e["kind"] in KINDS or e["kind"] in DIRECT]
 
 
 def enqueue(st, evs):
@@ -1032,7 +1162,7 @@ def cycle(st, playbook):
     for ev in ready[:2]:
         st["queue"].remove(ev)
         if allow(st, ev["kind"]):
-            consult(st, ev, playbook)
+            (shadow_consult if ev["kind"] == "shadow" else consult)(st, ev, playbook)
     if ready:
         return True
     batch = []
