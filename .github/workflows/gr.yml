@@ -1,0 +1,41 @@
+name: goldrush-holders-history
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "скільки запитів зробити за цей запуск (знімок 100 адрес = до 2 кредитів)"
+        default: "40"
+permissions:
+  contents: write
+concurrency:
+  group: gr
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous data
+        run: |
+          mkdir -p /tmp/gr
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$URL" bt-gr >/dev/null 2>&1; then
+            git clone -q --depth 1 -b bt-gr "$URL" /tmp/gr_prev && cp /tmp/gr_prev/gr.json.gz /tmp/gr/ || true
+          fi
+      - env:
+          GOLDRUSH_KEY: ${{ secrets.GOLDRUSH_KEY }}
+          GR_LIMIT: ${{ github.event.inputs.limit }}
+        run: python3 gr_collect.py
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/gr 2>/dev/null || exit 0
+          [ -f gr.json.gz ] || exit 0
+          rm -f gr.json.gz.tmp
+          git init -q -b bt-gr
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "gr"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-gr
