@@ -2,13 +2,13 @@
 ST_SUP=cg3 WS2_OUT=/tmp/ws3 python3 research/nf_ws.py search|test"""
 import os, sys, warnings; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); warnings.filterwarnings('ignore')
 import numpy as np
-import st_lib as S, ws2_search as W, nf_build as NB, nf2_build as N2, at_build as AT
+import st_lib as S, ws2_search as W, nf_build as NB, nf2_build as N2, at_build as AT, cz_build as CZ
 
 SET = os.environ.get('NF_SET', 'nf')
 
 
 def add_nf(X, ci, t):
-    for fn, NM in (('nf', NB.NFN),) + ((('nf2', N2.NFN),) if SET == 'nf2' else ()) + ((('at', AT.NFN),) if SET == 'at' else ()):
+    for fn, NM in (('nf', NB.NFN),) + ((('nf2', N2.NFN),) if SET == 'nf2' else ()) + ((('at', AT.NFN),) if SET == 'at' else ()) + ((('cz', CZ.NFN),) if SET == 'cz' else ()):
         Z = np.load(W.OUT + '/%s.npz' % fn)
         for f in NM:
             X[f] = Z[f]
@@ -18,5 +18,5 @@ def add_nf(X, ci, t):
 
 if __name__ == '__main__':
     assert S.CG3
-    W.NEW = list({'nf': NB.NFN, 'nf2': N2.NFN, 'at': AT.NFN}[SET]); W.add_new = add_nf; W.SEL = SET; W.BEAM = 0
+    W.NEW = list({'nf': NB.NFN, 'nf2': N2.NFN, 'at': AT.NFN, 'cz': CZ.NFN}[SET]); W.add_new = add_nf; W.SEL = SET; W.BEAM = 0
     {'search': W.search, 'test': W.test}[sys.argv[1]]()
