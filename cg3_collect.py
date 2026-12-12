@@ -206,7 +206,10 @@ def snap():
             if not best or best[0] <= 0:
                 continue
             base = "/onchain/networks/%s/tokens/%s" % (best[1], best[2])
-            h = ((((get(base + "/top_holders", holders="max") or {}).get("data") or {}).get("attributes") or {}).get("holders")) or []
+            th = lambda k: ((((get(base + "/top_holders", holders=k) or {}).get("data") or {}).get("attributes") or {}).get("holders")) or []   # noqa: E731
+            h = th("40" if best[1] == "solana" else "50") or th("20")                 # «max» API ігнорує й повертає 10; межа 50 (Solana — 40)
+            if not S["hold"] and h:
+                print("hold: перша монета", s, best[1], "рядків", len(h), flush=True)
             if h:
                 S["hold"][s] = [[str(x.get("address"))[:12], x.get("label"), x.get("percentage"), x.get("amount")] for x in h]
             pl = (get(base + "/pools") or {}).get("data") or []
