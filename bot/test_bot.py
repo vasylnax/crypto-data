@@ -637,9 +637,9 @@ assert not st["open"] and rec["tags"] == ["LF"] and rec["net_pct"] < -49 and rec
 st["day_pnl"] = 0.0; f.px["LFAUSDT"] = 1.0; g = lfsig("LFAUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "перерва LF по монеті", g                     # 7 діб по монеті
 # ліміт LF_MAX; LF не займає місця L1 і навпаки; монета з L1 чи шортом — пропуск
 f, st, b = mk(); st["lf_on"] = True; st["l1_on"] = True
-for i in range(8): f.px["F%dUSDT" % i] = 1.0
-gs = [lfsig("F%dUSDT" % i, 1.0) for i in range(8)]; b.on_lf(gs)
-assert sum(1 for x in st["open"] if x["tags"] == ["LF"]) == B.LF["max"] == 6 and gs[6]["skip"] == "максимум лонгів LF", [g.get("skip") for g in gs]
+for i in range(14): f.px["F%dUSDT" % i] = 1.0
+gs = [lfsig("F%dUSDT" % i, 1.0) for i in range(14)]; b.on_lf(gs)
+assert sum(1 for x in st["open"] if x["tags"] == ["LF"]) == B.LF["max"] == 12 and gs[12]["skip"] == "максимум лонгів LF", [g.get("skip") for g in gs]   # 12 місць (рішення 12.12.2026)
 f.px["L1AUSDT"] = 1.0; g1 = l1sig("L1AUSDT", 1.0); b.on_l1([g1]); assert g1.get("taken"), g1                                      # шість LF не заважають L1
 g = l1sig("F0USDT", 1.0); b.on_l1([g]); assert g["skip"] == "уже в роботі", g                                                   # монету тримає LF — L1 не входить
 st["open"] = [x for x in st["open"] if x["tags"] != ["LF"] or x["s"] == "F0USDT"]
@@ -647,8 +647,10 @@ g = lfsig("L1AUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "уже в робо
 assert sum(1 for x in st["open"] if "L1" in x["tags"]) == 1
 # умова зупинки LF: сумарний збиток LF_KILL_USD
 f, st, b = mk(); st["lf_on"] = True
-open(B.TRADES, "w").write("".join(json.dumps({"s": "X%dUSDT" % i, "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(4)))
-b.autodisable(); assert st["off"].get("LF"), st["off"]
+open(B.TRADES, "w").write("".join(json.dumps({"s": "X%dUSDT" % i, "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(7)))
+b.autodisable(); assert not st["off"].get("LF"), st["off"]                                                                       # −$532: ще не поріг (−$600)
+open(B.TRADES, "a").write(json.dumps({"s": "X7USDT", "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n")
+b.autodisable(); assert st["off"].get("LF"), st["off"]                                                                           # −$608: зупинка
 f.px["KILLUSDT"] = 1.0; g = lfsig("KILLUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "LF вимкнено умовою зупинки", g
 open(B.TRADES, "w").close()
 # n3_job передає сигнали LF у живий модуль разом з кроком ціни й кількості

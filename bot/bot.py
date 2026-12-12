@@ -79,8 +79,8 @@ N3_RULES = ("CR", "PS", "LF", "TA")
 # Лонг LF наживо на малі гроші (рішення користувача 11.12.2026 11:56, research/HYPOTHESES.md, розділ LFL): ті самі сигнали, що й паперовий LF
 # (OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%), вхід по ринку, стоп 50%, тейк +100% (лімітка), 30 діб, БЕЗ плеча
 # (за стопа 50% будь-яке плече ставить ліквідацію раніше за стоп). Вмикається лише командою /lf. Паперовий LF іде паралельно.
-LF = {"usd": float(E("LF_USD", "150")), "max": int(E("LF_MAX", "6")), "lev": 1, "stop": 0.50, "tp": 1.0, "hold_h": 720.0, "cool_h": 168.0,
-      "kill_n": int(E("LF_KILL_N", "12")), "kill_usd": float(E("LF_KILL_USD", "300")),
+LF = {"usd": float(E("LF_USD", "150")), "max": int(E("LF_MAX", "12")), "lev": 1, "stop": 0.50, "tp": 1.0, "hold_h": 720.0, "cool_h": 168.0,
+      "kill_n": int(E("LF_KILL_N", "12")), "kill_usd": float(E("LF_KILL_USD", "600")),
       "dil90": float(E("LF_DIL90", "0.109"))}    # фільтр розмивання (DIL, 11.12.2026, «забирай це»): монет в обігу за 90 діб стало більше на >= 10.9% → живий LF не входить; 0 — вимкнути
 SUP_URL = E("SUP_URL", "https://raw.githubusercontent.com/vasylnax/crypto-data/bt-sup/sup90.json")   # оновлює workflow supply-feed кожні 6 год
 DIL = {"chk": 0, "t": 0, "g": None}
