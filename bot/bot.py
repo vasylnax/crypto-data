@@ -1121,6 +1121,14 @@ def n3_text(st):
     return "\n".join(lines)
 
 
+def n3_ps_text(it):
+    """Повідомлення про новий паперовий шорт PS (прохання користувача 12.12.2026): одразу, з позначкою, після якого пампу угода."""
+    g = it.get("sig") or {}; n = int(g.get("pumps") or 0)
+    mark = "угода після третього пампу" if n == 3 else "угода після %d пампів" % n
+    return "📝 Папір PS (без грошей): шорт %s по %s — %s (+50%% за 90 днів). Топ-трейдери за добу %+.2f, на споті продають %+.1f%%. Стоп 50%%, тейк 15%%, до 14 діб." % (
+        it["s"], it["entry"], mark, g.get("dtop24") or 0, (g.get("snet24") or 0) * 100)
+
+
 def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
     """Фоновий потік після щогодинного скану: супровід паперових позицій N3, нові сигнали, раз на добу — підсумок у Telegram.
     Усі зміни стану — під замком бота. Помилки тут не зачіпають живу торгівлю. Починає через хвилину після скану і йде повільно,
@@ -1160,7 +1168,7 @@ def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
             if api is not None:
                 sig.update({k: v for k, v in n3_extra(api, q, px, sig.get("oiusd") or 0).items() if k not in sig})
         with lock:
-            new = n3_add(st, sigs)
+            new = n3_add(st, sigs); ps_new = [n3_ps_text(it) for it in new if it["rule"] == "PS"]
             if new:
                 sig_journal([dict(it["sig"], s=it["s"], px=it["entry"], tags=[it["rule"]], taken=True, paper=True) for it in new])
                 pp.setdefault("n3_new", []).extend("%s %s" % (it["rule"], it["s"][:-4]) for it in new); st["dirty"] = True
@@ -1182,6 +1190,8 @@ def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
                     log("LF наживо:", type(e).__name__, str(e)[:120])
         if msg:
             tg(msg)
+        for m in ps_new:
+            tg(m)
         log("N3: сигналів %d, нових паперових %d" % (len(sigs), len(new)))
     except Exception as e:  # noqa: BLE001
         log("n3:", type(e).__name__, str(e)[:120])

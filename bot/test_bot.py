@@ -668,4 +668,6 @@ assert [x["sig"].get("dil90") for x in st["open"]] == [0.05, None], st["open"]
 B.DIL.update(chk=B.now(), t=B.now() - 80 * 3600_000); gd = lfsig("DILDUSDT", 1.0); b.on_lf([gd]); assert gd["skip"] == "немає даних про розмивання", gd      # файл старший за 3 доби
 B.DIL.update(chk=B.now(), t=B.now(), g={}); old = B.LF["dil90"]; B.LF["dil90"] = 0.0; B.DIL.update(g=None); gd = lfsig("DILDUSDT", 1.0); b.on_lf([gd]); assert gd.get("taken"), gd; B.LF["dil90"] = old   # фільтр вимкнено → файл не потрібен
 B.DIL.update(chk=B.now(), t=B.now(), g={})
+m3 = B.n3_ps_text({"s": "MARSUSDT", "entry": 0.04002, "sig": {"pumps": 3, "dtop24": 0.33, "snet24": -0.0584}}); assert "угода після третього пампу" in m3 and "MARSUSDT" in m3 and "-5.8%" in m3 and "без грошей" in m3, m3
+assert "угода після 10 пампів" in B.n3_ps_text({"s": "NILUSDT", "entry": 0.03675, "sig": {"pumps": 10, "dtop24": 0.409, "snet24": -0.0485}})                              # повідомлення про паперовий PS
 print("лонг LF наживо (вмикання, без плеча, стоп 50%, ліміти, одна монета — одна позиція, зупинка, зв'язок із N3, фільтр розмивання): ок")
