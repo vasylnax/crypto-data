@@ -44,7 +44,7 @@ def save(R):
 
 
 if __name__ == "__main__":
-    print("secret:", "set" if K else "NOT SET")
+    print("secret:", "set" if K else "NOT SET", "| довжина %d, початок cqt_: %s, лише літери й цифри після нього: %s" % (len(K), K.startswith("cqt_"), K[4:].isalnum()) if K else "")
     if not K:
         sys.exit(0)
     TK = json.load(open("research/replay/gr_tokens.json")); R = json.load(gzip.open(FN, "rt")) if os.path.exists(FN) else {}
