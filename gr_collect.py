@@ -47,6 +47,16 @@ if __name__ == "__main__":
     print("secret:", "set" if K else "NOT SET", "| довжина %d, початок cqt_: %s, лише літери й цифри після нього: %s" % (len(K), K.startswith("cqt_"), K[4:].isalnum()) if K else "")
     if not K:
         sys.exit(0)
+    for lab, u, hd in (("список мереж, Bearer", "https://api.covalenthq.com/v1/chains/", {"Authorization": "Bearer " + K}), ("список мереж, Basic", "https://api.covalenthq.com/v1/chains/", {"Authorization": "Basic " + __import__("base64").b64encode((K + ":").encode()).decode()}),
+                       ("власники зараз, Bearer", "https://api.covalenthq.com/v1/eth-mainnet/tokens/0x6b175474e89094c44da98b954eedeac495271d0f/token_holders_v2/?page-size=100", {"Authorization": "Bearer " + K})):
+        try:                                                # діагностика: чи ключ працює взагалі (у лог — лише код і текст помилки)
+            with urllib.request.urlopen(urllib.request.Request(u, headers={**hd, "User-Agent": "Mozilla/5.0 (crypto-data research; github.com/vasylnax/crypto-data)"}), timeout=60) as r:
+                print("  діагностика %s: HTTP %d, %d байт" % (lab, r.status, len(r.read())))
+        except urllib.error.HTTPError as e:
+            print("  діагностика %s: HTTP %d %s" % (lab, e.code, e.read().decode("utf-8", "replace")[:160]))
+        except Exception as e:  # noqa: BLE001
+            print("  діагностика %s: %r" % (lab, e))
+        time.sleep(1)
     TK = json.load(open("research/replay/gr_tokens.json")); R = json.load(gzip.open(FN, "rt")) if os.path.exists(FN) else {}
     tasks = []
     for t in TK:
