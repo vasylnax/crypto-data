@@ -4,7 +4,7 @@ import numpy as np
 import st_lib as S, l1a_run as A
 
 HOLD, USD = 720, 750
-VAR = [(st, tp) for st in (.30, .40, .50, .60) for tp in (1.0, 1.2, 1.5)]
+VAR = [(float(a), float(b)) for a, b in (x.split(":") for x in os.environ["L1SX_VAR"].split(","))] if os.environ.get("L1SX_VAR") else [(st, tp) for st in (.30, .40, .50, .60) for tp in (1.0, 1.2, 1.5)]
 
 
 def sim(h, l, c, P, i, st, tp):

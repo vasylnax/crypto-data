@@ -435,19 +435,19 @@ assert _upd(False) is True and _upd(True) == "restart" and _upd(False, "dry") ==
 _sp.run, _os.path.getmtime = _real_run, _real_mt; B.MODE = "dry"
 print("оновлення бота: ок")
 
-# ---- лонг L1: вмикається лише /l1; вхід по ринку, стоп 30%, тейк +100%, 14 діб; окремі ліміти; умова зупинки
+# ---- лонг L1: вмикається лише /l1; вхід по ринку, стоп 34% (до 12.12.2026 — 30%), тейк +100%; окремі ліміти; умова зупинки
 def l1sig(s, px, **kw): return dict(dict(s=s, px=px, tick="0.0001", step="1", min_notional=5, om=0.3, lo90r=1.0, mp=0.3, qv24=9e6), **kw)
 f, st, b = mk(); f.px["LONGUSDT"] = 1.0
 g = l1sig("LONGUSDT", 1.0); b.on_l1([g]); assert not st["open"] and g["skip"].startswith("лонг L1 не ввімкнено"), g          # без /l1 нічого
 st["l1_on"] = True; g = l1sig("LONGUSDT", 1.0); b.on_l1([g]); p = st["open"][0]
-assert g.get("taken") and p["side"] == "L" and p["qty"] == 500 and abs(p["stop"] - 0.7) < 1e-9 and abs(p["tp"] - 2.0) < 1e-9, p
+assert g.get("taken") and p["side"] == "L" and p["qty"] == 500 and abs(p["stop"] - 0.66) < 2e-4 and abs(p["tp"] - 2.0) < 1e-9, p
 assert f.prot["LONGUSDT"]["STOP_MARKET"][3] == "SELL" and "TAKE_PROFIT_MARKET" not in f.prot["LONGUSDT"] and ("prepare", "LONGUSDT") in f.log and ("buy", "LONGUSDT", 500.0) in f.log
 tpo = f.orders[p["tp_oid"]]; assert tpo["close"] and abs(tpo["price"] - 2.0) < 1e-9 and tpo["qty"] == 500, tpo                    # тейк — лімітка в стакані
 f.px["LONGUSDT"] = 2.05; b.tick(); assert not st["open"], st["open"]                                                             # тейк +100%
 rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert rec["side"] == "L" and rec["tags"] == ["L1"] and rec["net_pct"] > 99, rec
 g = l1sig("LONGUSDT", 1.0); b.on_l1([g]); assert g["skip"] == "перерва L1 по монеті", g                                           # 7 діб по монеті
-f.px["LSTOPUSDT"] = 1.0; b.on_l1([l1sig("LSTOPUSDT", 1.0)]); f.px["LSTOPUSDT"] = 0.69; b.tick()
-rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["net_pct"] < -29, rec              # стоп 30%
+f.px["LSTOPUSDT"] = 1.0; b.on_l1([l1sig("LSTOPUSDT", 1.0)]); f.px["LSTOPUSDT"] = 0.65; b.tick()
+rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["net_pct"] < -33, rec              # стоп 34% (рішення користувача 12.12.2026)
 _ext_h = B.L1["ext_h"]; B.L1["ext_h"] = 0                                                                                       # продовження вимкнено: закриття за часом, як раніше
 f.px["LTIMEUSDT"] = 1.0; b.on_l1([l1sig("LTIMEUSDT", 1.0)]); st["open"][0]["t_open"] -= 719 * 3600_000; b.tick(); assert st["open"]   # 30 діб ще не минуло
 oid_t = st["open"][0]["tp_oid"]; st["open"][0]["t_open"] -= 2 * 3600_000; f.px["LTIMEUSDT"] = 1.1; b.tick(); b.tick()
