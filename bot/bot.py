@@ -768,6 +768,45 @@ def map_text(api, sym):
                       "У межах ±10%%: шортів %s, лонгів %s, відношення %.2f (L1 бере понад %.2f)." % (m(u10) if u10 else "—", m(d10) if d10 else "—", u10 / (d10 + 1e-9) if d10 else 0, L1["liq"])])
 
 
+BORROW_T = [None]
+
+
+def borrow_pack(rows):
+    """[(день, ставка)] → лише зміни ставки: [[день, ставка], ...] і останній день із даними."""
+    d = dict(rows); days = sorted(d); out = []
+    for x in days:
+        if not out or out[-1][1] != d[x]:
+            out.append([x, d[x]])
+    return {"ch": out, "last": days[-1], "n": len(days)} if days else None
+
+
+def borrow_hist_job(tg, assets, api, push, t_from=None, pause=0.25):
+    """Разовий збір на прохання користувача (13.12.2026): історія денних ставок маржинальної позики Binance (крос-маржа) по монетах шортів.
+    Лише читає (/sapi/v1/margin/interestRateHistory), нічого не позичає й не торгує. Результат — у гілку bot-log: data/borrow_hist.json."""
+    D = 86400_000; t_end = now(); t0 = t_from or int(time.mktime((2023, 11, 1, 0, 0, 0, 0, 0, 0)) * 1000); out = {}; err = 0; msg = ""; calls = 0
+    for n, a in enumerate(assets):
+        rows = []; t = t0
+        while t < t_end:
+            t1 = min(t + 30 * D, t_end)
+            try:
+                r = api.get("/sapi/v1/margin/interestRateHistory", asset=a, startTime=t, endTime=t1); calls += 1
+                rows += [(int(x["timestamp"]) // D, float(x["dailyInterestRate"])) for x in (r or [])]
+            except ApiError as e:
+                err += 1; msg = msg or str(e)[:160]
+                if e.code in (-2015, -2014, -1022, 401, 403) or (err >= 30 and not out):
+                    tg("⚠️ Історія ставок позики: зупинено, Binance відмовив (%s). Нічого не змінено." % msg); return
+            except Exception as e:  # noqa: BLE001
+                err += 1; msg = msg or repr(e)[:160]
+            t = t1; time.sleep(pause)
+        pk = borrow_pack(rows)
+        if pk:
+            out[a] = pk
+        if (n + 1) % 100 == 0:
+            push({"data/borrow_hist.json": json.dumps({"t": now(), "done": n + 1, "of": len(assets), "rates": out}, separators=(",", ":"))})
+    push({"data/borrow_hist.json": json.dumps({"t": now(), "done": len(assets), "of": len(assets), "rates": out}, separators=(",", ":"))})
+    tg("📚 Історія ставок позики зібрана: дані є по %d із %d монет, запитів %d, помилок %d%s. Файл у журналі, Claude його бачить." % (len(out), len(assets), calls, err, (" (%s)" % msg) if msg else ""))
+
+
 def l1_om(api, s):
     """OI / монет в обігу зараз (ті самі поля, що в l1_scan). None — даних немає."""
     try:
@@ -2096,6 +2135,23 @@ def command(c, st, bot, send):
         send(bot.watch_text(st.get("watch") or []))
     elif c == "/paper":
         send(n3_text(st))
+    elif c == "/borrowhist":
+        if BORROW_T[0] and BORROW_T[0].is_alive():
+            send("Збір історії ставок позики вже йде.")
+        elif not E("BINANCE_KEY"):
+            send("Немає ключа Binance — збір неможливий.")
+        else:
+            try:
+                assets = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "borrow_assets.json")))
+            except Exception:  # noqa: BLE001
+                assets = []
+            api = Api(SPOT_URL, E("BINANCE_KEY"), E("BINANCE_SECRET"))
+            try:
+                api.dt = int(api.pub("/api/v3/time")["serverTime"]) - now()
+            except Exception:  # noqa: BLE001
+                pass
+            BORROW_T[0] = threading.Thread(target=borrow_hist_job, args=(send, assets, api, Publisher().push), daemon=True, name="borrow"); BORROW_T[0].start()
+            send("📚 Почав збирати історію ставок позики по %d монетах (лише читання, торгівлю не чіпає). Займе 1–2 години, напишу, коли буде готово." % len(assets))
     elif c.startswith("/map"):
         send(map_text(bot.api, c[4:].strip()))
     elif c == "/update":

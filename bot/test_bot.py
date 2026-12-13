@@ -682,4 +682,16 @@ class MapApi:                                                                   
 mt = B.map_text(MapApi(), "syn"); assert mt.startswith("🗺 SYNUSDT: ціна") and "ШОРТИ вище ціни" in mt and "ЛОНГИ нижче ціни" in mt and "OI/кап 0.20" in mt and "Фандинг -0.020%" in mt and "відношення" in mt, mt
 assert "Напиши монету" in B.map_text(MapApi(), "") and "замало даних" in B.map_text(type("E", (), {"pub": lambda self, path, **p: []})(), "xxx")
 sent = []; B.command("/map syn", {}, type("Bt", (), {"api": MapApi()})(), sent.append); assert len(sent) == 1 and "SYNUSDT" in sent[0]
+class BorApi:                                                                                                                      # /borrowhist: історія ставок позики (13.12.2026), лише читання
+    def __init__(self): self.n = 0
+    def get(self, path, **p):
+        assert path == "/sapi/v1/margin/interestRateHistory" and p["endTime"] - p["startTime"] <= 30 * 86400_000; self.n += 1
+        if p["asset"] == "NOPE": return []
+        if p["asset"] == "ERR": raise B.ApiError(-3045, "no")
+        d0 = p["startTime"] // 86400_000
+        return [{"asset": p["asset"], "dailyInterestRate": "0.0002" if (d0 + j) % 60 < 30 else "0.0005", "timestamp": (d0 + j) * 86400_000, "vipLevel": 0} for j in range(3)]
+got = {}; said = []; ba = BorApi(); B.borrow_hist_job(said.append, ["AAA", "NOPE", "ERR"], ba, got.update, t_from=B.now() - 95 * 86400_000, pause=0)
+bh = json.loads(got["data/borrow_hist.json"]); assert set(bh["rates"]) == {"AAA"} and bh["rates"]["AAA"]["n"] >= 9 and len(bh["rates"]["AAA"]["ch"]) >= 1 and bh["done"] == 3 and "1 із 3" in said[-1] and ba.n >= 8, (bh, said)
+assert B.borrow_pack([(1, .1), (2, .1), (3, .2), (4, .2), (5, .1)]) == {"ch": [[1, .1], [3, .2], [5, .1]], "last": 5, "n": 5} and B.borrow_pack([]) is None
+said = []; B.borrow_hist_job(said.append, ["X"], type("Den", (), {"get": lambda self, path, **p: (_ for _ in ()).throw(B.ApiError(-2015, "Invalid API-key, IP, or permissions"))})(), got.update, t_from=B.now() - 10 * 86400_000, pause=0); assert "зупинено" in said[-1]
 print("лонг LF наживо (вмикання, без плеча, стоп 50%, ліміти, одна монета — одна позиція, зупинка, зв'язок із N3, фільтр розмивання): ок")
