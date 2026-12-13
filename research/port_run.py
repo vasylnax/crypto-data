@@ -17,7 +17,7 @@ def run(ev, bars, rot=None, rot_always=False, vs=None, avg=False):
         c = CFG[p['k']]; r = c['side'] * (price / p['e'] - 1); usd = p['usd'] * r - S.COST * p['usd'] - (S.SLIP * p['usd'] if why == 'стоп' else 0) - c['side'] * p['f'] * p['usd']
         if p.get('add'):
             usd += p['add'] * c['side'] * (price / p['ae'] - 1) - S.COST * p['add'] - (S.SLIP * p['add'] if why == 'стоп' else 0)
-        done.append((p['k'], p['t'], H, usd, why)); op.remove(p)
+        done.append((p['k'], p['t'], H, usd, why, p['s'], -c['side'] * p['f'] * p['usd'])); op.remove(p)
     for H in range(H0, H1):
         for k, s in ev.get(H, ()):                                          # входи за відкриттям години
             if any(q['s'] == s for q in op):
@@ -77,7 +77,7 @@ def run(ev, bars, rot=None, rot_always=False, vs=None, avg=False):
             if lu <= -300:
                 for q in [q for q in op if q['k'] == 'v2' and q['t'] < H and -(q.get('c', q['e']) / q['e'] - 1) >= vs]:
                     close(q, q['c'], H, 'проти лонгів')
-    T = pd.DataFrame(done, columns=['k', 't', 'tx', 'usd', 'why']).sort_values('tx'); eq = np.cumsum(T.usd.values); dd = (np.maximum.accumulate(np.r_[0, eq]) - np.r_[0, eq]).max()
+    T = pd.DataFrame(done, columns=['k', 't', 'tx', 'usd', 'why', 's', 'fund']).sort_values('tx'); eq = np.cumsum(T.usd.values); dd = (np.maximum.accumulate(np.r_[0, eq]) - np.r_[0, eq]).max()
     return T, [T[(T.t >= P[i]) & (T.t < P[i + 1])].usd.sum() for i in range(3)], dd
 
 
