@@ -634,3 +634,5 @@
 {"s": "AIAUSDT", "px": 0.03378, "om": 0.495, "lo90r": 0.919, "mp": 0.383, "liq": 0.8, "imb2": 1.66, "dep2oi": 0.0401, "d180": -0.693, "d365": -0.924, "btc24": -0.0265, "crowd": 4.869, "taken": true, "skip": null, "tags": ["L1"], "t": 1797238898356, "mode": "live"}
 {"s": "MIRAUSDT", "tags": ["S1b"], "px": 0.02899, "f": -0.083, "fint": 4, "r24": 0.141, "r168": 0.154, "oi24": 2.08, "oi6": 2.142, "oiusd": 3432347, "imb2": 1.09, "a5v": 0.0085, "b5v": 0.01, "taken": null, "skip": "уже в роботі", "t": 1797238898357, "mode": "live"}
 {"s": "GMTUSDT", "tags": ["S1b"], "px": 0.004406, "f": -0.0739, "fint": 4, "r24": 0.026, "r168": 0.004, "oi24": 0.238, "oi6": -0.026, "oiusd": 1807279, "imb2": 0.69, "a5v": 0.0207, "b5v": 0.0483, "taken": null, "skip": "уже в роботі", "t": 1797238898357, "mode": "live"}
+{"oiusd": 3159211, "cap": 6367666, "fsum7": 0.849, "dil90": 0.0, "float": 0.0995, "s": "AIAUSDT", "px": 0.0337, "tags": ["LF"], "taken": true, "paper": true, "t": 1797239052889, "mode": "live"}
+{"topacc": 4.737, "lo90": 0.915, "oiusd": 3159211, "s": "AIAUSDT", "px": 0.0337, "tags": ["TA"], "taken": true, "paper": true, "t": 1797239052889, "mode": "live"}
