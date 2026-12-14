@@ -9,12 +9,13 @@ def first(c, h, l, i, H=720):
     return 0 if u == d == 10**9 else (1 if u < d else -1)
 
 if __name__ == '__main__':
+    # oi у даних — у монетах (виправлено 15.12: раніше ділив на ціну)
     R = {'подія': [], 'OI впав, відношення ні': [], 'база': []}
     for sym in S.all_names():
         df = S.load_st(sym); c = df.c.values; h = df.h.values; l = df.l.values; n = len(c)
         if n < 1000 or 'crowd' not in df:
             continue
-        q = df.oi.values / c; cr = df.crowd.values; last = {k: -10**9 for k in R}
+        q = df.oi.values; cr = df.crowd.values; last = {k: -10**9 for k in R}
         for i in range(72, n - 721, 6):
             if not (np.isfinite(q[i]) and np.isfinite(q[i - 48]) and q[i - 48] > 0 and np.isfinite(cr[i]) and np.isfinite(cr[i - 48]) and cr[i - 48] > 0):
                 continue
