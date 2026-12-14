@@ -64,8 +64,41 @@ def minute(sym):
     return sym, "%d хвилин, пропущено днів %d" % (len(a), miss)
 
 
+def minute4(job):
+    """Хвилинні згортки за дні з research/tick4_plan.json → /tmp/tick/min4/<SYM>.npz (m, o, c, buy, sell, days — зібрані доби від епохи)."""
+    sym, days = job; path = os.path.join(OUT, "min4", sym + ".npz")
+    if os.path.exists(path):
+        return sym, "є"
+    parts = []; got = []
+    for day in days:
+        raw = fetch(ARC % (sym, sym, day))
+        if not raw:
+            continue
+        try:
+            z = zipfile.ZipFile(io.BytesIO(raw)); f = z.open(z.namelist()[0]); head = f.readline().decode(); f.seek(0)
+            df = pd.read_csv(f, header=0 if "price" in head else None).iloc[:, [1, 2, 5, 6]]; df.columns = ["p", "q", "t", "m"]
+        except Exception:  # noqa: BLE001
+            continue
+        mk = df.m.astype(str).str.lower().eq("true").values; usd = (df.p * df.q).values
+        g = pd.DataFrame({"m": (df.t.values // 60000).astype(np.int64), "px": df.p.values, "buy": np.where(mk, 0, usd), "sell": np.where(mk, usd, 0)})
+        parts.append(g.groupby("m").agg(o=("px", "first"), c=("px", "last"), buy=("buy", "sum"), sell=("sell", "sum"))); got.append(int(pd.Timestamp(day).timestamp() // 86400))
+    if not parts:
+        return sym, "немає файлів"
+    a = pd.concat(parts).sort_index()
+    np.savez_compressed(path, m=a.index.values.astype(np.int64), o=a.o.values, c=a.c.values, buy=a.buy.values.astype(np.float32), sell=a.sell.values.astype(np.float32), days=np.array(got, np.int64))
+    return sym, "%d хвилин, днів %d із %d" % (len(a), len(got), len(days))
+
+
 if __name__ == "__main__":
     os.makedirs(os.path.join(OUT, "min"), exist_ok=True)
+    if os.environ.get("TICK_MODE") == "min4":
+        from concurrent.futures import ProcessPoolExecutor
+        os.makedirs(os.path.join(OUT, "min4"), exist_ok=True); sh = int(os.environ.get("SHARD", "0")); ns = int(os.environ.get("NSHARDS", "1"))
+        P = json.load(open("research/tick4_plan.json"))["days"]; jobs = [(s, P[s]) for k, s in enumerate(sorted(P, key=lambda x: (-len(P[x]), x))) if k % ns == sh]
+        with ProcessPoolExecutor(4) as ex:
+            for k, r in enumerate(ex.map(minute4, jobs)):
+                print(k, *r, flush=True)
+        raise SystemExit
     if os.environ.get("TICK_MODE") == "min":
         with ThreadPoolExecutor(4) as ex:
             for k, r in enumerate(ex.map(minute, json.load(open("research/tick2_plan.json"))["syms"])):
