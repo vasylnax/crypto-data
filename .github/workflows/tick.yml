@@ -1,6 +1,10 @@
 name: ticks
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "порожньо — секунди за планом подій; min — хвилинні згортки за tick2_plan.json"
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -23,6 +27,8 @@ jobs:
             git clone -q --depth 1 -b bt-tick "$URL" /tmp/tick && rm -rf /tmp/tick/.git || true
           fi
       - name: Collect
+        env:
+          TICK_MODE: ${{ github.event.inputs.mode }}
         run: python tick_collect.py
       - name: Publish to data branch
         if: always()
