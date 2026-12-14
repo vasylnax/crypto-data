@@ -735,7 +735,7 @@ def map_text(api, sym):
         out = []
         for a, b in ((0, .05), (.05, .10), (.10, .20), (.20, 9)):
             v = sum(d for x, d in lv if a <= x < b)
-            out.append("%s %s" % (("до %s5%%" % sign) if a == 0 else ("%s%d…%d%%" % (sign, a * 100, b * 100)) if b < 9 else ("далі %s20%%" % sign), m(v) if v else "—"))
+            out.append("%s %s" % (("до %s5%%" % sign) if a == 0 else ("%s%d…%d%%" % (sign, a * 100, b * 100)) if b < 9 else ("далі %s20%%" % sign), m(v) if v else "немає"))
         return " | ".join(out)
     def peak(lv, sign):
         if not lv:
@@ -765,7 +765,7 @@ def map_text(api, sym):
     return "\n".join([head, "Оцінка зон ліквідацій (модель з росту OI за 7 діб, плечі 10 / 25 / 50; це не точні рівні):",
                       "ШОРТИ вище ціни: " + bands(up, "+"), "ЛОНГИ нижче ціни: " + bands(dn, "−"),
                       "Найбільше скупчення: шорти біля %s; лонги біля %s." % (peak(up, "+"), peak(dn, "−")),
-                      "У межах ±10%%: шортів %s, лонгів %s, відношення %.2f (L1 бере понад %.2f)." % (m(u10) if u10 else "—", m(d10) if d10 else "—", u10 / (d10 + 1e-9) if d10 else 0, L1["liq"])])
+                      "У межах ±10%%: шортів %s, лонгів %s, відношення шортів до лонгів %.2f (L1 бере понад %.2f)." % (m(u10) if u10 else "немає ($0)", m(d10) if d10 else "немає ($0)", u10 / (d10 + 1e-9) if d10 else 0, L1["liq"])])
 
 
 BORROW_T = [None]
