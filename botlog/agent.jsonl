@@ -415,3 +415,4 @@
 {"type": "close", "trader": "claude-sonnet-5-5", "id": 4, "s": "DATAIPUSDT", "side": -1, "entry": 0.06357, "t_open": 1797148920000, "t": 1797208800000, "gross_pct": -8.3, "pnl_pct": -8.84, "usd": -88.42, "why": "стоп", "event": "сигнал бота S1b (фандинг -0.1116%, OI за добу 0.448, OI $2516287). Бот: пропустив (None)", "kind": "signal", "confidence": 0.45, "mins": 998, "fund_pct": -0.292}
 {"type": "stats", "hour": "2026-12-14 00", "spend_day": 0.0, "open": 1, "queue": 0, "t": 1797210004884}
 {"type": "stats", "hour": "2026-12-14 01", "spend_day": 0.0, "open": 1, "queue": 0, "t": 1797213601019}
+{"type": "stats", "hour": "2026-12-14 02", "spend_day": 0.0, "open": 1, "queue": 0, "t": 1797217203649}
