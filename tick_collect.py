@@ -89,8 +89,42 @@ def minute4(job):
     return sym, "%d хвилин, днів %d із %d" % (len(a), len(got), len(days))
 
 
+def minute5(job):
+    """Хвилинні згортки з h, l і середньою ціною покупок за дні з research/tick5_plan.json → /tmp/tick/min5/<SYM>.npz."""
+    sym, days = job; path = os.path.join(OUT, "min5", sym + ".npz")
+    if os.path.exists(path):
+        return sym, "є"
+    parts = []
+    for day in days:
+        raw = fetch(ARC % (sym, sym, day))
+        if not raw:
+            continue
+        try:
+            z = zipfile.ZipFile(io.BytesIO(raw)); f = z.open(z.namelist()[0]); head = f.readline().decode(); f.seek(0)
+            df = pd.read_csv(f, header=0 if "price" in head else None).iloc[:, [1, 2, 5, 6]]; df.columns = ["p", "q", "t", "m"]
+        except Exception:  # noqa: BLE001
+            continue
+        mk = df.m.astype(str).str.lower().eq("true").values; usd = (df.p * df.q).values; bq = np.where(mk, 0, df.q.values)
+        g = pd.DataFrame({"m": (df.t.values // 60000).astype(np.int64), "px": df.p.values, "buy": np.where(mk, 0, usd), "sell": np.where(mk, usd, 0), "bq": bq})
+        parts.append(g.groupby("m").agg(o=("px", "first"), c=("px", "last"), h=("px", "max"), l=("px", "min"), buy=("buy", "sum"), sell=("sell", "sum"), bq=("bq", "sum")))
+    if not parts:
+        return sym, "немає файлів"
+    a = pd.concat(parts).sort_index()
+    np.savez_compressed(path, m=a.index.values.astype(np.int64), o=a.o.values, c=a.c.values, h=a.h.values, l=a.l.values, buy=a.buy.values.astype(np.float32), sell=a.sell.values.astype(np.float32),
+                        bvw=(a.buy / a.bq.where(a.bq > 0)).values)
+    return sym, "%d хвилин, днів %d із %d" % (len(a), len(parts), len(days))
+
+
 if __name__ == "__main__":
     os.makedirs(os.path.join(OUT, "min"), exist_ok=True)
+    if os.environ.get("TICK_MODE") == "min5":
+        from concurrent.futures import ProcessPoolExecutor
+        os.makedirs(os.path.join(OUT, "min5"), exist_ok=True); sh = int(os.environ.get("SHARD", "0")); ns = int(os.environ.get("NSHARDS", "1"))
+        P = json.load(open("research/tick5_plan.json"))["days"]; jobs = [(s, P[s]) for k, s in enumerate(sorted(P, key=lambda x: (-len(P[x]), x))) if k % ns == sh]
+        with ProcessPoolExecutor(4) as ex:
+            for k, r in enumerate(ex.map(minute5, jobs)):
+                print(k, *r, flush=True)
+        raise SystemExit
     if os.environ.get("TICK_MODE") == "min4":
         from concurrent.futures import ProcessPoolExecutor
         os.makedirs(os.path.join(OUT, "min4"), exist_ok=True); sh = int(os.environ.get("SHARD", "0")); ns = int(os.environ.get("NSHARDS", "1"))
