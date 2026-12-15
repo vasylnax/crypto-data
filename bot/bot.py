@@ -370,6 +370,17 @@ class LiveBroker:
                 return float(b["balance"]), float(b["availableBalance"])
         return 0.0, 0.0
 
+    def upnl(self):
+        """Нереалізований результат відкритих позицій за монетами (лише читання; для /status)."""
+        for path in ("/fapi/v3/positionRisk", "/fapi/v2/positionRisk"):
+            try:
+                return {p["symbol"]: float(p.get("unRealizedProfit") or 0) for p in self.a.get(path)
+                        if p.get("positionSide", "BOTH") == "BOTH" and float(p["positionAmt"]) != 0}
+            except ApiError as e:
+                if e.code not in (404, -5000):
+                    raise
+        return {}
+
 
 class DryBroker:
     """Холостий режим: ордери не надсилаються, виконання моделюється за поточною ціною."""
@@ -1797,6 +1808,19 @@ class Bot:
                  "Відкрито: %d, ліміток: %d, угода $%.0f, ліміт $%.0f, плече нових шортів %dx" % (len(st["open"]), len(st["pending"]), TRADE_USD, CAPITAL, st.get("lev") or LEV),
                  "Закрито угод: %d, у плюсі %d, разом %+.2f$, за добу %+.2f$" % (len(rows), win, tot, st["day_pnl"]),
                  "Ринок: %s" % json.dumps(st.get("regime", {}), ensure_ascii=False), rules_text(st)]
+        try:                                                                     # загальний підсумок: закриті + відкриті зараз (прохання користувача 15.12.2026)
+            up = self.b.upnl() if hasattr(self.b, "upnl") else {}
+            grp = {}
+            for p in st["open"]:
+                tg_ = p.get("tags") or []; k = "L1" if "L1" in tg_ else "LF" if "LF" in tg_ else "SQ" if "SQ" in tg_ else "шорти v2"
+                grp[k] = grp.get(k, 0.0) + up.get(p["s"], 0.0)
+            utot = sum(grp.values())
+            if up:
+                lines.append("Відкриті позиції зараз: %+.2f$ (%s). РАЗОМ із закритими: %+.2f$" % (utot, ", ".join("%s %+.0f$" % kv for kv in sorted(grp.items())), tot + utot))
+        except Exception as e:  # noqa: BLE001
+            log("status: нереалізований результат недоступний:", repr(e)[:120])
+        v2 = [x for x in rows if not any(t in x["tags"] for t in ("L1", "LF", "SQ"))]
+        lines.append("Шорти v2 (і старі S8): закрито %d, у плюсі %d, разом %+.2f$" % (len(v2), sum(1 for x in v2 if x["net_usd"] > 0), sum(x["net_usd"] for x in v2)))
         l1 = [x for x in rows if "L1" in x["tags"]]
         lines.append("Лонг L1: %s, відкрито %d з %d по $%.0f, закрито %d, разом %+.2f$" % ("вимкнено умовою зупинки" if st["off"].get("L1") else "увімкнено" if st.get("l1_on") else "вимкнено (/l1 — увімкнути)",
                      sum(1 for p in st["open"] if "L1" in (p.get("tags") or [])), L1["max"], L1["usd"], len(l1), sum(x["net_usd"] for x in l1)))

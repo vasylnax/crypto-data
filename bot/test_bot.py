@@ -497,6 +497,8 @@ f, st, b = mk(); open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags":
 b.autodisable(); assert st["off"]["L1"] and "збиток $1500" in msgs[-1], msgs[-1]
 open(B.TRADES, "w").write("")
 assert "Лонг L1" in b.status(); json.loads(json.dumps(st))
+f.upnl = lambda: {p["s"]: 5.0 for p in st["open"]} or {"XUSDT": 0.0}; t_ = b.status(); assert "Шорти v2" in t_ and "Відкриті позиції зараз: %+.2f$" % (5.0 * len(st["open"])) in t_ and "РАЗОМ із закритими" in t_, t_   # /status: підсумок із відкритими (15.12.2026)
+del f.upnl
 # лімітку-тейк скасували вручну — бот ставить захист заново
 f, st, b = mk(); st["l1_on"] = True; f.px["RETPUSDT"] = 1.0; b.on_l1([l1sig("RETPUSDT", 1.0)]); o1 = st["open"][0]["tp_oid"]
 f.orders[o1]["status"] = "CANCELED"; st["open"][0]["tp_chk"] = 0; b.tick(); b.tick()
