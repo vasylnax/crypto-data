@@ -710,7 +710,7 @@ def liq_ratio(k, oi):
     return up, dn, up / (dn + 1e-9)
 
 
-def map_text(api, sym):
+def map_text(api, sym, out=None):
     """Команда /map МОНЕТА (прохання користувача 13.12.2026): живий стан монети й оцінка зон ліквідацій. Та сама модель, що liq_ratio
     (нові позиції за 168 год розкладено на плечі 10/25/50, пройдені рівні відкинуто), але по смугах відстані. Лише читає дані, нічого не торгує."""
     s = "".join(ch for ch in str(sym).upper() if ch.isalnum())
@@ -760,12 +760,17 @@ def map_text(api, sym):
     L = ["🗺 %s: ціна %s (за добу %+.1f%%)." % (s, fmt(px), (px / c[i - 24] - 1) * 100 if i >= 24 and c[i - 24] > 0 else 0)]
     try:
         soi = float(oi[-1].get("sumOpenInterest") or 0); sup = float(oi[-1].get("CMCCirculatingSupply") or 0); x = "OI %s" % m(soi * px)
+        if out is not None:
+            out.update(s=s, px=px, oi=soi, sup=sup, r24=(px / c[i - 24] - 1) if i >= 24 and c[i - 24] > 0 else 0.0,
+                       oi7=(soi / float(oi[-169]["sumOpenInterest"]) - 1) if len(oi) >= 169 and float(oi[-169]["sumOpenInterest"]) > 0 else None)
         L.append(x + ((", OI/кап %.2f" % (soi / sup)) if sup > 0 else "") + ("; за 7 діб %+.0f%%." % ((soi / float(oi[-169]["sumOpenInterest"]) - 1) * 100) if len(oi) >= 169 and float(oi[-169]["sumOpenInterest"]) > 0 else "."))
     except Exception:  # noqa: BLE001
         pass
     for lab, path, key in (("Рахунки лонг/шорт", "/futures/data/globalLongShortAccountRatio", "longShortRatio"), ("позиції топ-трейдерів", "/futures/data/topLongShortPositionRatio", "longShortRatio")):
         try:
-            L.append("%s %.2f." % (lab, float(api.pub(path, symbol=s, period="5m", limit=1)[-1][key])))
+            v = float(api.pub(path, symbol=s, period="5m", limit=1)[-1][key]); L.append("%s %.2f." % (lab, v))
+            if out is not None:
+                out["crowd" if "global" in path else "top"] = v
         except Exception:  # noqa: BLE001
             pass
     try:
@@ -777,6 +782,162 @@ def map_text(api, sym):
                       "ШОРТИ вище ціни: " + bands(up, "+"), "ЛОНГИ нижче ціни: " + bands(dn, "−"),
                       "Найбільше скупчення: шорти біля %s; лонги біля %s." % (peak(up, "+"), peak(dn, "−")),
                       "У межах ±10%%: шортів %s, лонгів %s, відношення шортів до лонгів %.2f (L1 бере понад %.2f)." % (m(u10) if u10 else "немає ($0)", m(d10) if d10 else "немає ($0)", u10 / (d10 + 1e-9) if d10 else 0, L1["liq"])])
+
+
+MHIST_URL = "https://data.binance.vision/data/futures/um/daily/metrics/%s/%s-metrics-%s.zip"
+MHIST_T = {}
+
+
+def mhist_fetch(url):
+    """Файл архіву Binance; None, якщо такого дня немає (404)."""
+    for k in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 altbot"}), timeout=40) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            time.sleep(1 + k)
+        except Exception:  # noqa: BLE001
+            time.sleep(1 + k)
+    raise RuntimeError("архів недоступний")
+
+
+def mhist_day(raw):
+    """zip одного дня → погодинні рядки [година від епохи, ціна, OI в монетах, рахунки лонг/шорт, позиції топ-трейдерів]."""
+    import csv, io, zipfile
+    z = zipfile.ZipFile(io.BytesIO(raw)); out = []
+    for r in csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]), "utf-8")):
+        ts = r.get("create_time") or ""
+        if ts[14:16] != "00":
+            continue
+        try:
+            q = float(r["sum_open_interest"]); v = float(r["sum_open_interest_value"])
+            if q <= 0 or v <= 0:
+                continue
+            f = lambda k: float(r[k]) if r.get(k) not in (None, "") else None
+            out.append([calendar.timegm(time.strptime(ts[:13], "%Y-%m-%d %H")) // 3600, v / q, q, f("count_long_short_ratio"), f("sum_toptrader_long_short_ratio")])
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def mhist_load(sym, days=365, fetch=None, clock=None):
+    """Погодинна історія монети з відкритого архіву Binance (ціна, OI, відношення) за останні days діб. Кеш на диску: state/mhist/<SYM>.json;
+    докачує лише дні, яких бракує. Лише читання публічних файлів."""
+    fetch = fetch or mhist_fetch; t = (clock or time.time)(); d0 = int(t // 86400); path = os.path.join(SDIR, "mhist", sym + ".json")
+    try:
+        cache = json.load(open(path))
+    except Exception:  # noqa: BLE001
+        cache = {"days": {}, "miss": {}}
+    need = [d for d in range(d0 - days, d0) if str(d) not in cache["days"] and not (str(d) in cache["miss"] and (d < d0 - 3 or t - cache["miss"][str(d)] < 6 * 3600))]
+    def one(d):
+        try:
+            raw = fetch(MHIST_URL % (sym, sym, time.strftime("%Y-%m-%d", time.gmtime(d * 86400))))
+            return d, (mhist_day(raw) if raw else None)
+        except Exception:  # noqa: BLE001
+            return d, False
+    if need:
+        probe = one(need[-1])                                                        # спершу один найсвіжіший день: якщо архів недоступний — не смикати сотні файлів
+        if probe[1] is False:
+            raise RuntimeError("архів Binance недоступний")
+        with ThreadPoolExecutor(8) as ex:
+            for d, rows in [probe] + list(ex.map(one, need[:-1])):
+                if rows:
+                    cache["days"][str(d)] = rows
+                elif rows is None or rows == []:
+                    cache["miss"][str(d)] = t
+        cache["days"] = {k: v for k, v in cache["days"].items() if int(k) >= d0 - days - 40}; cache["miss"] = {k: v for k, v in cache["miss"].items() if int(k) >= d0 - days - 40}
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True); json.dump(cache, open(path + ".tmp", "w")); os.replace(path + ".tmp", path)
+        except Exception as e:  # noqa: BLE001
+            log("mhist: кеш не записано:", repr(e)[:100])
+    rows = sorted(r for k, v in cache["days"].items() if int(k) >= d0 - days for r in v)
+    return rows
+
+
+def analog_text(sym, rows, now, k=8, gap=72):
+    """Схожі моменти ЦІЄЇ Ж монети в минулому (прохання користувача 15.12.2026): близькі OI, відношення рахунків, позиції топ-трейдерів,
+    зміна ціни за добу й OI за 7 діб — і що було з ціною далі. rows: [година, ціна, OI, рахунки, топи]; now: стан із map_text. Опис, не сигнал."""
+    import math, statistics
+    if len(rows) < 24 * 30:
+        return "📜 %s: історії в архіві замало (менше 30 діб) — схожі моменти не шукаю." % sym
+    H = {r[0]: r for r in rows}; hs = [r[0] for r in rows]; hl = hs[-1]
+    def chg(h, lag, col):
+        a, b = H.get(h), H.get(h - lag)
+        return (a[col] / b[col] - 1) if a and b and b[col] else None
+    feats = []                                                                          # (година, [ln OI, ln рахунки, ln топи, зміна за добу, OI за 7 діб])
+    for h in hs:
+        r = H[h]
+        feats.append((h, [math.log(r[2]) if r[2] else None, math.log(r[3]) if r[3] else None, math.log(r[4]) if r[4] else None, chg(h, 24, 1), chg(h, 168, 2)]))
+    cur = [math.log(now["oi"]) if now.get("oi") else None, math.log(now["crowd"]) if now.get("crowd") else None, math.log(now["top"]) if now.get("top") else None, now.get("r24"), now.get("oi7")]
+    use = [j for j in range(5) if cur[j] is not None]; sc = {}
+    for j in use:
+        v = [f[1][j] for f in feats if f[1][j] is not None]
+        sc[j] = (statistics.pstdev(v) if len(v) > 50 else 0) or None
+    use = [j for j in use if sc[j]]
+    if len(use) < 3:
+        return "📜 %s: бракує даних для порівняння (OI або відношень)." % sym
+    cand = []
+    for h, f in feats:
+        if h > hl - 72 or any(f[j] is None for j in use):
+            continue
+        cand.append((math.sqrt(sum(((f[j] - cur[j]) / sc[j]) ** 2 for j in use) / len(use)), h))
+    cand.sort(); pick = []
+    for dist, h in cand:
+        if dist > 0.75:
+            break
+        if all(abs(h - x[1]) >= gap for x in pick):
+            pick.append((dist, h))
+        if len(pick) >= k:
+            break
+    def fwd(h, n):
+        a, b = H.get(h), H.get(h + n)
+        return (b[1] / a[1] - 1) if a and b else None
+    def path(h, n=168):
+        p = [H[x][1] / H[h][1] - 1 for x in range(h + 1, h + n + 1) if x in H]
+        return (max(p), min(p)) if len(p) >= n * 0.8 else (None, None)
+    def first(h, x=0.10, n=168):
+        for y in range(h + 1, h + n + 1):
+            if y in H:
+                r = H[y][1] / H[h][1] - 1
+                if r >= x:
+                    return 1
+                if r <= -x:
+                    return -1
+        return 0
+    pc = lambda v: ("%+.0f%%" % (v * 100)) if v is not None else "—"
+    base = [fwd(h, 168) for h in hs[::24]]; base = [x for x in base if x is not None]
+    names = {0: "OI", 1: "рахунки", 2: "позиції топів", 3: "зміна за добу", 4: "OI за 7 діб"}
+    head = "📜 %s — коли ця монета вже була в схожому стані (архів Binance, %d діб; порівнюю: %s)" % (sym, (hl - hs[0]) // 24 + 1, ", ".join(names[j] for j in use))
+    if len(pick) < 3:
+        return head + ":\nсхожих моментів майже немає (%d) — у такому стані монета ще не була. Це теж інформація: історія тут не підкаже." % len(pick)
+    L = [head + ":"]; r7 = []; fs = []
+    for dist, h in sorted(pick, key=lambda x: x[1]):
+        r = H[h]; mx, mn = path(h); x7 = fwd(h, 168); fs.append(first(h))
+        if x7 is not None:
+            r7.append(x7)
+        L.append("%s: ціна %s, %s, рахунки %s, топи %s, за добу %s → 1 д %s, 3 д %s, 7 д %s%s" % (
+            time.strftime("%d.%m.%y", time.gmtime(h * 3600)), "%.6g" % r[1], ("OI/кап %.2f" % (r[2] / now["sup"])) if now.get("sup") else ("OI ×%.2f від нинішнього" % (r[2] / now["oi"])),
+            ("%.2f" % r[3]) if r[3] else "—", ("%.2f" % r[4]) if r[4] else "—", pc(chg(h, 24, 1)), pc(fwd(h, 24)), pc(fwd(h, 72)), pc(x7),
+            (" (за 7 д макс %s / мін %s)" % (pc(mx), pc(mn))) if mx is not None else ""))
+    if r7:
+        L.append("Підсумок: %d моментів; через 7 діб вище в %d із %d, медіана %s; спершу +10%% — %d, спершу −10%% — %d." % (
+            len(pick), sum(1 for x in r7 if x > 0), len(r7), pc(statistics.median(r7)), sum(1 for x in fs if x > 0), sum(1 for x in fs if x < 0)))
+    if base:
+        L.append("Для порівняння, будь-який день цієї монети: через 7 діб вище у %.0f%%, медіана %s." % (sum(1 for x in base if x > 0) / len(base) * 100, pc(statistics.median(base))))
+    L.append("Це кілька випадків однієї монети — опис, а не сигнал.")
+    return "\n".join(L)
+
+
+def analog_job(sym, now, send):
+    """Фон для /map: докачати історію з архіву й надіслати схожі моменти окремим повідомленням."""
+    try:
+        send(analog_text(sym, mhist_load(sym), now))
+    except Exception as e:  # noqa: BLE001
+        log("analog:", sym, repr(e)[:160]); send("📜 %s: історію з архіву зараз не вдалося отримати (%s)." % (sym, str(e)[:60]))
+    finally:
+        MHIST_T.pop(sym, None)
 
 
 BORROW_T = [None]
@@ -2177,7 +2338,9 @@ def command(c, st, bot, send):
             BORROW_T[0] = threading.Thread(target=borrow_hist_job, args=(send, assets, api, Publisher().push), daemon=True, name="borrow"); BORROW_T[0].start()
             send("📚 Почав збирати історію ставок позики по %d монетах (лише читання, торгівлю не чіпає). Займе 1–2 години, напишу, коли буде готово." % len(assets))
     elif c.startswith("/map"):
-        send(map_text(bot.api, c[4:].strip()))
+        cur = {}; send(map_text(bot.api, c[4:].strip(), cur))
+        if cur.get("s") and cur.get("oi") and cur["s"] not in MHIST_T:                     # схожі моменти цієї монети — у фоні, окремим повідомленням
+            MHIST_T[cur["s"]] = threading.Thread(target=analog_job, args=(cur["s"], cur, send), daemon=True, name="analog"); MHIST_T[cur["s"]].start()
     elif c == "/update":
         git_update(send, force=True); send("Оновлень немає.")
 

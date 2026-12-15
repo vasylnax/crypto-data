@@ -685,7 +685,14 @@ class MapApi:                                                                   
         return [{"longShortRatio": "1.95"}]
 mt = B.map_text(MapApi(), "syn"); assert mt.startswith("🗺 SYNUSDT: ціна") and "ШОРТИ вище ціни" in mt and "ЛОНГИ нижче ціни" in mt and "OI/кап 0.20" in mt and "Фандинг -0.020%" in mt and "відношення" in mt, mt
 assert "Напиши монету" in B.map_text(MapApi(), "") and "замало даних" in B.map_text(type("E", (), {"pub": lambda self, path, **p: []})(), "xxx")
-sent = []; B.command("/map syn", {}, type("Bt", (), {"api": MapApi()})(), sent.append); assert len(sent) == 1 and "SYNUSDT" in sent[0]
+_aj = B.analog_job; B.analog_job = lambda sym, now, send: (send("📜 " + sym), B.MHIST_T.pop(sym, None))                # фонова історія — заглушка (без мережі)
+sent = []; B.command("/map syn", {}, type("Bt", (), {"api": MapApi()})(), sent.append)
+for _ in range(100):
+    if len(sent) >= 2:
+        break
+    time.sleep(0.02)
+assert len(sent) == 2 and "SYNUSDT" in sent[0] and sent[1] == "📜 SYNUSDT" and "SYNUSDT" not in B.MHIST_T, sent
+B.analog_job = _aj
 class BorApi:                                                                                                                      # /borrowhist: історія ставок позики (13.12.2026), лише читання
     def __init__(self): self.n = 0
     def get(self, path, **p):
@@ -699,3 +706,45 @@ bh = json.loads(got["data/borrow_hist.json"]); assert set(bh["rates"]) == {"AAA"
 assert B.borrow_pack([(1, .1), (2, .1), (3, .2), (4, .2), (5, .1)]) == {"ch": [[1, .1], [3, .2], [5, .1]], "last": 5, "n": 5} and B.borrow_pack([]) is None
 said = []; B.borrow_hist_job(said.append, ["X"], type("Den", (), {"get": lambda self, path, **p: (_ for _ in ()).throw(B.ApiError(-2015, "Invalid API-key, IP, or permissions"))})(), got.update, t_from=B.now() - 10 * 86400_000, pause=0); assert "зупинено" in said[-1]
 print("лонг LF наживо (вмикання, без плеча, стоп 50%, ліміти, одна монета — одна позиція, зупинка, зв'язок із N3, фільтр розмивання): ок")
+
+# /map: схожі моменти цієї ж монети з архіву (15.12.2026) — розбір файла дня, кеш, пошук аналогів
+import io as _io3, zipfile as _zf3, math as _m3
+def _mzip(day, f):
+    rows = ["create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio"]
+    for hh in range(24):
+        for mm in (0, 5):
+            px, q, cr, tp = f(day * 24 + hh)
+            rows.append("%s %02d:%02d:00,XUSDT,%r,%r,1.5,%r,%r,1.0" % (time.strftime("%Y-%m-%d", time.gmtime(day * 86400)), hh, mm, q, q * px, tp, cr))
+    b = _io3.BytesIO()
+    with _zf3.ZipFile(b, "w") as z:
+        z.writestr("XUSDT-metrics.csv", "\n".join(rows) + "\n")
+    return b.getvalue()
+def _f3(h):                                                    # ціна росте хвилями; раз на 30 діб стан повторюється: OI 2e6, рахунки 0.6, топи 2.0
+    spec = (h // 24) % 30 == 10
+    return (1.0 + 0.2 * _m3.sin(h / 50.0), 2e6 if spec else 1e6 + 1e5 * _m3.sin(h / 300.0), 0.6 if spec else 1.2 + 0.2 * _m3.sin(h / 70.0), 2.0 if spec else 1.0 + 0.1 * _m3.sin(h / 90.0))
+d3 = _mzip(20000, _f3); r3 = B.mhist_day(d3); assert len(r3) == 24 and r3[0][0] == 20000 * 24 and abs(r3[0][1] - _f3(20000 * 24)[0]) < 1e-9 and r3[0][3] == _f3(20000 * 24)[2] and r3[0][4] == _f3(20000 * 24)[3], r3[:2]
+_old_sdir = B.SDIR; B.SDIR = tempfile.mkdtemp(); calls3 = []
+def _fetch3(url):
+    calls3.append(url); day = calendar_timegm3(url)
+    return None if day % 50 == 0 else _mzip(day, _f3)                              # кожного 50-го дня в архіві немає
+import calendar as _cal3
+calendar_timegm3 = lambda url: _cal3.timegm(time.strptime(url[-14:-4], "%Y-%m-%d")) // 86400
+clk3 = lambda: 20200 * 86400 + 3600.0
+rows3 = B.mhist_load("XUSDT", days=200, fetch=_fetch3, clock=clk3); n3 = len(calls3)
+assert n3 == 200 and len(rows3) == 196 * 24 and rows3 == sorted(rows3), (n3, len(rows3))
+assert B.mhist_load("XUSDT", days=200, fetch=_fetch3, clock=clk3) == rows3 and len(calls3) == n3, len(calls3) - n3      # кеш: повторно нічого не качає
+bad3 = []; _boom3 = lambda url: (bad3.append(url), (_ for _ in ()).throw(RuntimeError("мережа")))[1]
+try:
+    B.mhist_load("YUSDT", days=200, fetch=_boom3, clock=clk3); raise SystemExit("мало впасти")
+except RuntimeError as e:
+    assert "недоступний" in str(e) and len(bad3) == 1, (e, len(bad3))                 # архів недоступний: одна спроба, а не 200
+now3 = {"s": "XUSDT", "px": 1.0, "oi": 2e6, "sup": 1e7, "crowd": 0.6, "top": 2.0, "r24": None, "oi7": None}
+at = B.analog_text("XUSDT", rows3, now3); assert at.startswith("📜 XUSDT") and "Підсумок:" in at and "OI/кап 0.20" in at and "рахунки 0.60" in at and "опис, а не сигнал" in at and "будь-який день" in at, at
+assert 3 <= at.count("→ 1 д") <= 8, at
+assert "схожих моментів майже немає" in B.analog_text("XUSDT", rows3, dict(now3, oi=9e7, crowd=9.0, top=9.0))
+assert "замало" in B.analog_text("XUSDT", rows3[:100], now3) and "бракує даних" in B.analog_text("XUSDT", rows3, {"s": "XUSDT", "oi": 2e6})
+said3 = []; B.MHIST_T["XUSDT"] = 1; _ml = B.mhist_load; B.mhist_load = lambda sym: rows3; B.analog_job("XUSDT", now3, said3.append); assert said3 and "Підсумок:" in said3[0] and "XUSDT" not in B.MHIST_T
+B.mhist_load = lambda sym: (_ for _ in ()).throw(RuntimeError("архів недоступний")); B.analog_job("XUSDT", now3, said3.append); assert "не вдалося" in said3[-1]; B.mhist_load = _ml
+cur3 = {}; mt3 = B.map_text(MapApi(), "syn", cur3); assert cur3.get("s") == "SYNUSDT" and cur3.get("oi") and cur3.get("crowd") and cur3.get("top") and "r24" in cur3, cur3
+B.SDIR = _old_sdir
+print("/map: схожі моменти з архіву (розбір дня, кеш, аналоги, фон, помилки): ок")
