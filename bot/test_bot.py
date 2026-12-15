@@ -492,7 +492,9 @@ b.autodisable(); assert not st["off"].get("L1")
 open(B.TRADES, "a").write(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -5, "net_pct": -1.0, "mode": B.MODE}) + "\n"); b.autodisable(); assert st["off"]["L1"]
 g = l1sig("OFFUSDT", 1.0); st["l1_on"] = True; f.px["OFFUSDT"] = 1.0; b.on_l1([g]); assert g["skip"] == "сетап L1 вимкнено"
 f, st, b = mk(); open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -160, "net_pct": -32.0, "mode": B.MODE}) + "\n" for _ in range(7)))
-b.autodisable(); assert st["off"]["L1"] and "збиток $1000" in msgs[-1], msgs[-1]
+b.autodisable(); assert not st["off"].get("L1"), st["off"]                                                                       # −$1,120: ще не поріг (−$1,500 з 15.12.2026)
+f, st, b = mk(); open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -160, "net_pct": -32.0, "mode": B.MODE}) + "\n" for _ in range(10)))
+b.autodisable(); assert st["off"]["L1"] and "збиток $1500" in msgs[-1], msgs[-1]
 open(B.TRADES, "w").write("")
 assert "Лонг L1" in b.status(); json.loads(json.dumps(st))
 # лімітку-тейк скасували вручну — бот ставить захист заново
