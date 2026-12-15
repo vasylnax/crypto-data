@@ -908,25 +908,25 @@ def analog_text(sym, rows, now, k=8, gap=72):
         return 0
     pc = lambda v: ("%+.0f%%" % (v * 100)) if v is not None else "—"
     base = [fwd(h, 168) for h in hs[::24]]; base = [x for x in base if x is not None]
-    names = {0: "OI", 1: "рахунки", 2: "позиції топів", 3: "зміна за добу", 4: "OI за 7 діб"}
-    head = "📜 %s — коли ця монета вже була в схожому стані (архів Binance, %d діб; порівнюю: %s)" % (sym, (hl - hs[0]) // 24 + 1, ", ".join(names[j] for j in use))
-    if len(pick) < 3:
-        return head + ":\nсхожих моментів майже немає (%d) — у такому стані монета ще не була. Це теж інформація: історія тут не підкаже." % len(pick)
-    L = [head + ":"]; r7 = []; fs = []
+    n = len(pick); word = "момент" if n % 10 == 1 and n % 100 != 11 else "моменти" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "моментів"
+    head = "📜 %s — що було з ціною, коли монета вже виглядала як зараз (схожі OI, лонги/шорти і рух за добу; історія за %d діб)" % (sym, (hl - hs[0]) // 24 + 1)
+    if n < 3:
+        return head + ":\nсхожих моментів майже немає (%d) — у такому стані монета ще не була, історія тут не підкаже." % n
+    L = [head + ".", "Знайшов %d %s. Далі ціна пішла так:" % (n, word)]; r7 = []; fs = []
     for dist, h in sorted(pick, key=lambda x: x[1]):
         r = H[h]; mx, mn = path(h); x7 = fwd(h, 168); fs.append(first(h))
         if x7 is not None:
             r7.append(x7)
-        L.append("%s: ціна %s, %s, рахунки %s, топи %s, за добу %s → 1 д %s, 3 д %s, 7 д %s%s" % (
-            time.strftime("%d.%m.%y", time.gmtime(h * 3600)), "%.6g" % r[1], ("OI/кап %.2f" % (r[2] / now["sup"])) if now.get("sup") else ("OI ×%.2f від нинішнього" % (r[2] / now["oi"])),
-            ("%.2f" % r[3]) if r[3] else "—", ("%.2f" % r[4]) if r[4] else "—", pc(chg(h, 24, 1)), pc(fwd(h, 24)), pc(fwd(h, 72)), pc(x7),
-            (" (за 7 д макс %s / мін %s)" % (pc(mx), pc(mn))) if mx is not None else ""))
+        L.append("• %s (ціна %s): через день %s, через 3 дні %s, через тиждень %s%s" % (
+            time.strftime("%d.%m.%y", time.gmtime(h * 3600)), "%.4g" % r[1], pc(fwd(h, 24)), pc(fwd(h, 72)), pc(x7),
+            ("; за тиждень найвище %s, найнижче %s" % (pc(mx), pc(mn))) if mx is not None else ""))
     if r7:
-        L.append("Підсумок: %d моментів; через 7 діб вище в %d із %d, медіана %s; спершу +10%% — %d, спершу −10%% — %d." % (
-            len(pick), sum(1 for x in r7 if x > 0), len(r7), pc(statistics.median(r7)), sum(1 for x in fs if x > 0), sum(1 for x in fs if x < 0)))
+        up = sum(1 for x in r7 if x > 0)
+        L.append("Разом: через тиждень ціна була вище в %d випадках із %d, типово %s. Першим був рух на +10%% — у %d, на −10%% — у %d." % (
+            up, len(r7), pc(statistics.median(r7)), sum(1 for x in fs if x > 0), sum(1 for x in fs if x < 0)))
     if base:
-        L.append("Для порівняння, будь-який день цієї монети: через 7 діб вище у %.0f%%, медіана %s." % (sum(1 for x in base if x > 0) / len(base) * 100, pc(statistics.median(base))))
-    L.append("Це кілька випадків однієї монети — опис, а не сигнал.")
+        L.append("Звичайний тиждень цієї монети (без жодних умов): вище у %.0f%% випадків, типово %s." % (sum(1 for x in base if x > 0) / len(base) * 100, pc(statistics.median(base))))
+    L.append("Випадків мало (%d) — це довідка, не сигнал." % n if n < 6 else "Це %d випадків однієї монети — довідка, не сигнал." % n)
     return "\n".join(L)
 
 

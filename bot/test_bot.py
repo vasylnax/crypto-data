@@ -739,11 +739,11 @@ try:
 except RuntimeError as e:
     assert "недоступний" in str(e) and len(bad3) == 1, (e, len(bad3))                 # архів недоступний: одна спроба, а не 200
 now3 = {"s": "XUSDT", "px": 1.0, "oi": 2e6, "sup": 1e7, "crowd": 0.6, "top": 2.0, "r24": None, "oi7": None}
-at = B.analog_text("XUSDT", rows3, now3); assert at.startswith("📜 XUSDT") and "Підсумок:" in at and "OI/кап 0.20" in at and "рахунки 0.60" in at and "опис, а не сигнал" in at and "будь-який день" in at, at
-assert 3 <= at.count("→ 1 д") <= 8, at
+at = B.analog_text("XUSDT", rows3, now3); assert at.startswith("📜 XUSDT") and "Разом:" in at and "Знайшов" in at and "довідка, не сигнал" in at and "Звичайний тиждень" in at, at
+assert 3 <= at.count("через день") <= 8, at
 assert "схожих моментів майже немає" in B.analog_text("XUSDT", rows3, dict(now3, oi=9e7, crowd=9.0, top=9.0))
 assert "замало" in B.analog_text("XUSDT", rows3[:100], now3) and "бракує даних" in B.analog_text("XUSDT", rows3, {"s": "XUSDT", "oi": 2e6})
-said3 = []; B.MHIST_T["XUSDT"] = 1; _ml = B.mhist_load; B.mhist_load = lambda sym: rows3; B.analog_job("XUSDT", now3, said3.append); assert said3 and "Підсумок:" in said3[0] and "XUSDT" not in B.MHIST_T
+said3 = []; B.MHIST_T["XUSDT"] = 1; _ml = B.mhist_load; B.mhist_load = lambda sym: rows3; B.analog_job("XUSDT", now3, said3.append); assert said3 and "Разом:" in said3[0] and "XUSDT" not in B.MHIST_T
 B.mhist_load = lambda sym: (_ for _ in ()).throw(RuntimeError("архів недоступний")); B.analog_job("XUSDT", now3, said3.append); assert "не вдалося" in said3[-1]; B.mhist_load = _ml
 cur3 = {}; mt3 = B.map_text(MapApi(), "syn", cur3); assert cur3.get("s") == "SYNUSDT" and cur3.get("oi") and cur3.get("crowd") and cur3.get("top") and "r24" in cur3, cur3
 B.SDIR = _old_sdir
