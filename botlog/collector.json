@@ -1,9 +1,9 @@
 {
  "started": "2026-12-11T08:13:37Z",
- "book_rows": 303607,
- "liq_rows": 186931,
- "oi_rows": 303606,
- "rounds": 1513,
+ "book_rows": 305988,
+ "liq_rows": 190338,
+ "oi_rows": 305987,
+ "rounds": 1524,
  "errors": [
   "09:59:12 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
   "10:05:38 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
@@ -11,20 +11,21 @@
   "13:32:34 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
   "03:29:32 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
   "00:22:33 ws market: ConnectionClosedError sent 1011 (unexpected error) keepalive ping timeout; no close frame received",
-  "01:01:43 ws мовчить 300 с: /market/ws/!forceOrder@arr"
+  "01:01:43 ws мовчить 300 с: /market/ws/!forceOrder@arr",
+  "15:03:26 book: URLError <urlopen error [Errno -3] Temporary failure in name resolution>"
  ],
  "ws": "wss://fstream.binance.com/market/stream?streams=!forceOrder@arr",
  "last_oi": [
-  1797430695,
-  217,
-  219
+  1797434295,
+  215,
+  217
  ],
  "last_round": [
-  1797430695,
-  217,
-  219
+  1797434295,
+  215,
+  217
  ],
- "updated": "2026-12-16T14:18:37Z",
+ "updated": "2026-12-16T15:18:37Z",
  "files": {
   "book-2026-12-07.csv": 144799,
   "book-2026-12-08.csv": 8173755,
@@ -35,7 +36,7 @@
   "book-2026-12-13.csv": 6552273,
   "book-2026-12-14.csv": 6865454,
   "book-2026-12-15.csv": 8621146,
-  "book-2026-12-16.csv": 5085864,
+  "book-2026-12-16.csv": 5395588,
   "liq-2026-12-08.csv": 920411,
   "liq-2026-12-09.csv": 2021207,
   "liq-2026-12-10.csv": 1712670,
@@ -44,22 +45,22 @@
   "liq-2026-12-13.csv": 1244594,
   "liq-2026-12-14.csv": 2344504,
   "liq-2026-12-15.csv": 2025067,
-  "liq-2026-12-16.csv": 1016269,
+  "liq-2026-12-16.csv": 1180416,
   "oi-2026-12-11.csv": 2242500,
   "oi-2026-12-12.csv": 3208958,
   "oi-2026-12-13.csv": 2823152,
   "oi-2026-12-14.csv": 2957414,
   "oi-2026-12-15.csv": 3735904,
-  "oi-2026-12-16.csv": 2207341
+  "oi-2026-12-16.csv": 2342081
  },
  "book_tail": [
-  "1797430695,ZKUSDT,0.0055185,5.44,66629,137678,249438,1.89,-1.839,17395,-1.386,9119,26300,166358,219637,1.91,0.897,49537,0.68,41151\n",
-  "1797430695,ZROUSDT,0.61835,1.62,54198,168085,345878,1.67,-1.447,44807,-1.415,38876,69402,157159,227611,1.66,0.881,30274,0.817,7510\n",
-  "1797430695,ZRXUSDT,0.06215,16.1,13708,41969,75939,54.79,-4.425,87190,-5.068,29784,11349,33009,51384,24.38,6.677,84640,7.16,33963\n"
+  "1797434295,ZKUSDT,0.0054765,1.83,46520,99452,209721,1.96,-1.598,13341,-1.214,8458,39037,91818,148966,2.02,0.648,10213,1.653,9424\n",
+  "1797434295,ZROUSDT,0.6104,3.28,62054,170409,358474,1.67,-1.556,39149,-1.606,34914,79400,172013,257290,1.65,0.786,33770,1.54,32209\n",
+  "1797434295,ZRXUSDT,0.06185,16.18,14600,42118,76257,67.5,-4.608,88864,-5.255,34897,11959,34585,60947,24.98,6.386,98873,7.033,29971\n"
  ],
  "liq_tail": [
-  "1797430716092,SOLUSDT,SELL,10.15,54.86,556.8\n",
-  "1797430716196,XRPUSDT,SELL,5307.8,0.7287,3867.8\n",
-  "1797430716172,XRPUSD_PERP,SELL,81.0,0.7279,59.0\n"
+  "1797434303077,TRUTHUSDT,BUY,4000.0,0.007626,30.5\n",
+  "1797434304686,CLANKERUSDT,SELL,122.73,8.27506,1015.6\n",
+  "1797434304686,我踏马来了USDT,SELL,85557.0,0.0056262,481.4\n"
  ]
 }
