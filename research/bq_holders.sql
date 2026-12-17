@@ -1,8 +1,9 @@
 -- HOLD через BigQuery (research/HYPOTHESES.md, 12–13.12.2026): 100 найбільших власників кожного токена на 1-ше число кожного місяця.
 -- Джерело: публічний набір bigquery-public-data.crypto_ethereum.token_transfers (Ethereum). Запускати в пісочниці BigQuery (1 ТБ на місяць безплатно).
 -- ПЕРЕД запуском подивитись оцінку «This query will process … when run»: якщо більше 900 GB — не запускати, написати Claude.
+-- Один запит (без DECLARE), щоб консоль показала оцінку обсягу.
 -- Версія 2 (17.12.2026): таблиця читається ОДИН раз; результат стислий (номер токена в списку, дата, місце, перші 12 знаків адреси, частка від емісії).
-DECLARE tokens ARRAY<STRING> DEFAULT [
+WITH tk AS (SELECT t AS token, off AS ti FROM UNNEST([
   '0xaaee1a9723aadb7afa2810263653a34ba2c21c7a',
   '0xcf0c122c6b73ff809c693db761e7baebe62b6a2e',
   '0x6982508145454ce325ddbe47a25d4ec3d2311933',
@@ -262,12 +263,11 @@ DECLARE tokens ARRAY<STRING> DEFAULT [
   '0xe1be424f442d0687129128c6c38aace44f8c8dbc',
   '0x6985884c4392d348587b19cb9eaaf157f13271cd',
   '0xe41d2489571d322189246dafa5ebde1f4699f498'
-];
-WITH tk AS (SELECT t AS token, off AS ti FROM UNNEST(tokens) AS t WITH OFFSET off),
+]) AS t WITH OFFSET off),
 raw AS (  -- одне читання таблиці
   SELECT token_address AS token, from_address AS f, to_address AS t_, DATE_TRUNC(DATE(block_timestamp), MONTH) AS m, SAFE_CAST(value AS BIGNUMERIC) AS v
   FROM `bigquery-public-data.crypto_ethereum.token_transfers`
-  WHERE token_address IN UNNEST(tokens) AND DATE(block_timestamp) < '2026-12-01'
+  WHERE token_address IN (SELECT token FROM tk) AND DATE(block_timestamp) < '2026-12-01'
 ),
 flows AS (SELECT r.token, x.addr, r.m, x.v FROM raw r, UNNEST([STRUCT(r.t_ AS addr, r.v AS v), STRUCT(r.f AS addr, -r.v AS v)]) AS x WHERE r.v IS NOT NULL),
 net AS (SELECT token, addr, m, SUM(v) AS v FROM flows GROUP BY token, addr, m),
