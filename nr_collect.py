@@ -1,7 +1,8 @@
 """HOLD для BNB Chain: 100 найбільших власників токена на 1-ше число місяця через NodeReal Historical Token Holder
 (nr_historyTokenHolderSend / nr_getHistoryTokenHolder; лише BSC; не більше 5 запитів на хвилину). Ключ — лише в секреті NODEREAL_KEY.
 План: research/replay/gr_tokens.json (мережа bsc-mainnet), дати — 1-ше число місяця від 11.2023 або з місяця появи ф'ючерса до 12.2026.
-Вихід: /tmp/nr/nr.json.gz {SYM: {"РРММ": {"blk": блок, "n": власників, "sup": сума, "top": [[адреса12, частка], ...]}}} → гілка bt-nr. Продовжує з місця зупинки."""
+Додатково — дати перед сигналами L1 (поле extra у gr_tokens.json), ключ знімка — сама дата РРРР-ММ-ДД (стан на кінець доби).
+Вихід: /tmp/nr/nr.json.gz {SYM: {"РРММ" або дата: {"blk": блок, "n": власників, "sup": сума, "top": [[адреса12, частка], ...]}}} → гілка bt-nr. Продовжує з місця зупинки."""
 import base64, calendar, gzip, json, os, sys, time, urllib.error, urllib.request
 
 KEY = (os.environ.get("NODEREAL_KEY") or "").strip()
@@ -84,6 +85,8 @@ def plan():
             out.append((g["s"], g["addr"].lower(), "%02d%02d" % (y % 100, m), calendar.timegm((y, m, 1, 0, 0, 0)))); m += 1
             if m > 12:
                 y, m = y + 1, 1
+        for d in g.get("extra") or []:                      # дати перед сигналами L1 (за 31, 8 і 1 день): знімок на кінець цієї доби
+            yy, mm, dd = (int(v) for v in d.split("-")); out.append((g["s"], g["addr"].lower(), d, calendar.timegm((yy, mm, dd, 0, 0, 0)) + 86400))
     return out
 
 
@@ -93,7 +96,7 @@ if __name__ == "__main__":
         print("немає секрету NODEREAL_KEY"); sys.exit(1)
     print("ключ: довжина %d, лише літери й цифри: %s" % (len(KEY), KEY.isalnum()))
     D = json.load(gzip.open(FN, "rt")) if os.path.exists(FN) else {}
-    P = plan(); todo = [p for p in P if p[2] not in D.get(p[0], {})]; todo.sort(key=lambda p: (-int(p[2]), p[0]))      # спершу свіжі місяці по всіх монетах
+    P = plan(); todo = [p for p in P if p[2] not in D.get(p[0], {})]; todo.sort(key=lambda p: (0 if "-" in p[2] else 1, -p[3], p[0]))      # спершу дати перед сигналами L1, далі місяці від свіжих
     print("у плані %d знімків на %d монетах; зроблено %d; лишилось %d; за цей запуск до %d" % (len(P), len({p[0] for p in P}), len(P) - len(todo), len(todo), LIMIT))
     head = int(rpc("eth_blockNumber", []), 16); BL = {}; done = err = 0; t_send = 0.0
     for sym, addr, ym, ts in todo[:LIMIT]:
