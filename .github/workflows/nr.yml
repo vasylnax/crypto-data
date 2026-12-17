@@ -5,6 +5,9 @@ on:
       limit:
         description: "скільки знімків зробити за цей запуск (5 запитів на хвилину — обмеження NodeReal)"
         default: "4"
+      mode:
+        description: "порожньо — збір; probe — проба читання переказів через звичайний вузол"
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -26,7 +29,8 @@ jobs:
       - env:
           NODEREAL_KEY: ${{ secrets.NODEREAL_KEY }}
           NR_LIMIT: ${{ github.event.inputs.limit }}
-        run: python3 nr_collect.py
+          NR_MODE: ${{ github.event.inputs.mode }}
+        run: if [ "$NR_MODE" = "probe" ]; then python3 nr_probe.py; else python3 nr_collect.py; fi
       - name: Publish to data branch
         if: always()
         run: |
