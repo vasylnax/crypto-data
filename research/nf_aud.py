@@ -4,7 +4,7 @@ import os, sys, pickle, warnings; sys.path.insert(0, os.path.dirname(os.path.abs
 import numpy as np
 import st_lib as S, ws2_search as W, l1a_run as A, cgx_run as G, nf_build as NB, nf2_build as N2, at_build as AT, cz_build as CZ, hold_build as HB
 
-SET = os.environ.get('NF_SET', 'nf'); NFN = {'nf': NB.NFN, 'nf2': N2.NFN, 'at': AT.NFN, 'cz': CZ.NFN, 'hold': HB.NFN}[SET]
+SET = os.environ.get('NF_SET', 'nf'); NFN = {'nf': NB.NFN, 'nf2': N2.NFN, 'at': AT.NFN, 'cz': CZ.NFN, 'hold': HB.NFN, 'hold2': HB.NFN}[SET]
 
 INF = np.inf
 

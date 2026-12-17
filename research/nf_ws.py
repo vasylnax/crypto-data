@@ -8,7 +8,7 @@ SET = os.environ.get('NF_SET', 'nf')
 
 
 def add_nf(X, ci, t):
-    for fn, NM in (('nf', NB.NFN),) + ((('nf2', N2.NFN),) if SET == 'nf2' else ()) + ((('at', AT.NFN),) if SET == 'at' else ()) + ((('cz', CZ.NFN),) if SET == 'cz' else ()) + ((('hold', HB.NFN),) if SET == 'hold' else ()):
+    for fn, NM in (('nf', NB.NFN),) + ((('nf2', N2.NFN),) if SET == 'nf2' else ()) + ((('at', AT.NFN),) if SET == 'at' else ()) + ((('cz', CZ.NFN),) if SET == 'cz' else ()) + ((('hold', HB.NFN),) if SET == 'hold' else ()) + ((('hold2', HB.NFN),) if SET == 'hold2' else ()):
         Z = np.load(W.OUT + '/%s.npz' % fn)
         for f in NM:
             X[f] = Z[f]
@@ -18,5 +18,5 @@ def add_nf(X, ci, t):
 
 if __name__ == '__main__':
     assert S.CG3
-    W.NEW = list({'nf': NB.NFN, 'nf2': N2.NFN, 'at': AT.NFN, 'cz': CZ.NFN, 'hold': HB.NFN}[SET]); W.add_new = add_nf; W.SEL = SET; W.BEAM = 0
+    W.NEW = list({'nf': NB.NFN, 'nf2': N2.NFN, 'at': AT.NFN, 'cz': CZ.NFN, 'hold': HB.NFN, 'hold2': HB.NFN}[SET]); W.add_new = add_nf; W.SEL = SET; W.BEAM = 0
     {'search': W.search, 'test': W.test}[sys.argv[1]]()
