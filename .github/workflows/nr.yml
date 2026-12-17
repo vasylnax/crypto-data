@@ -1,0 +1,41 @@
+name: nodereal-bsc-holders-history
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "скільки знімків зробити за цей запуск (5 запитів на хвилину — обмеження NodeReal)"
+        default: "4"
+permissions:
+  contents: write
+concurrency:
+  group: nr
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous data
+        run: |
+          mkdir -p /tmp/nr
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$URL" bt-nr >/dev/null 2>&1; then
+            git clone -q --depth 1 -b bt-nr "$URL" /tmp/nr_prev && cp /tmp/nr_prev/nr.json.gz /tmp/nr/ || true
+          fi
+      - env:
+          NODEREAL_KEY: ${{ secrets.NODEREAL_KEY }}
+          NR_LIMIT: ${{ github.event.inputs.limit }}
+        run: python3 nr_collect.py
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/nr 2>/dev/null || exit 0
+          [ -f nr.json.gz ] || exit 0
+          rm -f nr.json.gz.tmp
+          git init -q -b bt-nr
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "nr"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-nr
