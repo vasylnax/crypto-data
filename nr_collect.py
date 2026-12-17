@@ -83,25 +83,27 @@ def holders(link):
     if not link.startswith("http"):
         link = base64.b64decode(link + "=" * (-len(link) % 4)).decode().strip(); b64 = True
     raw = None; last = ""
-    for k in range(8):                                      # файл може з'явитись трохи пізніше, ніж статус «готово»
-        for hdr in ({}, {"User-Agent": UA["User-Agent"]}):
+    how = ""
+    for k in range(4):                                      # файл може з'явитись трохи пізніше, ніж статус «готово»
+        # спершу посилання як є (з підписом); якщо підпис сервісу не має прав — те саме посилання без підпису (тека /public/, як у прикладі з їхньої документації)
+        for name, url in (("з підписом", link), ("без підпису", link.split("?")[0])):
             try:
-                with urllib.request.urlopen(urllib.request.Request(link, headers=hdr), timeout=600) as r:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA["User-Agent"]}), timeout=600) as r:
                     raw = r.read()
-                break
+                how = name; break
             except urllib.error.HTTPError as e:
-                last = "HTTP %d %s" % (e.code, e.read()[:260].decode("utf-8", "replace").replace("\n", " "))
+                last += " | %s: HTTP %d %s" % (name, e.code, e.read()[:700].decode("utf-8", "replace").replace("\n", " ")[150:620])
             except Exception as e:  # noqa: BLE001
-                last = repr(e)[:160]
+                last += " | %s: %s" % (name, repr(e)[:160])
         if raw is not None:
             break
-        time.sleep(20)
+        last = last[-900:]; time.sleep(20)
     if raw is None:
         raise RuntimeError("файл не віддали: %s | посилання (base64: %s): %s" % (last, b64, shape(link)))
     if raw[:2] == b"\x1f\x8b":
         raw = gzip.decompress(raw)
     d = json.loads(raw); hs = d.get("holders") if isinstance(d, dict) else d
-    return [(str(h.get("account") or h.get("address") or "").lower(), num(h.get("balance") or 0)) for h in (hs or [])], (len(raw), list(d.keys())[:6] if isinstance(d, dict) else "list", str(hs[0])[:160] if hs else "")
+    return [(str(h.get("account") or h.get("address") or "").lower(), num(h.get("balance") or 0)) for h in (hs or [])], (how, len(raw), list(d.keys())[:6] if isinstance(d, dict) else "list", str(hs[0])[:160] if hs else "")
 
 
 def plan():
