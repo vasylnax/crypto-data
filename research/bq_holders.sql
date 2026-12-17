@@ -1,6 +1,7 @@
 -- HOLD через BigQuery (research/HYPOTHESES.md, 12–13.12.2026): 100 найбільших власників кожного токена на 1-ше число кожного місяця.
 -- Джерело: публічний набір bigquery-public-data.crypto_ethereum.token_transfers (Ethereum). Запускати в пісочниці BigQuery (1 ТБ на місяць безплатно).
--- ПЕРЕД запуском подивитись праворуч угорі оцінку «This query will process … GB»: якщо більше 900 GB — не запускати, написати Claude.
+-- ПЕРЕД запуском подивитись оцінку «This query will process … when run»: якщо більше 900 GB — не запускати, написати Claude.
+-- Версія 2 (17.12.2026): таблиця читається ОДИН раз; результат стислий (номер токена в списку, дата, місце, перші 12 знаків адреси, частка від емісії).
 DECLARE tokens ARRAY<STRING> DEFAULT [
   '0xaaee1a9723aadb7afa2810263653a34ba2c21c7a',
   '0xcf0c122c6b73ff809c693db761e7baebe62b6a2e',
@@ -262,14 +263,14 @@ DECLARE tokens ARRAY<STRING> DEFAULT [
   '0x6985884c4392d348587b19cb9eaaf157f13271cd',
   '0xe41d2489571d322189246dafa5ebde1f4699f498'
 ];
-WITH flows AS (
-  SELECT token_address AS token, to_address AS addr, DATE_TRUNC(DATE(block_timestamp), MONTH) AS m, SAFE_CAST(value AS BIGNUMERIC) AS v
-  FROM `bigquery-public-data.crypto_ethereum.token_transfers` WHERE token_address IN UNNEST(tokens) AND DATE(block_timestamp) < '2026-12-01'
-  UNION ALL
-  SELECT token_address, from_address, DATE_TRUNC(DATE(block_timestamp), MONTH), -SAFE_CAST(value AS BIGNUMERIC)
-  FROM `bigquery-public-data.crypto_ethereum.token_transfers` WHERE token_address IN UNNEST(tokens) AND DATE(block_timestamp) < '2026-12-01'
+WITH tk AS (SELECT t AS token, off AS ti FROM UNNEST(tokens) AS t WITH OFFSET off),
+raw AS (  -- одне читання таблиці
+  SELECT token_address AS token, from_address AS f, to_address AS t_, DATE_TRUNC(DATE(block_timestamp), MONTH) AS m, SAFE_CAST(value AS BIGNUMERIC) AS v
+  FROM `bigquery-public-data.crypto_ethereum.token_transfers`
+  WHERE token_address IN UNNEST(tokens) AND DATE(block_timestamp) < '2026-12-01'
 ),
-net AS (SELECT token, addr, m, SUM(v) AS v FROM flows WHERE v IS NOT NULL GROUP BY token, addr, m),
+flows AS (SELECT r.token, x.addr, r.m, x.v FROM raw r, UNNEST([STRUCT(r.t_ AS addr, r.v AS v), STRUCT(r.f AS addr, -r.v AS v)]) AS x WHERE r.v IS NOT NULL),
+net AS (SELECT token, addr, m, SUM(v) AS v FROM flows GROUP BY token, addr, m),
 cum AS (  -- залишок адреси на кінець кожного місяця, коли в неї був рух
   SELECT token, addr, m, SUM(v) OVER (PARTITION BY token, addr ORDER BY m) AS bal,
          LEAD(m) OVER (PARTITION BY token, addr ORDER BY m) AS m_next FROM net
@@ -284,5 +285,7 @@ ranked AS (
          SUM(IF(addr = '0x0000000000000000000000000000000000000000', 0, bal)) OVER (PARTITION BY token, d) AS supply
   FROM snap
 )
-SELECT token, d, rk, addr, CAST(bal AS FLOAT64) AS bal, holders, CAST(supply AS FLOAT64) AS supply
-FROM ranked WHERE rk <= 100 ORDER BY token, d, rk;
+SELECT tk.ti AS ti, FORMAT_DATE('%y%m', r.d) AS d, r.rk AS rk, SUBSTR(r.addr, 1, 12) AS a,
+       ROUND(SAFE_DIVIDE(CAST(r.bal AS FLOAT64), CAST(r.supply AS FLOAT64)), 7) AS s,
+       IF(r.rk = 1, r.holders, NULL) AS h, IF(r.rk = 1, CAST(r.supply AS FLOAT64), NULL) AS sup
+FROM ranked r JOIN tk USING (token) WHERE r.rk <= 100 ORDER BY ti, d, rk;
