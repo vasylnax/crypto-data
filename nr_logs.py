@@ -20,8 +20,8 @@ TR = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 SHARD = int(os.environ.get("NR_SHARD") or 0)
 OUT = "/tmp/nr"; SDIR = "/tmp/nr_state"; SFN = SDIR + "/state.pkl"
 MINUTES = float(os.environ.get("NR_MINUTES") or 315); MAX_REQ = int(os.environ.get("NR_MAXREQ") or 12000)
-GAP0 = float(os.environ.get("NR_GAP") or 2.0); GAP_MIN = float(os.environ.get("NR_GAPMIN") or 1.5); GAP_MAX = 8.0
-TGT = int(os.environ.get("NR_TGT") or 25000); W_MAX = 49_999; NPAR = int(os.environ.get("NR_NPAR") or 8)
+GAP0 = float(os.environ.get("NR_GAP") or 2.0); GAP_MIN = float(os.environ.get("NR_GAPMIN") or 0.8); GAP_MAX = 8.0
+TGT = int(os.environ.get("NR_TGT") or 12000); W_MAX = 49_999; NPAR = int(os.environ.get("NR_NPAR") or 8)
 
 
 class Quota(Exception):
@@ -185,7 +185,7 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
     S2A = {s: a for a, s in A2S.items()}
     if st.get("pos") is None:
         st["pos"] = deps[0][0]
-    W = st.get("W") or 5_000; pos = st["pos"]; nxt = pos; pending = collections.deque(); req0 = net.req; t_log = time.time(); done_snap = 0; quota = [None]; chk_fail = [0]; t_start = time.time(); logs0 = st.get("logs", 0)
+    W = st.get("W") or 5_000; pos = st["pos"]; nxt = pos; pending = collections.deque(); req0 = net.req; t_log = time.time(); done_snap = 0; quota = [None]; chk_fail = [0]; nfail = [0]; t_start = time.time(); logs0 = st.get("logs", 0)
     lost = [(s, k) for b_ in BND if b_ < pos for s, k in by_blk[b_]]
     if lost:                                                # знімок, блок якого вже позаду (збій між обробкою вікна і записом) — відновити не можна, позначаємо
         log("пропущені знімки (блок уже пройдено): %d, напр. %s" % (len(lost), lost[:3]))
@@ -255,20 +255,25 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
                 f, t, A, fut = pending.popleft(); r, e = fut.result()
                 if shown < 12 and A:
                     shown += 1; log("вікно %d…%d (%d блоків, монет %d): %s; пауза %.2f с, запитів %d" % (f, t, t - f + 1, len(A), ("записів %d" % len(r)) if r is not None else "ВІДМОВА " + e[:120], net.gap, net.req - req0))
-                if r is None:                               # вікно не віддали (забагато записів чи збій) — ділимо навпіл, чергу скидаємо
-                    for _, _, _, fu in pending:
-                        fu.cancel()
-                    pending.clear(); nxt = t + 1; W = max(50, (t - f + 1) // 4)
-                    if "не вдалося" not in e:                 # вузол відповів відмовою (а не мережа впала) — імовірно, завелика відповідь: зменшуємо ціль
-                        st["tgt"] = max(1_500, int(st.get("tgt", TGT) * 0.75)); log("відмова вікна %d…%d (%s) — ціль тепер %d записів" % (f, t, e[:90], st["tgt"]))
+                if r is None:                               # вікно не віддали — читаємо його половинками; уже замовлені наступні вікна лишаються в черзі
+                    W = max(50, (t - f + 1) // 4)
+                    if "exceeds the limit" in e:            # понад 50,000 записів у відповіді — зменшуємо ціль
+                        st["tgt"] = max(1_500, int(st.get("tgt", TGT) * 0.8))
+                    elif "не вдалося" not in e:             # вузол не встиг (timeout) — обмежуємо ширину вікна, межа потім повільно відновлюється
+                        st["wcap"] = max(500, (t - f + 1) // 2)
+                    nfail[0] += 1
+                    if nfail[0] <= 15 or nfail[0] % 50 == 0:
+                        log("відмова №%d вікна %d…%d (%s): ціль %d записів, межа вікна %d" % (nfail[0], f, t, e[:70], st.get("tgt", TGT), st.get("wcap", W_MAX)))
                     r = split_fetch(f, t, A)
+                elif A:
+                    st["wcap"] = min(W_MAX, int(st.get("wcap", W_MAX) * 1.03) + 1)
                 n = apply_logs(r, BAL, A2S); st["logs"] = st.get("logs", 0) + n; pos = t + 1; st["pos"] = pos
                 if t in by_blk:
                     emit(t)
                     if quota[0]:
                         raise quota[0]
                 if A:
-                    tg = st.get("tgt", TGT); span = t - f + 1; w_new = int(tg * span / max(len(r), tg * span / W_MAX)); W = max(50, min(W_MAX, int(0.5 * W + 0.5 * w_new)))
+                    tg = st.get("tgt", TGT); span = t - f + 1; w_new = int(tg * span / max(len(r), tg * span / W_MAX)); W = max(50, min(W_MAX, st.get("wcap", W_MAX), int(0.5 * W + 0.5 * w_new)))
                     if len(r) > 2.5 * tg:
                         W = max(50, W // 2)
                 st["W"] = W
