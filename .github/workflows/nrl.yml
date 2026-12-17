@@ -37,6 +37,7 @@ jobs:
         env:
           NODEREAL_KEY: ${{ secrets.NODEREAL_KEY }}
           NR_SHARD: ${{ matrix.k }}
+          PYTHONUNBUFFERED: "1"
           NR_MINUTES: ${{ github.event.inputs.minutes }}
           NR_MAXREQ: ${{ github.event.inputs.maxreq }}
         run: python3 nr_logs.py

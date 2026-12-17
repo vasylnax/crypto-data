@@ -28,11 +28,16 @@ class Quota(Exception):
     pass
 
 
+class Stop(Exception):
+    """Час або ліміт запитів вийшов посеред вікна: вікно не застосовано, стан цілий."""
+
+
 class Net:
     """Виклики вузла зі спільною паузою між запитами: пауза росте на 429 і повільно спадає, поки їх немає."""
 
     def __init__(self):
         self.lock = threading.Lock(); self.t_next = 0.0; self.gap = GAP0; self.req = 0; self.clean = 0; self.n429 = 0
+        self.deadline = None; self.req_max = None; self.slow = []; self.bytes = 0
 
     def _wait(self):
         with self.lock:
@@ -40,17 +45,21 @@ class Net:
         if w > 0:
             time.sleep(w)
 
-    def call(self, method, params, timeout=240):
+    def call(self, method, params, timeout=100):
         last = ""
-        for k in range(7):
-            self._wait()
+        for k in range(4):
+            if (self.deadline and time.time() > self.deadline) or (self.req_max and self.req >= self.req_max):
+                raise Stop()
+            self._wait(); t0 = time.time()
             try:
                 req = urllib.request.Request(URL, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
                                              {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0 crypto-data", "Accept-Encoding": "gzip"})
                 with urllib.request.urlopen(req, timeout=timeout) as r:
-                    raw = r.read()
+                    raw = r.read(); self.bytes += len(raw)
                     if r.headers.get("Content-Encoding") == "gzip" or raw[:2] == b"\x1f\x8b":
                         raw = zlib.decompress(raw, 31)
+                if time.time() - t0 > 30:
+                    self.slow.append((method, round(time.time() - t0), len(raw)))
                 d = json.loads(raw)
                 if d.get("error"):
                     e = str(d["error"])[:200]
@@ -64,7 +73,7 @@ class Net:
                     if self.clean % 40 == 0:
                         self.gap = max(GAP_MIN, self.gap * 0.98)
                 return d.get("result"), ""
-            except Quota:
+            except (Quota, Stop):
                 raise
             except urllib.error.HTTPError as e:
                 body = e.read()[:200].decode("utf-8", "replace")
@@ -76,7 +85,9 @@ class Net:
                     last = "HTTP %d" % e.code; time.sleep(3 + 2 * k); continue
                 return None, "HTTP %d %s" % (e.code, body)
             except Exception as e:  # noqa: BLE001
-                last = repr(e)[:140].replace(KEY, "***") if KEY else repr(e)[:140]; time.sleep(3 + 2 * k)
+                last = repr(e)[:140].replace(KEY, "***") if KEY else repr(e)[:140]; time.sleep(2 + 2 * k)
+                if "timed out" in last and method == "eth_getLogs":
+                    return None, "довго: " + last            # вікно завелике для вузла — хай ділиться
         return None, "не вдалося: " + last
 
     def _slow(self, k):
@@ -222,6 +233,9 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
                 except Exception:  # noqa: BLE001
                     pass
 
+    if hasattr(net, "deadline"):
+        net.deadline = t_end + 60; net.req_max = req0 + max_req + 40
+    shown = 0
     with ThreadPoolExecutor(max_workers=npar) as pool:
         try:
             while pos <= END:
@@ -236,6 +250,8 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
                             t = max(nxt, min(nd) - 1)
                     pending.append((nxt, t, A, pool.submit(fetch, nxt, t, A))); nxt = t + 1
                 f, t, A, fut = pending.popleft(); r, e = fut.result()
+                if shown < 12 and A:
+                    shown += 1; log("вікно %d…%d (%d блоків, монет %d): %s; пауза %.2f с, запитів %d" % (f, t, t - f + 1, len(A), ("записів %d" % len(r)) if r is not None else "ВІДМОВА " + e[:120], net.gap, net.req - req0))
                 if r is None:                               # вікно не віддали (забагато записів чи збій) — ділимо навпіл, чергу скидаємо
                     for _, _, _, fu in pending:
                         fu.cancel()
@@ -257,9 +273,13 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
                     t_log = time.time()
                     log("блок %d із %d (%.1f%%), вікно %d, пауза %.2f с, запитів %d (429: %d), переказів %s, знімків %d, адрес у пам'яті %s" % (
                         pos, END, 100 * (pos - deps[0][0]) / max(1, END - deps[0][0]), W, net.gap, net.req - req0, net.n429, format(st["logs"], ","), done_snap, format(sum(len(v) for v in BAL.values()), ",")))
+        except Stop:
+            log("зупинка посеред вікна: час або ліміт запитів (стан цілий, вікно буде прочитано наступного разу)")
         finally:
             for _, _, _, fu in pending:
                 fu.cancel()
+            if hasattr(net, "deadline"):
+                net.deadline = time.time() - 1            # потоки, що ще чекають своєї черги, не шлють нових запитів
             st["req"] = st.get("req", 0) + net.req - req0
     return st["pos"] > END
 
@@ -300,6 +320,7 @@ if __name__ == "__main__":
         print("помилка:", repr(e)[:300].replace(KEY, "***")); code = 1
     t0 = time.time(); pickle.dump(st, open(SFN + ".tmp", "wb"), protocol=5); os.replace(SFN + ".tmp", SFN)
     save_out(st, toks, "%s/nrl_%d.json.gz" % (OUT, SHARD), done)
+    print("повільні відповіді (>30 с): %d, напр. %s; отримано %.0f МБ" % (len(net.slow), net.slow[:5], net.bytes / 1e6))
     print("%s: блок %s, знімків %d із %d, запитів за весь час %d (≈ %s CU), переказів %s, пауза %.2f с, 429: %d; стан %.0f МБ, збережено за %.0f с" % (
         "ГОТОВО" if done else "не закінчено", st["pos"], sum(len(v) for v in st["out"].values()), need, st["req"], format(st["req"] * 50, ","), format(st["logs"], ","), net.gap, net.n429,
         os.path.getsize(SFN) / 1e6, time.time() - t0))
