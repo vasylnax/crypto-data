@@ -40,21 +40,26 @@ jobs:
           PYTHONUNBUFFERED: "1"
           NR_MINUTES: ${{ github.event.inputs.minutes }}
           NR_MAXREQ: ${{ github.event.inputs.maxreq }}
-        run: python3 nr_logs.py
+          PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          mkdir -p /tmp/nr
+          pub() {
+            rm -rf /tmp/nr_pub && mkdir -p /tmp/nr_pub && cp /tmp/nr/* /tmp/nr_pub/ 2>/dev/null || return 0
+            ( cd /tmp/nr_pub && rm -f *.tmp && git init -q -b bt-nrl-${{ matrix.k }} && git config user.name "crypto-data-bot" && git config user.email "actions@users.noreply.github.com" \
+              && git add -A && git commit -q -m "nrl" && git push -q -f "$PUSH_URL" bt-nrl-${{ matrix.k }} ) >/dev/null 2>&1 || true
+          }
+          python3 nr_logs.py & PID=$!
+          n=0
+          while kill -0 $PID 2>/dev/null; do
+            sleep 20; n=$((n+1))
+            if [ $((n % 30)) -eq 6 ]; then pub; fi
+          done
+          wait $PID; code=$?
+          pub
+          exit $code
       - name: Save state
         if: always()
         uses: actions/cache/save@v4
         with:
           path: /tmp/nr_state
           key: nrl-state-${{ matrix.k }}-${{ github.run_id }}
-      - name: Publish to data branch
-        if: always()
-        run: |
-          cd /tmp/nr 2>/dev/null || exit 0
-          ls nrl_*.json.gz >/dev/null 2>&1 || exit 0
-          git init -q -b bt-nrl-${{ matrix.k }}
-          git config user.name "crypto-data-bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add -A
-          git commit -q -m "nrl"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-nrl-${{ matrix.k }}

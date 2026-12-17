@@ -20,8 +20,8 @@ TR = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 SHARD = int(os.environ.get("NR_SHARD") or 0)
 OUT = "/tmp/nr"; SDIR = "/tmp/nr_state"; SFN = SDIR + "/state.pkl"
 MINUTES = float(os.environ.get("NR_MINUTES") or 315); MAX_REQ = int(os.environ.get("NR_MAXREQ") or 12000)
-GAP0 = float(os.environ.get("NR_GAP") or 2.2); GAP_MIN = float(os.environ.get("NR_GAPMIN") or 1.0); GAP_MAX = 8.0
-TGT = int(os.environ.get("NR_TGT") or 20000); W_MAX = 49_999; NPAR = 4
+GAP0 = float(os.environ.get("NR_GAP") or 2.0); GAP_MIN = float(os.environ.get("NR_GAPMIN") or 1.5); GAP_MAX = 8.0
+TGT = int(os.environ.get("NR_TGT") or 25000); W_MAX = 49_999; NPAR = int(os.environ.get("NR_NPAR") or 8)
 
 
 class Quota(Exception):
@@ -37,7 +37,7 @@ class Net:
 
     def __init__(self):
         self.lock = threading.Lock(); self.t_next = 0.0; self.gap = GAP0; self.req = 0; self.clean = 0; self.n429 = 0
-        self.deadline = None; self.req_max = None; self.slow = []; self.bytes = 0
+        self.deadline = None; self.req_max = None; self.slow = []; self.bytes = 0; self.errs = {}
 
     def _wait(self):
         with self.lock:
@@ -63,9 +63,10 @@ class Net:
                 d = json.loads(raw)
                 if d.get("error"):
                     e = str(d["error"])[:200]
+                    self.errs[method + ": " + e[:110]] = self.errs.get(method + ": " + e[:110], 0) + 1
                     if "ran out" in e.lower():
                         raise Quota(e)
-                    if "-32005" in e:
+                    if "-32005" in e and any(x in e.lower() for x in ("per second", "capacity", "rate", "too many", "total limit")):
                         self._slow(k); last = e; continue
                     return None, e
                 with self.lock:
@@ -76,7 +77,7 @@ class Net:
             except (Quota, Stop):
                 raise
             except urllib.error.HTTPError as e:
-                body = e.read()[:200].decode("utf-8", "replace")
+                body = e.read()[:200].decode("utf-8", "replace"); self.errs["%s: HTTP %d %s" % (method, e.code, body[:90])] = self.errs.get("%s: HTTP %d %s" % (method, e.code, body[:90]), 0) + 1
                 if "ran out" in body.lower():
                     raise Quota(body)
                 if e.code == 429:
@@ -184,7 +185,7 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
     S2A = {s: a for a, s in A2S.items()}
     if st.get("pos") is None:
         st["pos"] = deps[0][0]
-    W = st.get("W") or 5_000; pos = st["pos"]; nxt = pos; pending = collections.deque(); req0 = net.req; t_log = time.time(); done_snap = 0; quota = [None]
+    W = st.get("W") or 5_000; pos = st["pos"]; nxt = pos; pending = collections.deque(); req0 = net.req; t_log = time.time(); done_snap = 0; quota = [None]; chk_fail = [0]; t_start = time.time(); logs0 = st.get("logs", 0)
     lost = [(s, k) for b_ in BND if b_ < pos for s, k in by_blk[b_]]
     if lost:                                                # знімок, блок якого вже позаду (збій між обробкою вікна і записом) — відновити не можна, позначаємо
         log("пропущені знімки (блок уже пройдено): %d, напр. %s" % (len(lost), lost[:3]))
@@ -220,11 +221,13 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
             rec, top1 = snapshot(BAL[s], b); n_done = len(OUTD[s]); OUTD[s][k] = rec; done_snap += 1
             if b == last_need[s]:
                 BAL[s] = {}                                 # монета закінчена — залишки більше не потрібні
-            if check and top1 and not quota[0] and (n_done % 12 == 0 or b == last_need[s]):     # звірка з вузлом: емісія і залишок найбільшого власника на цьому блоці
+            if check and top1 and not quota[0] and chk_fail[0] < 3 and (n_done % 12 == 0 or b == last_need[s]):     # звірка з вузлом: емісія і залишок найбільшого власника на цьому блоці
                 try:
                     r, _ = net.call("eth_call", [{"to": S2A[s], "data": "0x18160ddd"}, hex(b)])
                     if isinstance(r, str) and len(r) > 2:
-                        rec["ts"] = float(int(r, 16))
+                        rec["ts"] = float(int(r, 16)); chk_fail[0] = 0
+                    else:
+                        chk_fail[0] += 1; continue
                     r, _ = net.call("eth_call", [{"to": S2A[s], "data": "0x70a08231" + format(top1[1], "064x")}, hex(b)])
                     if isinstance(r, str) and len(r) > 2:
                         rec["b1"] = round(int(r, 16) / top1[0], 5)
@@ -269,10 +272,11 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
                     if len(r) > 2.5 * tg:
                         W = max(50, W // 2)
                 st["W"] = W
-                if time.time() - t_log > 300:
+                if time.time() - t_log > (60 if time.time() - t_start < 600 else 300):
                     t_log = time.time()
-                    log("блок %d із %d (%.1f%%), вікно %d, пауза %.2f с, запитів %d (429: %d), переказів %s, знімків %d, адрес у пам'яті %s" % (
-                        pos, END, 100 * (pos - deps[0][0]) / max(1, END - deps[0][0]), W, net.gap, net.req - req0, net.n429, format(st["logs"], ","), done_snap, format(sum(len(v) for v in BAL.values()), ",")))
+                    log("блок %d із %d (%.1f%%), вікно %d, пауза %.2f с, запитів %d (гальмувань: %d), переказів %s (%.0f за с), знімків %d, адрес у пам'яті %s, відмови %s" % (
+                        pos, END, 100 * (pos - deps[0][0]) / max(1, END - deps[0][0]), W, net.gap, net.req - req0, net.n429, format(st["logs"], ","), (st["logs"] - logs0) / max(1, time.time() - t_start), done_snap,
+                        format(sum(len(v) for v in BAL.values()), ","), sorted(getattr(net, "errs", {}).items(), key=lambda x: -x[1])[:3]))
         except Stop:
             log("зупинка посеред вікна: час або ліміт запитів (стан цілий, вікно буде прочитано наступного разу)")
         finally:
@@ -290,14 +294,22 @@ def save_out(st, toks, fn, done):
     json.dump(o, gzip.open(fn + ".tmp", "wt")); os.replace(fn + ".tmp", fn)
 
 
+def flog(*a):
+    msg = time.strftime("%H:%M:%S ", time.gmtime()) + " ".join(str(x) for x in a); print(msg, flush=True)
+    try:
+        open("%s/log_%d.txt" % (OUT, SHARD), "a").write(msg + "\n")
+    except OSError:
+        pass
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True); os.makedirs(SDIR, exist_ok=True)
     if not KEY:
-        print("немає секрету NODEREAL_KEY"); sys.exit(1)
+        flog("немає секрету NODEREAL_KEY"); sys.exit(1)
     G = {g["s"]: g for g in json.load(open("research/replay/gr_tokens.json")) if g["chain"] == "bsc-mainnet"}
     SH = json.load(open("research/replay/nr_shards.json")); EST = json.load(open("research/replay/nr_est.json")); B = json.load(open("research/replay/bsc_blocks.json"))
     if SHARD >= len(SH["shards"]):
-        print("такої частини немає"); sys.exit(0)
+        flog("такої частини немає"); sys.exit(0)
     syms = SH["shards"][SHARD]; toks = [{"s": s, "addr": G[s]["addr"], "dep": max(1, EST[s]["dep"] - 4_100)} for s in syms]       # запас 4,100 блоків: появу контракту шукали з точністю 4,000
     P = plan([G[s] for s in syms], B["bs"], B["ts"]); t_end = time.time() + MINUTES * 60
     st = {"v": 1, "tok": syms, "pos": None, "W": None, "bal": {}, "out": {}, "req": 0, "logs": 0}
@@ -305,23 +317,23 @@ if __name__ == "__main__":
         try:
             old = pickle.load(open(SFN, "rb"))
             if old.get("v") == 1 and old.get("tok") == syms:
-                st = old; print("стан відновлено: блок %s, запитів %d, переказів %s, знімків %d" % (st["pos"], st["req"], format(st["logs"], ","), sum(len(v) for v in st["out"].values())))
+                st = old; flog("стан відновлено: блок %s, запитів %d, переказів %s, знімків %d" % (st["pos"], st["req"], format(st["logs"], ","), sum(len(v) for v in st["out"].values())))
             else:
-                print("стан від іншого складу монет — починаю спочатку")
+                flog("стан від іншого складу монет — починаю спочатку")
         except Exception as e:  # noqa: BLE001
-            print("стан не читається (%s) — починаю спочатку" % repr(e)[:80])
-    need = sum(len(v) for v in P.values()); print("частина %d: монет %d, знімків у плані %d, оцінка переказів %s" % (SHARD, len(syms), need, format(sum(EST[s]["est"] for s in syms), ",")), flush=True)
+            flog("стан не читається (%s) — починаю спочатку" % repr(e)[:80])
+    need = sum(len(v) for v in P.values()); flog("частина %d: монет %d, знімків у плані %d, оцінка переказів %s" % (SHARD, len(syms), need, format(sum(EST[s]["est"] for s in syms), ",")))
     net = Net(); done = False; code = 0
     try:
-        done = run(net, toks, P, st, t_end, MAX_REQ)
+        done = run(net, toks, P, st, t_end, MAX_REQ, log=flog)
     except Quota as e:
-        print("місячний запас CU вичерпано:", str(e)[:120])
+        flog("місячний запас CU вичерпано:", str(e)[:120])
     except Exception as e:  # noqa: BLE001
-        print("помилка:", repr(e)[:300].replace(KEY, "***")); code = 1
+        flog("помилка:", repr(e)[:300].replace(KEY, "***")); code = 1
     t0 = time.time(); pickle.dump(st, open(SFN + ".tmp", "wb"), protocol=5); os.replace(SFN + ".tmp", SFN)
     save_out(st, toks, "%s/nrl_%d.json.gz" % (OUT, SHARD), done)
-    print("повільні відповіді (>30 с): %d, напр. %s; отримано %.0f МБ" % (len(net.slow), net.slow[:5], net.bytes / 1e6))
-    print("%s: блок %s, знімків %d із %d, запитів за весь час %d (≈ %s CU), переказів %s, пауза %.2f с, 429: %d; стан %.0f МБ, збережено за %.0f с" % (
+    flog("повільні відповіді (>30 с): %d, напр. %s; отримано %.0f МБ; відмови вузла: %s" % (len(net.slow), net.slow[:5], net.bytes / 1e6, sorted(net.errs.items(), key=lambda x: -x[1])[:6]))
+    flog("%s: блок %s, знімків %d із %d, запитів за весь час %d (≈ %s CU), переказів %s, пауза %.2f с, 429: %d; стан %.0f МБ, збережено за %.0f с" % (
         "ГОТОВО" if done else "не закінчено", st["pos"], sum(len(v) for v in st["out"].values()), need, st["req"], format(st["req"] * 50, ","), format(st["logs"], ","), net.gap, net.n429,
         os.path.getsize(SFN) / 1e6, time.time() - t0))
     sys.exit(code)
