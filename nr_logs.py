@@ -71,8 +71,8 @@ class Net:
                     return None, e
                 with self.lock:
                     self.clean += 1
-                    if self.clean % 40 == 0:
-                        self.gap = max(GAP_MIN, self.gap * 0.98)
+                    if self.clean % 10 == 0:
+                        self.gap = max(GAP_MIN, self.gap * 0.97)
                 return d.get("result"), ""
             except (Quota, Stop):
                 raise
@@ -206,15 +206,6 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
             return [], ""
         return net.call("eth_getLogs", [{"address": A, "topics": [TR], "fromBlock": hex(f), "toBlock": hex(t)}])
 
-    def split_fetch(f, t, A, depth=0):
-        r, e = fetch(f, t, A)
-        if r is not None:
-            return r
-        if f >= t:
-            raise RuntimeError("блок %d не читається: %s" % (f, e[:120]))
-        m = (f + t) // 2
-        return split_fetch(f, m, A, depth + 1) + split_fetch(m + 1, t, A, depth + 1)
-
     def emit(b):
         nonlocal done_snap
         for s, k in by_blk[b]:
@@ -255,27 +246,38 @@ def run(net, toks, P, st, t_end, max_req, log=print, npar=NPAR, check=True):
                 f, t, A, fut = pending.popleft(); r, e = fut.result()
                 if shown < 12 and A:
                     shown += 1; log("вікно %d…%d (%d блоків, монет %d): %s; пауза %.2f с, запитів %d" % (f, t, t - f + 1, len(A), ("записів %d" % len(r)) if r is not None else "ВІДМОВА " + e[:120], net.gap, net.req - req0))
-                if r is None:                               # вікно не віддали — читаємо його половинками; уже замовлені наступні вікна лишаються в черзі
-                    W = max(50, (t - f + 1) // 4)
-                    if "exceeds the limit" in e:            # понад 50,000 записів у відповіді — зменшуємо ціль
-                        st["tgt"] = max(1_500, int(st.get("tgt", TGT) * 0.8))
+                if r is None:                               # вікно не віддали — ділимо на чверті й ставимо їх у голову черги (читаються паралельно, обробляються по порядку)
+                    span = t - f + 1; nfail[0] += 1
+                    if "exceeds the limit" in e:            # понад 50,000 записів у відповіді: сплеск — різко звужуємо вікно
+                        W = max(50, span // 8); st["tgt"] = max(5_000, int(st.get("tgt", TGT) * 0.9))
                     elif "не вдалося" not in e:             # вузол не встиг (timeout) — обмежуємо ширину вікна, межа потім повільно відновлюється
-                        st["wcap"] = max(500, (t - f + 1) // 2)
-                    nfail[0] += 1
-                    if nfail[0] <= 15 or nfail[0] % 50 == 0:
+                        W = max(50, span // 4); st["wcap"] = max(500, span // 2); st["tgt"] = max(5_000, int(st.get("tgt", TGT) * 0.9))
+                    if nfail[0] <= 10 or nfail[0] % 100 == 0:
                         log("відмова №%d вікна %d…%d (%s): ціль %d записів, межа вікна %d" % (nfail[0], f, t, e[:70], st.get("tgt", TGT), st.get("wcap", W_MAX)))
-                    r = split_fetch(f, t, A)
+                    if span == 1:                           # один блок: повторюємо кілька разів, далі здаємось
+                        for k in range(5):
+                            time.sleep(0 if not hasattr(net, "deadline") else 5 + 5 * k); r, e = fetch(f, t, A)
+                            if r is not None:
+                                break
+                        if r is None:
+                            raise RuntimeError("блок %d не читається: %s" % (f, e[:120]))
+                    else:
+                        parts = 4 if span >= 4 else 2; step = span // parts; subs = []; a = f
+                        for i in range(parts):
+                            b = t if i == parts - 1 else a + step - 1
+                            subs.append((a, b, A, pool.submit(fetch, a, b, A))); a = b + 1
+                        pending.extendleft(reversed(subs)); continue
                 elif A:
-                    st["wcap"] = min(W_MAX, int(st.get("wcap", W_MAX) * 1.03) + 1)
+                    st["wcap"] = min(W_MAX, int(st.get("wcap", W_MAX) * 1.03) + 1); st["tgt"] = min(TGT, int(st.get("tgt", TGT) * 1.01) + 1)
                 n = apply_logs(r, BAL, A2S); st["logs"] = st.get("logs", 0) + n; pos = t + 1; st["pos"] = pos
                 if t in by_blk:
                     emit(t)
                     if quota[0]:
                         raise quota[0]
                 if A:
-                    tg = st.get("tgt", TGT); span = t - f + 1; w_new = int(tg * span / max(len(r), tg * span / W_MAX)); W = max(50, min(W_MAX, st.get("wcap", W_MAX), int(0.5 * W + 0.5 * w_new)))
-                    if len(r) > 2.5 * tg:
-                        W = max(50, W // 2)
+                    tg = st.get("tgt", TGT); span = t - f + 1; w_new = int(tg * span / max(len(r), tg * span / W_MAX))
+                    W = w_new if w_new < W else min(w_new, int(W * 1.5) + 1)      # звужуємо одразу, розширюємо поступово
+                    W = max(50, min(W_MAX, st.get("wcap", W_MAX), W))
                 st["W"] = W
                 if time.time() - t_log > (60 if time.time() - t_start < 600 else 300):
                     t_log = time.time()
