@@ -1,0 +1,59 @@
+name: nodereal-bsc-holders-from-logs
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "скільки хвилин працювати (стан зберігається, наступний запуск продовжує)"
+        default: "315"
+      maxreq:
+        description: "найбільше запитів на частину за запуск (1 запит журналу = 50 CU)"
+        default: "12000"
+      shards:
+        description: "які частини запускати (JSON-список)"
+        default: "[0,1,2,3,4,5]"
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ${{ fromJSON(github.event.inputs.shards) }}
+    concurrency:
+      group: nrl-${{ matrix.k }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore state
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/nr_state
+          key: nrl-state-${{ matrix.k }}-${{ github.run_id }}
+          restore-keys: |
+            nrl-state-${{ matrix.k }}-
+      - name: Collect
+        env:
+          NODEREAL_KEY: ${{ secrets.NODEREAL_KEY }}
+          NR_SHARD: ${{ matrix.k }}
+          NR_MINUTES: ${{ github.event.inputs.minutes }}
+          NR_MAXREQ: ${{ github.event.inputs.maxreq }}
+        run: python3 nr_logs.py
+      - name: Save state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/nr_state
+          key: nrl-state-${{ matrix.k }}-${{ github.run_id }}
+      - name: Publish to data branch
+        if: always()
+        run: |
+          cd /tmp/nr 2>/dev/null || exit 0
+          ls nrl_*.json.gz >/dev/null 2>&1 || exit 0
+          git init -q -b bt-nrl-${{ matrix.k }}
+          git config user.name "crypto-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "nrl"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bt-nrl-${{ matrix.k }}
