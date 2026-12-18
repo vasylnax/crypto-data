@@ -7,10 +7,10 @@ import st_lib as S, ws2_search as W, wk_build as WK
 
 if __name__ == '__main__':
     assert S.CG3
-    SET = os.environ.get('CTL_SET', 'wk'); FN = {'wk': list(WK.NFN), 'hold2': ['top10', 'top1', 'cex', 'd_cex', 'd_whale', 'newbig', 'nh_g', 'locked'], 'wal': ['ser_n', 'ser_sh', 'ser_new', 'ser_d', 'rep', 'rep_new']}[SET]
+    SET = os.environ.get('CTL_SET', 'wk'); FN = {'wk': list(WK.NFN), 'hold2': ['top10', 'top1', 'cex', 'd_cex', 'd_whale', 'newbig', 'nh_g', 'locked'], 'wal': ['ser_n', 'ser_sh', 'ser_new', 'ser_d', 'rep', 'rep_new'], 'nam': ['bin_sh', 'd_bin', 'd_oth', 'fund_sh', 'fund_d', 'fund_new'], 'act': ['tx_r', 'ut_r', 'turn7', 'xnet7', 'xnet30', 'xin_sh7', 'big7', 'uf_ut7']}[SET]
     P = pickle.load(open('/tmp/ws3/%s.pkl' % SET, 'rb')); T = pickle.load(open('/tmp/ws3/%s_test.pkl' % SET, 'rb')); C = P['C']
     W.NEW = []; X, O, ci, t, yr, tr, te, tix, base = W.prep(); Z = np.load('/tmp/ws3/%s.npz' % SET); src = [np.load('/tmp/ws3/%s.npz' % k) for k in ('nf', 'nf2')]
-    bsc = np.isfinite(Z['d_cex7']) if SET == 'wk' else (Z['net'] > 0)                 # рядки, де ознака взагалі відома (той самий набір монет)
+    bsc = np.isfinite(Z['d_cex7']) if SET == 'wk' else (Z['net'] > 0) if 'net' in Z.files else np.isfinite(Z[FN[0]])                 # рядки, де ознака взагалі відома (той самий набір монет)
     def col(f):
         if f in X:
             return X[f]
