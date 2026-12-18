@@ -5,7 +5,7 @@ import st_lib as S, ws2_search as W, rob_run as RB
 
 if __name__ == '__main__':
     assert S.CG3
-    C = RB.cands(); C = C[C.k == 'LF'].copy(); X, OL, OS, ci, t = W.load(); del OL, OS, X; Z = np.load('/tmp/ws3/hold.npz'); names = S.all_names(); pos = {s: i for i, s in enumerate(names)}
+    C = RB.cands(); C = C[C.k == 'LF'].copy(); X, OL, OS, ci, t = W.load(); del OL, OS, X; Z = np.load('/tmp/ws3/%s.npz' % os.environ.get('HOLD_SET', 'hold')); names = S.all_names(); pos = {s: i for i, s in enumerate(names)}
     a_ = np.searchsorted(ci, np.arange(len(names)), 'left'); b_ = np.searchsorted(ci, np.arange(len(names)), 'right'); cex = np.full(len(C), np.nan); top1 = np.full(len(C), np.nan)
     for k, (s, tt) in enumerate(zip(C.s.values, C.t.values)):
         c = pos[s]; j = a_[c] + np.searchsorted(t[a_[c]:b_[c]], tt, 'right') - 1
