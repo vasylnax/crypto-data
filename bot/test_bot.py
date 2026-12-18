@@ -683,9 +683,9 @@ assert not st["open"] and rec["tags"] == ["LF"] and rec["net_pct"] < -49 and rec
 st["day_pnl"] = 0.0; f.px["LFAUSDT"] = 1.0; g = lfsig("LFAUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "перерва LF по монеті", g                     # 7 діб по монеті
 # ліміт LF_MAX; LF не займає місця L1 і навпаки; монета з L1 чи шортом — пропуск
 f, st, b = mk(); st["lf_on"] = True; st["l1_on"] = True
-for i in range(14): f.px["F%dUSDT" % i] = 1.0
-gs = [lfsig("F%dUSDT" % i, 1.0) for i in range(14)]; b.on_lf(gs)
-assert sum(1 for x in st["open"] if x["tags"] == ["LF"]) == B.LF["max"] == 12 and gs[12]["skip"] == "максимум лонгів LF", [g.get("skip") for g in gs]   # 12 місць (рішення 12.12.2026)
+for i in range(18): f.px["F%dUSDT" % i] = 1.0
+gs = [lfsig("F%dUSDT" % i, 1.0) for i in range(18)]; b.on_lf(gs)
+assert sum(1 for x in st["open"] if x["tags"] == ["LF"]) == B.LF["max"] == 16 and gs[16]["skip"] == "максимум лонгів LF", [g.get("skip") for g in gs]   # 16 місць (рішення 18.12.2026; було 12)
 f.px["L1AUSDT"] = 1.0; g1 = l1sig("L1AUSDT", 1.0); b.on_l1([g1]); assert g1.get("taken"), g1                                      # шість LF не заважають L1
 g = l1sig("F0USDT", 1.0); b.on_l1([g]); assert g["skip"] == "уже в роботі", g                                                   # монету тримає LF — L1 не входить
 st["open"] = [x for x in st["open"] if x["tags"] != ["LF"] or x["s"] == "F0USDT"]
@@ -693,10 +693,10 @@ g = lfsig("L1AUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "уже в робо
 assert sum(1 for x in st["open"] if "L1" in x["tags"]) == 1
 # умова зупинки LF: сумарний збиток LF_KILL_USD
 f, st, b = mk(); st["lf_on"] = True
-open(B.TRADES, "w").write("".join(json.dumps({"s": "X%dUSDT" % i, "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(7)))
-b.autodisable(); assert not st["off"].get("LF"), st["off"]                                                                       # −$532: ще не поріг (−$600)
-open(B.TRADES, "a").write(json.dumps({"s": "X7USDT", "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n")
-b.autodisable(); assert st["off"].get("LF"), st["off"]                                                                           # −$608: зупинка
+open(B.TRADES, "w").write("".join(json.dumps({"s": "X%dUSDT" % i, "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(10)))
+b.autodisable(); assert not st["off"].get("LF") and B.LF["kill_usd"] == 800, st["off"]                                           # −$760: ще не поріг (−$800 з 18.12.2026)
+open(B.TRADES, "a").write(json.dumps({"s": "X10USDT", "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n")
+b.autodisable(); assert st["off"].get("LF"), st["off"]                                                                           # −$836: зупинка
 f.px["KILLUSDT"] = 1.0; g = lfsig("KILLUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "LF вимкнено умовою зупинки", g
 open(B.TRADES, "w").close()
 # n3_job передає сигнали LF у живий модуль разом з кроком ціни й кількості
@@ -714,6 +714,55 @@ assert [x["sig"].get("dil90") for x in st["open"]] == [0.05, None], st["open"]
 B.DIL.update(chk=B.now(), t=B.now() - 80 * 3600_000); gd = lfsig("DILDUSDT", 1.0); b.on_lf([gd]); assert gd["skip"] == "немає даних про розмивання", gd      # файл старший за 3 доби
 B.DIL.update(chk=B.now(), t=B.now(), g={}); old = B.LF["dil90"]; B.LF["dil90"] = 0.0; B.DIL.update(g=None); gd = lfsig("DILDUSDT", 1.0); b.on_lf([gd]); assert gd.get("taken"), gd; B.LF["dil90"] = old   # фільтр вимкнено → файл не потрібен
 B.DIL.update(chk=B.now(), t=B.now(), g={})
+# ---- шорт PS наживо (18.12.2026): /ps, $300 без плеча, стоп 50%, тейк 15% ліміткою, 14 діб, до 10 місць; одна монета — одна позиція; зупинка −$1,000 або 12 угод із середнім < 0
+def pssig(s, px, **kw): return dict(dict(s=s, px=px, tick="0.0001", step="1", min_notional=5, dtop24=0.3, snet24=-0.05, pumps=4, oiusd=6e6, cap=5e7), **kw)
+f, st, b = mk(); msgs_ps = []; b.tg = msgs_ps.append; f.px["PSAUSDT"] = 2.0
+g = pssig("PSAUSDT", 2.0); b.on_ps([g]); assert not st["open"] and g["skip"].startswith("шорт PS не ввімкнено"), g                # без /ps нічого
+st["ps_on"] = True; g = pssig("PSAUSDT", 2.0); b.on_ps([g]); p = st["open"][0]
+assert g.get("taken") and p["side"] == "S" and p["tags"] == ["PS"] and p["qty"] == 150 and abs(p["usd"] - 300) < 1e-9 and abs(p["stop"] - 3.0) < 1e-9 and abs(p["tp"] - 1.7) < 1e-9 and p["hold_h"] == 336, p
+assert f.levs.get("PSAUSDT") == 1 and ("short", "PSAUSDT", 150.0) in f.log and f.prot["PSAUSDT"]["STOP_MARKET"][3] == "BUY" and abs(f.prot["PSAUSDT"]["STOP_MARKET"][0] - 3.0) < 1e-9, (f.levs, f.log, f.prot)   # без плеча, стоп на купівлю
+tpo = f.orders[p["tp_oid"]]; assert tpo["close"] and tpo["side"] == "BUY" and abs(tpo["price"] - 1.7) < 1e-9, tpo                 # тейк 15% — лімітка на купівлю
+assert "Шорт PS PSAUSDT відкрито" in msgs_ps[-1] and "пампів за 90 днів 4" in msgs_ps[-1] and "без плеча" in msgs_ps[-1], msgs_ps[-1]
+g = pssig("PSAUSDT", 2.0); b.on_ps([g]); assert g["skip"] == "уже в роботі", g
+assert b.can_enter() is None                                                          # PS не забирає місця в шортів v2
+f.px["PSAUSDT"] = 1.69; b.tick(); rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1])
+assert not st["open"] and rec["tags"] == ["PS"] and 14 < rec["net_pct"] < 16 and rec["sig"].get("pumps") == 4 and rec["sig"].get("dtop24") == 0.3, rec    # тейк 15%
+assert "шорт PS PSAUSDT закрито" in msgs_ps[-1], msgs_ps[-1]
+g = pssig("PSAUSDT", 2.0); f.px["PSAUSDT"] = 2.0; b.on_ps([g]); assert g["skip"] == "перерва PS по монеті", g                     # 7 діб по монеті
+f.px["PSBUSDT"] = 1.0; g = pssig("PSBUSDT", 1.0); b.on_ps([g]); p = st["open"][0]; f.px["PSBUSDT"] = 1.51; b.tick(); rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1])
+assert not st["open"] and rec["tags"] == ["PS"] and -52 < rec["net_pct"] < -49, rec                                                # стоп 50%
+f.px["PSCUSDT"] = 1.0; st["day_pnl"] = 0.0; g = pssig("PSCUSDT", 1.0); b.on_ps([g]); p = st["open"][0]; p["t_open"] -= 337 * 3600_000; f.px["PSCUSDT"] = 0.95; b.tick(); b.tick()
+rec = json.loads(open(B.TRADES).read().strip().splitlines()[-1]); assert not st["open"] and rec["reason"] == "час" and 4 < rec["net_pct"] < 6, rec      # 14 діб минуло — закриття за часом
+# ліміт PS_MAX = 10; монета з L1 чи LF — пропуск; PS не займає місця LF
+f, st, b = mk(); st["ps_on"] = True; st["lf_on"] = True
+for i in range(12): f.px["P%dUSDT" % i] = 1.0
+gs = [pssig("P%dUSDT" % i, 1.0) for i in range(12)]; b.on_ps(gs)
+assert sum(1 for x in st["open"] if x["tags"] == ["PS"]) == B.PSL["max"] == 10 and gs[10]["skip"] == "максимум шортів PS" and B.PSL["usd"] == 300, [g.get("skip") for g in gs]
+f.px["LFZUSDT"] = 1.0; gl = lfsig("LFZUSDT", 1.0); b.on_lf([gl]); assert gl.get("taken"), gl
+g = pssig("LFZUSDT", 1.0); st["open"] = [x for x in st["open"] if x["s"] in ("LFZUSDT", "P0USDT")]; b.on_ps([g]); assert g["skip"] == "уже в роботі", g
+g = lfsig("P0USDT", 1.0); b.on_lf([g]); assert g["skip"] == "уже в роботі", g
+assert "Шорт PS: увімкнено, відкрито 1 з 10 по $300" in b.status() and "шорт PS P0USDT" in b.status(); rp = json.loads(b.report()["status.json"]); assert rp["ps"]["on"] and rp["ps"]["max"] == 10 and rp["ps"]["kill_usd"] == 1000, rp["ps"]
+# умова зупинки PS: сумарний збиток −$1,000 або 12 угод із середнім < 0
+f, st, b = mk(); st["ps_on"] = True
+open(B.TRADES, "w").write("".join(json.dumps({"s": "Y%dUSDT" % i, "tags": ["PS"], "net_usd": -152.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(6)))
+b.autodisable(); assert not st["off"].get("PS"), st["off"]                                                                       # −$912: ще не поріг
+open(B.TRADES, "a").write(json.dumps({"s": "Y6USDT", "tags": ["PS"], "net_usd": -152.0, "net_pct": -50.6, "mode": B.MODE}) + "\n")
+b.autodisable(); assert st["off"].get("PS") and not st["off"].get("LF"), st["off"]                                               # −$1,064: зупинка PS, інших не зачіпає
+f.px["KILLPUSDT"] = 1.0; g = pssig("KILLPUSDT", 1.0); b.on_ps([g]); assert g["skip"] == "PS вимкнено умовою зупинки", g
+f, st, b = mk(); st["ps_on"] = True
+open(B.TRADES, "w").write("".join(json.dumps({"s": "Z%dUSDT" % i, "tags": ["PS"], "net_usd": (45.0 if i < 5 else -40.0), "net_pct": (15.0 if i < 5 else -13.3), "mode": B.MODE}) + "\n" for i in range(12)))
+b.autodisable(); assert st["off"].get("PS"), st["off"]                                                                           # 12 угод, середнє < 0 → зупинка
+open(B.TRADES, "w").close()
+# n3_job передає сигнали PS у живий модуль; папір PS іде паралельно; без /ps — лише папір
+f, st, b = mk(); st["ps_on"] = True; f.px["JPSUSDT"] = 3.0
+B.SCAN.clear(); B.SCAN.update(info={"JPSUSDT": {"tick": "0.0001", "step": "1", "min_notional": 5.0}})
+B.n3_job(None, st, b.lock, lambda m: None, scan_fn=lambda api: [("PS", "JPSUSDT", 3.0, {"dtop24": 0.3, "snet24": -0.05, "pumps": 3, "oiusd": 5e6, "cap": 4e7})], delay=0, live_fn=b.on_lf, live_ps=b.on_ps)
+lv = [x for x in st["open"] if x["tags"] == ["PS"]]; assert len(lv) == 1 and lv[0]["s"] == "JPSUSDT" and lv[0]["qty"] == 100 and st["last_ps"][0]["taken"] and st["last_ps"][0]["pumps"] == 3, (st["open"], st.get("last_ps"))
+assert any(x["rule"] == "PS" for x in st["paper"]["items"])
+f, st, b = mk(); f.px["JPSUSDT"] = 3.0
+B.n3_job(None, st, b.lock, lambda m: None, scan_fn=lambda api: [("PS", "JPSUSDT", 3.0, {"dtop24": 0.3, "snet24": -0.05, "pumps": 3})], delay=0, live_fn=b.on_lf, live_ps=b.on_ps)
+assert not st["open"] and st["last_ps"][0]["skip"].startswith("шорт PS не ввімкнено") and any(x["rule"] == "PS" for x in st["paper"]["items"])
+print("шорт PS наживо (вмикання, без плеча, стоп 50%, тейк 15%, час, ліміти, одна монета — одна позиція, зупинка, зв'язок із N3): ок")
 m3 = B.n3_ps_text({"s": "MARSUSDT", "entry": 0.04002, "sig": {"pumps": 3, "dtop24": 0.33, "snet24": -0.0584}}); assert "угода після третього пампу" in m3 and "MARSUSDT" in m3 and "-5.8%" in m3 and "без грошей" in m3, m3
 assert "угода після 10 пампів" in B.n3_ps_text({"s": "NILUSDT", "entry": 0.03675, "sig": {"pumps": 10, "dtop24": 0.409, "snet24": -0.0485}})                              # повідомлення про паперовий PS
 class MapApi:                                                                                                                      # /map: живий стан монети й зони ліквідацій (13.12.2026)
