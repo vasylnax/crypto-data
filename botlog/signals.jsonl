@@ -1021,3 +1021,7 @@
 {"topacc": 3.175, "lo90": 1.355, "oiusd": 4062807, "s": "STARUSDT", "px": 0.03552, "tags": ["TA"], "taken": true, "paper": true, "t": 1797595490317, "mode": "live"}
 {"s": "SAPIENUSDT", "tags": ["S8"], "px": 0.04303, "f": 0.005, "fint": 4, "r24": 0.034, "r168": 0.302, "oi24": -0.09, "oi6": 0.006, "oiusd": 2703120, "imb2": 0.63, "a5v": 0.0088, "b5v": 0.0249, "taken": null, "skip": "уже в роботі", "t": 1797598894618, "mode": "live"}
 {"s": "SAPIENUSDT", "tags": ["S8"], "px": 0.04344, "f": 0.005, "fint": 4, "r24": 0.039, "r168": 0.303, "oi24": -0.082, "oi6": 0.007, "oiusd": 2743289, "imb2": 0.42, "a5v": 0.0088, "b5v": 0.0247, "taken": null, "skip": "уже в роботі", "t": 1797602493635, "mode": "live"}
+{"oiusd": 1596258, "cap": 3913090, "fsum7": 0.746, "dil90": 0.0251, "float": 0.7341, "s": "DRIFTUSDT", "px": 0.006399, "tags": ["LF"], "taken": true, "paper": true, "t": 1797602857690, "mode": "live"}
+{"oiusd": 2506775, "cap": 8860057, "fsum7": 0.57, "dil90": 0.0, "float": 0.1498, "s": "NAORISUSDT", "px": 0.01634, "tags": ["LF"], "taken": true, "paper": true, "t": 1797602857690, "mode": "live"}
+{"s": "DRIFTUSDT", "px": 0.006399, "oiusd": 1596258, "cap": 3913090, "fsum7": 0.746, "dil90": 0.0251, "taken": true, "skip": null, "tags": ["LF"], "t": 1797602862611, "mode": "live"}
+{"s": "NAORISUSDT", "px": 0.01634, "oiusd": 2506775, "cap": 8860057, "fsum7": 0.57, "dil90": 0.0, "taken": true, "skip": null, "tags": ["LF"], "t": 1797602862611, "mode": "live"}
