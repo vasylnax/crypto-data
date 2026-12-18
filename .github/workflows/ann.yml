@@ -1,0 +1,27 @@
+name: ann
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe або run"
+        default: "probe"
+permissions:
+  contents: write
+jobs:
+  ann:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: collect
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: python3 ann_collect.py "${{ inputs.mode }}"
+      - name: publish
+        if: ${{ inputs.mode == 'run' }}
+        run: |
+          test -s /tmp/ann/ann.json.gz || exit 0
+          cd /tmp/ann && git init -q && git checkout -q -b bt-ann
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -q -m "ann $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" bt-ann
