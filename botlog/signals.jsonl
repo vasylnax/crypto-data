@@ -1002,3 +1002,4 @@
 {"dtop24": 0.247, "snet24": -0.0691, "pumps": 8, "oiusd": 2371898, "cap": 89377525, "s": "METUSDT", "px": 0.1563, "tags": ["PS"], "taken": true, "paper": true, "t": 1797545058423, "mode": "live"}
 {"crowd": 3.602, "oiusd": 13280626, "cap": 9330677, "om": 1.4233, "mp90": 12.692, "vol7": 0.0513, "s": "EVAAUSDT", "px": 0.5226, "tags": ["CR"], "taken": true, "paper": true, "t": 1797555865491, "mode": "live"}
 {"s": "CLOUSDT", "px": 0.04956, "om": 0.591, "lo90r": 1.374, "mp": 0.468, "liq": 1.0, "imb2": 0.56, "dep2oi": 0.0232, "d180": -0.837, "d365": -0.946, "btc24": -0.0069, "crowd": 1.288, "taken": null, "skip": "максимум лонгів L1", "tags": ["L1"], "t": 1797580920924, "mode": "live"}
+{"dtop24": 0.255, "snet24": -0.0482, "pumps": 6, "oiusd": 5430986, "cap": 15461609, "s": "SHELLUSDT", "px": 0.03154, "tags": ["PS"], "taken": true, "paper": true, "t": 1797581180777, "mode": "live"}
