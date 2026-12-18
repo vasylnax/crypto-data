@@ -1001,3 +1001,4 @@
 {"s": "SAPIENUSDT", "tags": ["S8"], "px": 0.04257, "f": 0.005, "fint": 4, "r24": 0.071, "r168": 0.308, "oi24": -0.034, "oi6": -0.026, "oiusd": 2840788, "imb2": 0.71, "a5v": 0.0047, "b5v": 0.009, "taken": null, "skip": "уже в роботі", "t": 1797537692478, "mode": "live"}
 {"dtop24": 0.247, "snet24": -0.0691, "pumps": 8, "oiusd": 2371898, "cap": 89377525, "s": "METUSDT", "px": 0.1563, "tags": ["PS"], "taken": true, "paper": true, "t": 1797545058423, "mode": "live"}
 {"crowd": 3.602, "oiusd": 13280626, "cap": 9330677, "om": 1.4233, "mp90": 12.692, "vol7": 0.0513, "s": "EVAAUSDT", "px": 0.5226, "tags": ["CR"], "taken": true, "paper": true, "t": 1797555865491, "mode": "live"}
+{"s": "CLOUSDT", "px": 0.04956, "om": 0.591, "lo90r": 1.374, "mp": 0.468, "liq": 1.0, "imb2": 0.56, "dep2oi": 0.0232, "d180": -0.837, "d365": -0.946, "btc24": -0.0069, "crowd": 1.288, "taken": null, "skip": "максимум лонгів L1", "tags": ["L1"], "t": 1797580920924, "mode": "live"}
