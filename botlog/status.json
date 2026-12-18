@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T10:04:47Z",
+ "updated": "2026-12-18T11:01:50Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -14,8 +14,8 @@
  "day": "2026-12-18",
  "day_pnl": 7.5395,
  "balance": [
-  13144.37030956,
-  6230.44235759
+  13144.36195961,
+  6262.74494608
  ],
  "regime": {
   "btc_up": false,
@@ -821,17 +821,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.04295,
+   "px": 0.04398,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.027,
-   "r168": 0.322,
+   "r24": 0.058,
+   "r168": 0.352,
    "oi24": -0.111,
    "oi6": 0.021,
    "oiusd": 2747245,
-   "imb2": 0.51,
-   "a5v": 0.0106,
-   "b5v": 0.0248,
+   "imb2": 0.62,
+   "a5v": 0.013,
+   "b5v": 0.0236,
    "taken": null,
    "skip": "уже в роботі"
   }
@@ -1022,32 +1022,32 @@
   {
    "s": "BLESSUSDT",
    "kind": "B",
-   "a5v": 0.0011,
-   "b5v": 0.0018,
+   "a5v": 0.001,
+   "b5v": 0.0021,
    "serial": 14,
    "delist": false,
    "hi72": 0.012938,
-   "px": 0.009506,
-   "oi72": 0.54,
-   "from_lo": 0.39,
+   "px": 0.009826,
+   "oi72": 0.57,
+   "from_lo": 0.43,
    "rng3": 0.77,
    "nospot": true,
-   "f": 0.005
+   "f": -0.0122
   },
   {
    "s": "TAKEUSDT",
    "kind": "B",
-   "a5v": 0.0045,
-   "b5v": 0.0032,
+   "a5v": 0.0036,
+   "b5v": 0.0048,
    "serial": 87,
    "delist": false,
    "hi72": 0.06793,
-   "px": 0.06369,
-   "oi72": 0.35,
-   "from_lo": 0.98,
+   "px": 0.06183,
+   "oi72": 0.37,
+   "from_lo": 0.93,
    "rng3": 0.54,
    "nospot": true,
-   "f": 0.0467
+   "f": 0.021
   }
  ],
  "paper": [
@@ -1321,7 +1321,7 @@
    "rule": "SD",
    "s": "ICNTUSDT",
    "t_sig": 1797163297066,
-   "t_last": 1797587999999,
+   "t_last": 1797591599999,
    "state": "open",
    "level": 0.32908,
    "px_sig": 0.3464,
@@ -1336,7 +1336,7 @@
     "b5v": 0.0059,
     "serial": 60
    },
-   "last_px": 0.5029,
+   "last_px": 0.4716,
    "entry": 0.32908,
    "t_open": 1797166800000,
    "peak": 0.5185,
@@ -1603,7 +1603,7 @@
    "rule": "SD",
    "s": "LUMIAUSDT",
    "t_sig": 1797436899748,
-   "t_last": 1797587999999,
+   "t_last": 1797591599999,
    "state": "open",
    "level": 0.033516,
    "px_sig": 0.03528,
@@ -1618,7 +1618,7 @@
     "b5v": 0.0025,
     "serial": 68
    },
-   "last_px": 0.03349,
+   "last_px": 0.03375,
    "entry": 0.033516,
    "t_open": 1797440400000,
    "peak": 0.03643,
@@ -1889,6 +1889,17 @@
   "2026-12-18 10:04:39 TG: 🟥 Шорт PS SHELLUSDT відкрито по 0.0313117 ($300, без плеча): пампів за 90 днів 6, топ-трейдери за добу +0.26, на споті продають -5.6%. Стоп 0.04696, тейк 0.02661, до 14 діб",
   "2026-12-18 10:04:40 TG: 📝 Папір PS (без грошей): шорт SHELLUSDT по 0.03133 — угода після 6 пампів (+50% за 90 днів). Топ-трейдери за добу +0.26, на споті продають -5.6%. Стоп 50%, тейк 15%, до 14 діб.",
   "2026-12-18 10:04:40 TG: 📝 Папір HL (без грошей): нових 7 — BEAMX, BR, SKYAI, AGT, ICNT, AKE, LAB",
-  "2026-12-18 10:04:42 N3: сигналів 15, нових паперових 8"
+  "2026-12-18 10:04:42 N3: сигналів 15, нових паперових 8",
+  "2026-12-18 10:22:35 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 10:22:55 tp order TRUSTUSDT <urlopen error EOF occurred in violation of protocol (_ssl.c:2418)>",
+  "2026-12-18 10:23:07 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 10:23:24 protect_state SQDUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 10:23:38 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 10:23:52 protect_state BSBUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 10:24:08 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 10:24:19 protect_state AVAAIUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 10:24:39 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 10:24:47 protect_state HUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 11:01:34 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 205}"
  ]
 }
