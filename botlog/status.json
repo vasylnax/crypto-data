@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T12:33:57Z",
+ "updated": "2026-12-18T13:01:50Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -14,14 +14,14 @@
  "day": "2026-12-18",
  "day_pnl": -28.0821,
  "balance": [
-  13111.53586852,
-  6537.4291702
+  13111.35605817,
+  6537.53444258
  ],
  "regime": {
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 203
+  "universe": 205
  },
  "off": {},
  "open": [
@@ -778,17 +778,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.04402,
+   "px": 0.04303,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.071,
-   "r168": 0.339,
-   "oi24": -0.084,
-   "oi6": 0.008,
-   "oiusd": 2799465,
-   "imb2": 0.67,
-   "a5v": 0.0112,
-   "b5v": 0.0229,
+   "r24": 0.034,
+   "r168": 0.302,
+   "oi24": -0.09,
+   "oi6": 0.006,
+   "oiusd": 2703120,
+   "imb2": 0.63,
+   "a5v": 0.0088,
+   "b5v": 0.0249,
    "taken": null,
    "skip": "уже в роботі"
   }
@@ -968,32 +968,32 @@
   {
    "s": "BLESSUSDT",
    "kind": "B",
-   "a5v": 0.001,
-   "b5v": 0.002,
+   "a5v": 0.0011,
+   "b5v": 0.0019,
    "serial": 14,
    "delist": false,
    "hi72": 0.012938,
-   "px": 0.009785,
+   "px": 0.009681,
    "oi72": 0.57,
-   "from_lo": 0.43,
+   "from_lo": 0.41,
    "rng3": 0.77,
    "nospot": true,
-   "f": -0.0075
+   "f": -0.0008
   },
   {
    "s": "TAKEUSDT",
-   "kind": "B",
-   "a5v": 0.0042,
-   "b5v": 0.0037,
+   "kind": "A",
+   "a5v": 0.0046,
+   "b5v": 0.0036,
    "serial": 87,
    "delist": false,
    "hi72": 0.06793,
-   "px": 0.06376,
+   "px": 0.06441,
    "oi72": 0.37,
-   "from_lo": 0.99,
+   "from_lo": 1.01,
    "rng3": 0.54,
    "nospot": true,
-   "f": 0.0065
+   "f": 0.005
   }
  ],
  "paper": [
@@ -1267,7 +1267,7 @@
    "rule": "SD",
    "s": "ICNTUSDT",
    "t_sig": 1797163297066,
-   "t_last": 1797595199999,
+   "t_last": 1797598799999,
    "state": "open",
    "level": 0.32908,
    "px_sig": 0.3464,
@@ -1282,11 +1282,11 @@
     "b5v": 0.0059,
     "serial": 60
    },
-   "last_px": 0.516,
+   "last_px": 0.5399,
    "entry": 0.32908,
    "t_open": 1797166800000,
-   "peak": 0.5334,
-   "hi": 0.5334,
+   "peak": 0.5498,
+   "hi": 0.5498,
    "lo": 0.3026
   },
   {
@@ -1549,7 +1549,7 @@
    "rule": "SD",
    "s": "LUMIAUSDT",
    "t_sig": 1797436899748,
-   "t_last": 1797595199999,
+   "t_last": 1797598799999,
    "state": "open",
    "level": 0.033516,
    "px_sig": 0.03528,
@@ -1564,7 +1564,7 @@
     "b5v": 0.0025,
     "serial": 68
    },
-   "last_px": 0.0337,
+   "last_px": 0.03324,
    "entry": 0.033516,
    "t_open": 1797440400000,
    "peak": 0.03643,
@@ -1911,6 +1911,7 @@
   "2026-12-18 12:21:08 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 12:21:43 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 12:22:08 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "2026-12-18 12:33:55 TG: ⚪ AXLUSDT закрито: -35.62$ (-3.6%), час. За добу -28.08$"
+  "2026-12-18 12:33:55 TG: ⚪ AXLUSDT закрито: -35.62$ (-3.6%), час. За добу -28.08$",
+  "2026-12-18 13:01:34 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 205}"
  ]
 }
