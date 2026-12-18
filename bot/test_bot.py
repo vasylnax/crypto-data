@@ -230,6 +230,7 @@ r = B.paper_step(it, mkc([(1.51, 0.84, 1.0)]), B.now()); assert r and r["reason"
 it = dict(rule="PS", s="X", state="open", entry=1.0, t_open=T - 400 * H, t_sig=T, t_last=T, peak=1.0)
 r = B.paper_step(it, mkc([(1.05, 0.9, 0.95)]), B.now()); assert r and r["reason"] == "час" and abs(r["pnl_pct"] - 4.75) < 1e-6, r          # 14 діб минуло
 NOW = B.now(); H0 = NOW // H * H
+B.HOLDF.update(chk=B.now(), d=None)                                           # стрічку власників у старих тестах не чіпаємо (і в мережу не ходимо)
 class N3Api:
     OI = {"BIGUSDT": 2e7, "BIG2USDT": 2e7, "SMALLUSDT": 2e6, "SMALL2USDT": 2e6, "SMALL3USDT": 2e6, "PUMPUSDT": 5e6, "PUMP2USDT": 5e6, "DELUSDT": 2e7, "MIDUSDT": 5e6}
     CROWD = {"BIGUSDT": 3.0, "BIG2USDT": 2.5, "DELUSDT": 4.0}; FUND = {"SMALLUSDT": 0.30, "SMALL2USDT": 0.20, "SMALL3USDT": 0.40}; SUP = {"SMALLUSDT": 5e7, "SMALL3USDT": 2e8, "PUMPUSDT": 9e7}
@@ -268,6 +269,47 @@ assert sorted((r, s) for r, s, _, _ in sg4) == [("CR", "BIGUSDT"), ("LF", "SMALL
 g4 = [g for r, s, _, g in sg4 if r == "TA"][0]; assert g4["topacc"] == 3.5 and abs(g4["lo90"] - 0.667) < 1e-3 and g4["oiusd"] == 5e6, g4
 assert ("/futures/data/topLongShortAccountRatio", "NEARUSDT") not in ta.calls and ("/futures/data/topLongShortAccountRatio", "BIGUSDT") not in ta.calls     # без «далеко над дном» рахунки топів не запитуємо
 assert B.PAPER_RULES["TA"] == dict(B.PAPER_RULES["PS"], hold=720) and "TA" in B.N3_RULES and "TA" in B.N3_NAMES
+# HL / HS (лише папір, 18.12.2026): склад власників зі стрічки + фандинг за добу / позиції топ-трейдерів
+class HApi(N3Api):
+    OI = dict(N3Api.OI, HLAUSDT=5e6, HLBUSDT=5e6, HLCUSDT=5e6, HLDUSDT=5e6, HSAUSDT=5e6, HSBUSDT=5e6); F24 = {"HLAUSDT": 0.045, "HLBUSDT": 0.03, "HLCUSDT": 0.06, "HLDUSDT": 0.06, "BIGUSDT": 0.09, "HSAUSDT": 0.03}
+    TOPPOS = {"HSAUSDT": 2.5, "HSBUSDT": 2.0}
+    def pub(self, path, **p):
+        if path == "/fapi/v1/fundingRate" and p.get("symbol") is None:          # усі монети одним запитом: три виплати за добу, одна рівно добу тому (не рахується), одна щойно (рахується)
+            self.calls.append((path, None)); assert p["limit"] == 1000 and p["startTime"] >= H0 - 24 * H and p["endTime"] > H0, p; rows = []
+            for q, v in self.F24.items():
+                rows += [{"symbol": q, "fundingRate": str(v / 100 / 3), "fundingTime": H0 - k * 8 * H + 7} for k in range(3)] + [{"symbol": q, "fundingRate": "0.01", "fundingTime": H0 - 24 * H + 7}]
+            return sorted(rows, key=lambda x: x["fundingTime"])
+        if path.endswith("topLongShortPositionRatio") and p.get("limit") == 1:
+            self.calls.append((path, p["symbol"])); return [{"longShortRatio": str(self.TOPPOS[p["symbol"]]), "timestamp": NOW}]
+        return N3Api.pub(self, path, **p)
+names5 = names3 + ["HLAUSDT", "HLBUSDT", "HLCUSDT", "HLDUSDT", "HSAUSDT", "HSBUSDT"]
+sc5 = dict(syms=names5, tick={q: {"lastPrice": "1", "quoteVolume": "5000000"} for q in names5}, info={q: {"delist": q == "DELUSDT", "onboard": NOW - (10 if q == "HLDUSDT" else 100) * 86400_000} for q in names5},
+           dk=dict(sc["dk"], **{q: dkk for q in names5 if q not in sc["dk"]}))
+hfd = {"g": {"HLAUSDT": [0.15, 0.2, 0.1, 50], "HLBUSDT": [0.15, 0.2, 0.1, 50], "HLCUSDT": [0.35, 0.2, 0.1, 50], "HLDUSDT": [0.10, 0.2, 0.1, 50], "BIGUSDT": [0.10, 0.3, 0.2, 50], "HSAUSDT": [0.5, 0.4, 0.0, 50], "DELUSDT": [0.1, 0.1, 0.1, 50]},
+       "dw": {"HSAUSDT": 0.02, "HSBUSDT": 0.02, "HLAUSDT": 0.001, "BIGUSDT": None}}
+ha = HApi(); sg5 = B.n3_scan(ha, sc5, spots={"PUMP", "PUMP2", "MID", "BIG"}, spot_net=lambda q: {"PUMPUSDT": -0.05, "PUMP2USDT": -0.01}.get(q), pace=0, hold=hfd)
+assert sorted((r, q) for r, q, _, _ in sg5) == [("CR", "BIGUSDT"), ("HL", "BIGUSDT"), ("HL", "HLAUSDT"), ("HS", "HSAUSDT"), ("LF", "SMALLUSDT"), ("PS", "PUMPUSDT")], sorted((r, q) for r, q, _, _ in sg5)
+g5 = {(r, q): g for r, q, _, g in sg5}; assert abs(g5[("HL", "HLAUSDT")]["fsum24"] - 0.045) < 1e-9 and g5[("HL", "HLAUSDT")]["top1"] == 0.15 and g5[("HS", "HSAUSDT")] == {"toppos": 2.5, "d_whale": 0.02, "top1": 0.5, "oiusd": 5000000}, g5
+assert sum(1 for c in ha.calls if c == ("/fapi/v1/fundingRate", None)) == 1 and ("/futures/data/topLongShortPositionRatio", "HLAUSDT") not in ha.calls     # фандинг за добу — один запит на всіх; позиції топів — лише де гаманці добирають
+# фандинг рівно 0.03% (звичайний) не проходить; найбільший гаманець 35% не проходить; ф'ючерс молодший за 30 діб не проходить; без стрічки правила мовчать
+assert not any(r in ("HL", "HS") for r, _, _, _ in B.n3_scan(HApi(), sc5, spots={"PUMP"}, spot_net=lambda q: None, pace=0, hold={})) and B.holders() is None
+class PgApi:                                                                   # fund24: дві сторінки по 1000 записів, повтор на межі сторінок не подвоює суму
+    def __init__(self): self.n = 0
+    def pub(self, path, **p):
+        self.n += 1; rows = [{"symbol": "S%d" % (k % 700), "fundingRate": "0.0001", "fundingTime": H0 - 23 * H + (k // 700) * 8 * H + k % 700} for k in range(2100)]
+        rows = [x for x in rows if p["startTime"] <= x["fundingTime"] <= p["endTime"]]; return rows[:1000]
+pg = PgApi(); f24 = B.fund24(pg, H0); assert len(f24) == 700 and all(abs(v - 0.03) < 1e-9 for v in f24.values()) and pg.n == 3, (len(f24), pg.n)
+B.HOLDF.update(chk=0); dd = B.holders(fetch=lambda: {"t": B.now() // 1000, "g": {"AUSDT": [0.1, 0.2, 0.3, 50]}, "dw": {}}); assert dd["g"]["AUSDT"][0] == 0.1 and B.holders()["dw"] == {}
+B.HOLDF.update(t=B.now() - 80 * 3600_000); assert B.holders() is None; B.HOLDF.update(chk=B.now(), d=None)                        # стрічка старша за 3 доби — правила мовчать
+assert B.PAPER_RULES["HL"]["side"] == 1 and B.PAPER_RULES["HL"]["hold"] == 336 and B.PAPER_RULES["HS"]["side"] == -1 and not B.PAPER_RULES["HS"]["tp"] and {"HL", "HS"} <= set(B.N3_RULES) & set(B.N3_NAMES)
+it = dict(rule="HL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.5, 0.9, 1.2), (2.01, 1.1, 1.9)]), B.now()); assert r and r["reason"] == "тейк" and abs(r["pnl_pct"] - 99.75) < 1e-6, r
+it = dict(rule="HS", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
+r = B.paper_step(it, mkc([(1.1, 0.3, 0.4)]), B.now()); assert r is None and it["state"] == "open", r                                                  # у HS тейка немає: −70% за годину позицію не закриває
+r = B.paper_step(it, mkc([(1.51, 0.3, 0.4)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 50.55) < 1e-6, r
+mh = B.n3_h_text([{"rule": "HL", "s": "HLAUSDT", "entry": 0.5, "sig": {"fsum24": 0.045, "top1": 0.15}}, {"rule": "HS", "s": "HSAUSDT", "entry": 2.0, "sig": {"toppos": 2.5, "d_whale": 0.02}}, {"rule": "PS", "s": "ZUSDT", "entry": 1}])
+assert len(mh) == 2 and "лонг HLAUSDT по 0.5" in mh[0] and "+0.045%" in mh[0] and "15.0%" in mh[0] and "шорт HSAUSDT по 2.0" in mh[1] and "2.50" in mh[1] and "+2.0% емісії" in mh[1] and "без тейка" in mh[1], mh
+mh = B.n3_h_text([{"rule": "HL", "s": "A%dUSDT" % k, "entry": 1, "sig": {}} for k in range(5)]); assert len(mh) == 1 and "нових 5" in mh[0] and "A0, A1" in mh[0], mh
 it4 = dict(rule="TA", s="FARUSDT", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0); r4 = B.paper_step(it4, [(T + H, 1.0, 0.84, 0.86)], T + 2 * H); assert r4 and r4["reason"].startswith("тейк") and abs(r4["pnl_pct"] - 14.75) < 0.01, r4
 it4 = dict(rule="TA", s="FARUSDT", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0); r4 = B.paper_step(it4, [(T + H, 1.51, 1.0, 1.4)], T + 2 * H); assert r4 and r4["reason"].startswith("стоп") and abs(r4["pnl_pct"] + 50.55) < 0.01, r4
 st = {"paper": {"items": [], "seen": {}, "dl_init": True}}; new = B.n3_add(st, sg); assert len(new) == 3 and all(x["state"] == "open" and x["entry"] == 1.0 for x in new)

@@ -74,8 +74,10 @@ N3 = {"on": E("N3", "1") == "1", "cool_h": 168,
       "cr_crowd": 2.873, "cr_oi": 12.6e6,                      # CR шорт: лонг/шорт рахунків >= 2.873 (74% рахунків у лонгу) і OI >= $12.6 млн
       "ps_dtop": 0.2069, "ps_snet": -0.042, "ps_pumps": 3,     # PS шорт: топ-трейдери за добу +0.2069, спот продають (<= -4.2% обігу), >= 3 ростів на +50% за 90 днів
       "lf_oi": 3.454e6, "lf_cap": 102.3e6, "lf_fund": 0.287,   # LF лонг: OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%
-      "ta_lo": 0.5812, "ta_top": 3.171}                        # TA шорт (лише папір, NF-2 12.12.2026): ціна >= +58.12% над мінімумом 90 діб і лонг/шорт РАХУНКІВ топ-трейдерів >= 3.171
-N3_RULES = ("CR", "PS", "LF", "TA")
+      "ta_lo": 0.5812, "ta_top": 3.171,                        # TA шорт (лише папір, NF-2 12.12.2026): ціна >= +58.12% над мінімумом 90 діб і лонг/шорт РАХУНКІВ топ-трейдерів >= 3.171
+      "hl_fund": 0.03014, "hl_top1": 0.2017, "hl_age_d": 30,   # HL лонг (лише папір, HOLD2-S L19, 18.12.2026): фандинг за добу >= 0.03014% (вище звичайних 0.03%) і частка найбільшої адреси <= 20.17%
+      "hs_toppos": 2.2634, "hs_dw": 0.011686}                  # HS шорт (лише папір, HOLD2-S S2, 18.12.2026): лонг/шорт ПОЗИЦІЙ топ-трейдерів >= 2.2634 і частка 10 найбільших гаманців без мітки за ~30 діб >= +1.1686 пп
+N3_RULES = ("CR", "PS", "LF", "TA", "HL", "HS")
 # Лонг LF наживо на малі гроші (рішення користувача 11.12.2026 11:56, research/HYPOTHESES.md, розділ LFL): ті самі сигнали, що й паперовий LF
 # (OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%), вхід по ринку, стоп 50%, тейк +100% (лімітка), 30 діб, БЕЗ плеча
 # (за стопа 50% будь-яке плече ставить ліквідацію раніше за стоп). Вмикається лише командою /lf. Паперовий LF іде паралельно.
@@ -97,6 +99,25 @@ def dilution():
         except Exception as e:  # noqa: BLE001
             log("розмивання: файл не отримано", type(e).__name__, str(e)[:80])
     return DIL["g"] if DIL["g"] is not None and now() - DIL["t"] <= 72 * 3600_000 else None
+HOLD_URL = E("HOLD_URL", "https://raw.githubusercontent.com/vasylnax/crypto-data/bt-holdf/holdf.json")   # оновлює workflow coingecko-snapshot раз на добу (повний знімок)
+HOLDF = {"chk": 0, "t": 0, "d": None}
+
+
+def holders(fetch=None):
+    """Склад власників для паперових правил HL і HS: {"g": {монета: [частка найбільшої адреси, частка 10 найбільших без мітки, частка бірж, адрес у списку]},
+    "dw": {монета: зміна частки 10 найбільших без мітки за ~30 діб}} або None, якщо файла немає чи він старший за 3 доби (тоді ці правила мовчать)."""
+    if fetch or now() - HOLDF["chk"] > 3 * 3600_000:
+        HOLDF["chk"] = now()
+        try:
+            if fetch:
+                d = fetch()
+            else:
+                with urllib.request.urlopen(urllib.request.Request(HOLD_URL, headers={"User-Agent": "altbot"}), timeout=15) as r:
+                    d = json.loads(r.read().decode())
+            HOLDF["d"], HOLDF["t"] = {"g": d.get("g") or {}, "dw": d.get("dw") or {}}, int(d.get("t") or 0) * 1000
+        except Exception as e:  # noqa: BLE001
+            log("власники: файл не отримано", type(e).__name__, str(e)[:80])
+    return HOLDF["d"] if HOLDF["d"] is not None and now() - HOLDF["t"] <= 72 * 3600_000 else None
 UNL_URL = E("UNL_URL", "https://raw.githubusercontent.com/vasylnax/crypto-data/bt-unlf/unl_next.json")   # оновлює workflow unlock-feed раз на добу
 UNLF = {"chk": 0, "ev": []}
 UNL_MIN = 0.10      # правило UN: розблокування понад 10% від уже розблокованої кількості
@@ -131,7 +152,7 @@ def unl_starts(fetch=None):
             UPB.append((s, ALLF[s][0], round(pct * 100, 1), "UN"))
 
 
-N3_NAMES = {"CR": "шорт «натовп у лонгах»", "PS": "шорт «серійний памп, який продають на споті»", "LF": "лонг «малий OI + підвищений фандинг»", "TA": "шорт «далеко над дном, топ-трейдери в лонгах»"}
+N3_NAMES = {"CR": "шорт «натовп у лонгах»", "PS": "шорт «серійний памп, який продають на споті»", "LF": "лонг «малий OI + підвищений фандинг»", "TA": "шорт «далеко над дном, топ-трейдери в лонгах»", "HL": "лонг «фандинг вищий за звичайний, немає одного великого власника»", "HS": "шорт «топи в лонгах, великі гаманці добирають»"}
 SCAN = {}           # дані останнього скану для паперових правил N3: syms, tick, info, dk
 N3T = [None]        # фоновий потік N3
 SPOT_URL = "https://api.binance.com"
@@ -657,6 +678,8 @@ PAPER_RULES = {
     "PS": {"side": -1, "stop": 0.50, "tp": 0.15, "trail": 0, "hold": 336, "fee": 0.0025, "slip": 0.003, "fund": True},
     "LF": {"side": 1, "stop": 0.50, "tp": 1.00, "trail": 0, "hold": 720, "fee": 0.0025, "slip": 0.003, "fund": True},
     "TA": {"side": -1, "stop": 0.50, "tp": 0.15, "trail": 0, "hold": 720, "fee": 0.0025, "slip": 0.003, "fund": True},   # NF-2 / TA2 (12.12.2026): лише папір, рішення користувача 12.12.2026 00:29
+    "HL": {"side": 1, "stop": 0.50, "tp": 1.00, "trail": 0, "hold": 336, "fee": 0.0025, "slip": 0.003, "fund": True},     # HOLD2-S L19 (18.12.2026): лише папір, рішення користувача 18.12.2026 10:44 («все вмикаємо»)
+    "HS": {"side": -1, "stop": 0.50, "tp": 0, "trail": 0, "hold": 720, "fee": 0.0025, "slip": 0.003, "fund": True},       # HOLD2-S S2 (18.12.2026): лише папір; без тейка; сигнали підуть, коли в стрічці з'явиться зміна за 30 діб (~11.01.2027)
 }
 
 
@@ -1263,7 +1286,23 @@ def n3_spot_net(s):
     return sum(2 * float(x[10]) - float(x[7]) for x in k) / qv if len(k) >= 18 and qv > 0 else None
 
 
-def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2):
+def fund24(api, h0):
+    """Сума виплат фандингу за останні 24 год по всіх монетах кількома запитами (без symbol біржа віддає всі монети): {монета: %}."""
+    lo = h0 - 24 * 3600_000 + 60_000; hi = h0 + 60_000; seen = set(); out = {}; start = lo
+    for _ in range(12):
+        fh = api.pub("/fapi/v1/fundingRate", startTime=start, endTime=hi, limit=1000); new = 0
+        for x in fh:
+            k = (x["symbol"], int(x["fundingTime"]))
+            if k in seen or not lo <= k[1] < hi:
+                continue
+            seen.add(k); new += 1; out[k[0]] = out.get(k[0], 0.0) + float(x["fundingRate"]) * 100
+        if len(fh) < 1000 or not new:
+            break
+        start = max(int(x["fundingTime"]) for x in fh)
+    return out
+
+
+def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2, hold=None):
     """Сигнали CR / PS / LF за даними останнього скану: [(правило, монета, ціна, ознаки)]. Пороги — N3 (research/HYPOTHESES.md, N3)."""
     sc = SCAN if sc is None else sc; syms, tick, info, dk = sc.get("syms") or [], sc.get("tick") or {}, sc.get("info") or {}, sc.get("dk") or {}
     spot_net = spot_net or n3_spot_net; out = []; t = now(); h0 = t // 3600_000 * 3600_000; err = [0]
@@ -1336,6 +1375,21 @@ def n3_scan(api, sc=None, spots=None, spot_net=None, pace=0.2):
         for s, v in ex.map(lambda s: call(lambda q: float(api.pub("/futures/data/topLongShortAccountRatio", symbol=q, period="5m", limit=1)[-1]["longShortRatio"]), s), list(far)):
             if v is not None and v >= N3["ta_top"]:
                 out.append(("TA", s, px[s], {"topacc": round(v, 3), "lo90": round(far[s], 3), "oiusd": round(oiusd.get(s, 0))}))
+    # HL / HS: склад власників зі стрічки holdf.json (знімки CoinGecko) — лише папір (HOLD2-S, 18.12.2026)
+    hf = holders() if hold is None else hold
+    if hf:
+        g, dw = hf.get("g") or {}, hf.get("dw") or {}
+        low = [s for s in ok if g.get(s) and g[s][0] is not None and 0 < g[s][0] <= N3["hl_top1"] and 0 < info[s].get("onboard", 0) < t - N3["hl_age_d"] * 86400_000]
+        _, f24 = call(lambda q: fund24(api, h0), None) if low else (None, None)
+        for s in low:
+            v = (f24 or {}).get(s)
+            if v is not None and v >= N3["hl_fund"]:
+                out.append(("HL", s, px[s], {"fsum24": round(v, 4), "top1": g[s][0], "cex": g[s][2] if len(g[s]) > 2 else None, "oiusd": round(oiusd.get(s, 0))}))
+        grow = [s for s in ok if dw.get(s) is not None and dw[s] >= N3["hs_dw"]]
+        with ThreadPoolExecutor(3) as ex:
+            for s, v in ex.map(lambda s: call(lambda q: float(api.pub("/futures/data/topLongShortPositionRatio", symbol=q, period="5m", limit=1)[-1]["longShortRatio"]), s), grow):
+                if v is not None and v >= N3["hs_toppos"]:
+                    out.append(("HS", s, px[s], {"toppos": round(v, 3), "d_whale": dw[s], "top1": g[s][0] if g.get(s) else None, "oiusd": round(oiusd.get(s, 0))}))
     if err[0]:
         log("N3: помилок запитів %d%s" % (err[0], " — скан обірвано" if err[0] >= 15 else ""))
     return out
@@ -1409,6 +1463,24 @@ def n3_ps_text(it):
         it["s"], it["entry"], mark, g.get("dtop24") or 0, (g.get("snet24") or 0) * 100)
 
 
+def n3_h_text(new):
+    """Повідомлення про нові паперові HL / HS (прохання користувача 18.12.2026: «як у PS»). Понад три нових за раз — одним рядком на правило."""
+    out = []
+    for rule in ("HL", "HS"):
+        its = [x for x in new if x["rule"] == rule]
+        if len(its) > 3:
+            out.append("📝 Папір %s (без грошей): нових %d — %s" % (rule, len(its), ", ".join(x["s"][:-4] for x in its))); continue
+        for it in its:
+            g = it.get("sig") or {}
+            if rule == "HL":
+                out.append("📝 Папір HL (без грошей): лонг %s по %s — фандинг за добу %+.3f%% (вище звичайного), найбільший гаманець %.1f%%. Стоп 50%%, тейк 100%%, до 14 діб." % (
+                    it["s"], it["entry"], g.get("fsum24") or 0, (g.get("top1") or 0) * 100))
+            else:
+                out.append("📝 Папір HS (без грошей): шорт %s по %s — топ-трейдери лонг/шорт %.2f, великі гаманці без мітки за місяць %+.1f%% емісії. Стоп 50%%, без тейка, до 30 діб." % (
+                    it["s"], it["entry"], g.get("toppos") or 0, (g.get("d_whale") or 0) * 100))
+    return out
+
+
 def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
     """Фоновий потік після щогодинного скану: супровід паперових позицій N3, нові сигнали, раз на добу — підсумок у Telegram.
     Усі зміни стану — під замком бота. Помилки тут не зачіпають живу торгівлю. Починає через хвилину після скану і йде повільно,
@@ -1448,7 +1520,7 @@ def n3_job(api, st, lock, tg, scan_fn=None, delay=60, live_fn=None):
             if api is not None:
                 sig.update({k: v for k, v in n3_extra(api, q, px, sig.get("oiusd") or 0).items() if k not in sig})
         with lock:
-            new = n3_add(st, sigs); ps_new = [n3_ps_text(it) for it in new if it["rule"] == "PS"]
+            new = n3_add(st, sigs); ps_new = [n3_ps_text(it) for it in new if it["rule"] == "PS"] + n3_h_text(new)
             if new:
                 sig_journal([dict(it["sig"], s=it["s"], px=it["entry"], tags=[it["rule"]], taken=True, paper=True) for it in new])
                 pp.setdefault("n3_new", []).extend("%s %s" % (it["rule"], it["s"][:-4]) for it in new); st["dirty"] = True
