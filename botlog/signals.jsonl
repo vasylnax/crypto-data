@@ -1016,3 +1016,4 @@
 {"s": "BEATUSDT", "px": 0.0413, "oiusd": 2914262, "cap": 15508838, "fsum7": 0.303, "dil90": 0.0988, "taken": true, "skip": null, "tags": ["LF"], "t": 1797588276036, "mode": "live"}
 {"s": "SAGAUSDT", "px": 0.01243, "dtop24": 0.27, "snet24": -0.0492, "pumps": 5, "oiusd": 3019858, "cap": 5781352, "taken": true, "skip": null, "tags": ["PS"], "t": 1797588280035, "mode": "live"}
 {"s": "SHELLUSDT", "px": 0.03133, "dtop24": 0.259, "snet24": -0.0564, "pumps": 6, "oiusd": 5376821, "cap": 15358662, "taken": true, "skip": null, "tags": ["PS"], "t": 1797588280035, "mode": "live"}
+{"s": "SAPIENUSDT", "tags": ["S8"], "px": 0.04398, "f": 0.005, "fint": 4, "r24": 0.058, "r168": 0.352, "oi24": -0.111, "oi6": 0.021, "oiusd": 2747245, "imb2": 0.62, "a5v": 0.013, "b5v": 0.0236, "taken": null, "skip": "уже в роботі", "t": 1797591694356, "mode": "live"}
