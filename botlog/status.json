@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T12:05:09Z",
+ "updated": "2026-12-18T12:33:57Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -12,10 +12,10 @@
  "exclude": [],
  "paused": false,
  "day": "2026-12-18",
- "day_pnl": 7.5395,
+ "day_pnl": -28.0821,
  "balance": [
-  13143.30253586,
-  6261.04393677
+  13111.53586852,
+  6537.4291702
  ],
  "regime": {
   "btc_up": false,
@@ -543,49 +543,6 @@
     "fsum7": 0.682,
     "dil90": null,
     "float": null
-   }
-  },
-  {
-   "s": "AXLUSDT",
-   "tags": [
-    "S1b"
-   ],
-   "entry": 0.02508,
-   "price": 0.02508,
-   "stop": 0.02709,
-   "tp": 0.02207,
-   "qty": 39872.4,
-   "usd": 1000.0,
-   "t_sig": 1797336092999,
-   "t_open": 1797338010110,
-   "protected": true,
-   "sig": {
-    "tick": "0.0000100",
-    "step": "0.1",
-    "delist": false,
-    "dd": 4133404800000,
-    "onboard": 1709307000000,
-    "min_notional": 5.0,
-    "s": "AXLUSDT",
-    "tags": [
-     "S1b"
-    ],
-    "px": 0.02459,
-    "f": -0.1286,
-    "r24": 0.013,
-    "r168": 0.011,
-    "oi24": 0.346,
-    "oi6": -0.056,
-    "oiusd": 1356519,
-    "fint": 4,
-    "om": 0.0436,
-    "imb2": 0.77,
-    "a5v": 0.0067,
-    "b5v": 0.0141,
-    "full5": true,
-    "a2": 81007,
-    "b2": 105393,
-    "taken": true
    }
   },
   {
@@ -1940,6 +1897,20 @@
   "2026-12-18 11:21:09 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 11:21:16 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 12:01:36 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 203}",
-  "2026-12-18 12:04:50 N3: сигналів 15, нових паперових 1"
+  "2026-12-18 12:04:50 N3: сигналів 15, нових паперових 1",
+  "2026-12-18 12:17:48 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:18:34 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:18:35 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:18:57 помилка циклу: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:19:02 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:19:31 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:19:53 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:20:02 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:20:35 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:20:58 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:21:08 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:21:43 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:22:08 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 12:33:55 TG: ⚪ AXLUSDT закрито: -35.62$ (-3.6%), час. За добу -28.08$"
  ]
 }
