@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T18:04:52Z",
+ "updated": "2026-12-18T19:01:57Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -14,14 +14,14 @@
  "day": "2026-12-18",
  "day_pnl": -28.0821,
  "balance": [
-  13108.96727126,
-  6007.59063324
+  13108.81738022,
+  6011.17484856
  ],
  "regime": {
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 204
+  "universe": 206
  },
  "off": {},
  "open": [
@@ -865,17 +865,17 @@
    "tags": [
     "S1b"
    ],
-   "px": 0.01544,
+   "px": 0.01553,
    "f": -0.1347,
    "fint": 8,
-   "r24": 0.023,
-   "r168": 0.085,
-   "oi24": 0.435,
-   "oi6": -0.067,
-   "oiusd": 3986145,
-   "imb2": 0.83,
-   "a5v": 0.0061,
-   "b5v": 0.0112,
+   "r24": 0.019,
+   "r168": 0.094,
+   "oi24": 0.449,
+   "oi6": -0.032,
+   "oiusd": 4005401,
+   "imb2": 0.91,
+   "a5v": 0.0066,
+   "b5v": 0.0121,
    "taken": null,
    "skip": "уже в роботі"
   },
@@ -884,17 +884,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.04459,
+   "px": 0.0452,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.06,
-   "r168": 0.358,
-   "oi24": -0.086,
-   "oi6": -0.028,
-   "oiusd": 2756503,
-   "imb2": 0.62,
-   "a5v": 0.0089,
-   "b5v": 0.0228,
+   "r24": 0.069,
+   "r168": 0.371,
+   "oi24": -0.08,
+   "oi6": -0.016,
+   "oiusd": 2792826,
+   "imb2": 0.81,
+   "a5v": 0.011,
+   "b5v": 0.019,
    "taken": null,
    "skip": "уже в роботі"
   }
@@ -1082,13 +1082,13 @@
   {
    "s": "BLESSUSDT",
    "kind": "B",
-   "a5v": 0.0008,
-   "b5v": 0.0014,
+   "a5v": 0.0009,
+   "b5v": 0.0013,
    "serial": 14,
    "delist": false,
    "hi72": 0.012938,
-   "px": 0.009362,
-   "oi72": 0.54,
+   "px": 0.009398,
+   "oi72": 0.53,
    "from_lo": 0.37,
    "rng3": 0.77,
    "nospot": true,
@@ -1097,14 +1097,14 @@
   {
    "s": "TAKEUSDT",
    "kind": "B",
-   "a5v": 0.0016,
-   "b5v": 0.0203,
+   "a5v": 0.0015,
+   "b5v": 0.0212,
    "serial": 87,
    "delist": false,
    "hi72": 0.07497,
-   "px": 0.05056,
-   "oi72": 0.38,
-   "from_lo": 0.58,
+   "px": 0.05039,
+   "oi72": 0.34,
+   "from_lo": 0.57,
    "rng3": 0.69,
    "nospot": true,
    "f": 0.005
@@ -1381,7 +1381,7 @@
    "rule": "SD",
    "s": "ICNTUSDT",
    "t_sig": 1797163297066,
-   "t_last": 1797616799999,
+   "t_last": 1797620399999,
    "state": "open",
    "level": 0.32908,
    "px_sig": 0.3464,
@@ -1396,11 +1396,11 @@
     "b5v": 0.0059,
     "serial": 60
    },
-   "last_px": 0.522,
+   "last_px": 0.5465,
    "entry": 0.32908,
    "t_open": 1797166800000,
-   "peak": 0.5498,
-   "hi": 0.5498,
+   "peak": 0.567,
+   "hi": 0.567,
    "lo": 0.3026
   },
   {
@@ -1663,7 +1663,7 @@
    "rule": "SD",
    "s": "LUMIAUSDT",
    "t_sig": 1797436899748,
-   "t_last": 1797616799999,
+   "t_last": 1797620399999,
    "state": "open",
    "level": 0.033516,
    "px_sig": 0.03528,
@@ -1678,7 +1678,7 @@
     "b5v": 0.0025,
     "serial": 68
    },
-   "last_px": 0.03431,
+   "last_px": 0.03407,
    "entry": 0.033516,
    "t_open": 1797440400000,
    "peak": 0.03643,
@@ -2138,6 +2138,11 @@
   "2026-12-18 17:37:07 protect_state TRUSTUSDT -1021 Timestamp for this request is outside of the recvWindow.",
   "2026-12-18 18:01:39 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 204}",
   "2026-12-18 18:04:43 TG: 📝 Папір HL (без грошей): лонг TRUSTUSDT по 0.06682 — фандинг за добу +0.165% (вище звичайного), найбільший гаманець 19.5%. Стоп 50%, тейк 100%, до 14 діб.",
-  "2026-12-18 18:04:43 N3: сигналів 17, нових паперових 1"
+  "2026-12-18 18:04:43 N3: сигналів 17, нових паперових 1",
+  "2026-12-18 18:39:13 protect_state SQDUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 18:39:48 protect_state BSBUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 18:39:48 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-18 18:40:24 protect_state AVAAIUSDT -1021 Timestamp for this request is outside of the recvWindow.",
+  "2026-12-18 19:01:40 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 206}"
  ]
 }
