@@ -11,6 +11,15 @@ on:
       shards:
         description: "які частини запускати (JSON-список)"
         default: "[0,1,2,3,4,5]"
+      gap:
+        description: "початкова пауза між запитами частини, с"
+        default: "2.0"
+      gapmin:
+        description: "найменша пауза між запитами частини, с (0.8 — коли працюють усі 6 частин)"
+        default: "0.8"
+      npar:
+        description: "одночасних з'єднань на частину"
+        default: "8"
 permissions:
   contents: write
 jobs:
@@ -40,6 +49,9 @@ jobs:
           PYTHONUNBUFFERED: "1"
           NR_MINUTES: ${{ github.event.inputs.minutes }}
           NR_MAXREQ: ${{ github.event.inputs.maxreq }}
+          NR_GAP: ${{ github.event.inputs.gap }}
+          NR_GAPMIN: ${{ github.event.inputs.gapmin }}
+          NR_NPAR: ${{ github.event.inputs.npar }}
           PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
         run: |
           mkdir -p /tmp/nr
