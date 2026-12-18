@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T19:07:57Z",
+ "updated": "2026-12-18T20:01:46Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -14,14 +14,14 @@
  "day": "2026-12-18",
  "day_pnl": -28.0821,
  "balance": [
-  13108.81738022,
-  6011.21939802
+  13106.69010686,
+  5998.75056156
  ],
  "regime": {
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 206
+  "universe": 207
  },
  "off": {},
  "open": [
@@ -865,17 +865,17 @@
    "tags": [
     "S1b"
    ],
-   "px": 0.01553,
+   "px": 0.01548,
    "f": -0.1347,
    "fint": 8,
-   "r24": 0.019,
-   "r168": 0.094,
-   "oi24": 0.449,
-   "oi6": -0.032,
-   "oiusd": 4005401,
-   "imb2": 0.91,
-   "a5v": 0.0066,
-   "b5v": 0.0121,
+   "r24": 0.012,
+   "r168": 0.098,
+   "oi24": 0.455,
+   "oi6": -0.029,
+   "oiusd": 3983596,
+   "imb2": 1.17,
+   "a5v": 0.0064,
+   "b5v": 0.0099,
    "taken": null,
    "skip": "уже в роботі"
   },
@@ -884,17 +884,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.0452,
+   "px": 0.04502,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.069,
-   "r168": 0.371,
-   "oi24": -0.08,
-   "oi6": -0.016,
-   "oiusd": 2792826,
-   "imb2": 0.81,
-   "a5v": 0.011,
-   "b5v": 0.019,
+   "r24": 0.058,
+   "r168": 0.37,
+   "oi24": -0.083,
+   "oi6": -0.028,
+   "oiusd": 2762434,
+   "imb2": 0.78,
+   "a5v": 0.0108,
+   "b5v": 0.0184,
    "taken": null,
    "skip": "уже в роботі"
   }
@@ -1092,14 +1092,14 @@
   {
    "s": "BLESSUSDT",
    "kind": "B",
-   "a5v": 0.0009,
-   "b5v": 0.0013,
+   "a5v": 0.0007,
+   "b5v": 0.0016,
    "serial": 14,
    "delist": false,
    "hi72": 0.012938,
-   "px": 0.009398,
-   "oi72": 0.53,
-   "from_lo": 0.37,
+   "px": 0.00919,
+   "oi72": 0.51,
+   "from_lo": 0.34,
    "rng3": 0.77,
    "nospot": true,
    "f": 0.005
@@ -1107,17 +1107,17 @@
   {
    "s": "TAKEUSDT",
    "kind": "B",
-   "a5v": 0.0015,
-   "b5v": 0.0212,
+   "a5v": 0.0046,
+   "b5v": 0.0079,
    "serial": 87,
    "delist": false,
    "hi72": 0.07497,
-   "px": 0.05039,
+   "px": 0.04983,
    "oi72": 0.34,
-   "from_lo": 0.57,
-   "rng3": 0.69,
+   "from_lo": 0.55,
+   "rng3": 0.72,
    "nospot": true,
-   "f": 0.005
+   "f": -0.0044
   }
  ],
  "paper": [
@@ -1391,7 +1391,7 @@
    "rule": "SD",
    "s": "ICNTUSDT",
    "t_sig": 1797163297066,
-   "t_last": 1797620399999,
+   "t_last": 1797623999999,
    "state": "open",
    "level": 0.32908,
    "px_sig": 0.3464,
@@ -1406,7 +1406,7 @@
     "b5v": 0.0059,
     "serial": 60
    },
-   "last_px": 0.5465,
+   "last_px": 0.5245,
    "entry": 0.32908,
    "t_open": 1797166800000,
    "peak": 0.567,
@@ -1673,7 +1673,7 @@
    "rule": "SD",
    "s": "LUMIAUSDT",
    "t_sig": 1797436899748,
-   "t_last": 1797620399999,
+   "t_last": 1797623999999,
    "state": "open",
    "level": 0.033516,
    "px_sig": 0.03528,
@@ -1688,7 +1688,7 @@
     "b5v": 0.0025,
     "serial": 68
    },
-   "last_px": 0.03407,
+   "last_px": 0.03375,
    "entry": 0.033516,
    "t_open": 1797440400000,
    "peak": 0.03643,
@@ -2192,6 +2192,7 @@
   "2026-12-18 19:06:09 tp order SKYAIUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 19:07:12 protect_state ELSAUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 19:07:45 SQ: URLError <urlopen error EOF occurred in violation of protocol (_ssl.c:2418)>",
-  "2026-12-18 19:07:45 protect_state STARUSDT -1021 Timestamp for this request is outside of the recvWindow."
+  "2026-12-18 19:07:45 protect_state STARUSDT -1021 Timestamp for this request is outside of the recvWindow.",
+  "2026-12-18 20:01:31 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 207}"
  ]
 }
