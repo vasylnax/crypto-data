@@ -1004,3 +1004,15 @@
 {"s": "CLOUSDT", "px": 0.04956, "om": 0.591, "lo90r": 1.374, "mp": 0.468, "liq": 1.0, "imb2": 0.56, "dep2oi": 0.0232, "d180": -0.837, "d365": -0.946, "btc24": -0.0069, "crowd": 1.288, "taken": null, "skip": "максимум лонгів L1", "tags": ["L1"], "t": 1797580920924, "mode": "live"}
 {"dtop24": 0.255, "snet24": -0.0482, "pumps": 6, "oiusd": 5430986, "cap": 15461609, "s": "SHELLUSDT", "px": 0.03154, "tags": ["PS"], "taken": true, "paper": true, "t": 1797581180777, "mode": "live"}
 {"s": "SAPIENUSDT", "tags": ["S8"], "px": 0.04295, "f": 0.005, "fint": 4, "r24": 0.027, "r168": 0.322, "oi24": -0.111, "oi6": 0.021, "oiusd": 2747245, "imb2": 0.51, "a5v": 0.0106, "b5v": 0.0248, "taken": null, "skip": "уже в роботі", "t": 1797588098156, "mode": "live"}
+{"dtop24": 0.259, "snet24": -0.0564, "pumps": 6, "oiusd": 5376821, "cap": 15358662, "s": "SHELLUSDT", "px": 0.03133, "tags": ["PS"], "taken": true, "paper": true, "t": 1797588271863, "mode": "live"}
+{"fsum24": 0.0476, "top1": 0.15307, "cex": 0.34318, "oiusd": 14628403, "s": "BEAMXUSDT", "px": 0.003411, "tags": ["HL"], "taken": true, "paper": true, "t": 1797588271863, "mode": "live"}
+{"fsum24": 0.0554, "top1": 0.2, "cex": 0.02484, "oiusd": 4448891, "s": "BRUSDT", "px": 0.3595, "tags": ["HL"], "taken": true, "paper": true, "t": 1797588271863, "mode": "live"}
+{"fsum24": 0.0544, "top1": 0.17417, "cex": 0.21773, "oiusd": 9766928, "s": "SKYAIUSDT", "px": 0.04947, "tags": ["HL"], "taken": true, "paper": true, "t": 1797588271863, "mode": "live"}
+{"fsum24": 0.2717, "top1": 0.07391, "cex": 0.01602, "oiusd": 12081644, "s": "AGTUSDT", "px": 0.03152, "tags": ["HL"], "taken": true, "paper": true, "t": 1797588271863, "mode": "live"}
+{"fsum24": 0.0311, "top1": 0.12204, "cex": 0.02846, "oiusd": 11714949, "s": "ICNTUSDT", "px": 0.5023, "tags": ["HL"], "taken": true, "paper": true, "t": 1797588271863, "mode": "live"}
+{"fsum24": 0.0612, "top1": 0.1238, "cex": 0.14389, "oiusd": 8454418, "s": "AKEUSDT", "px": 0.000583, "tags": ["HL"], "taken": true, "paper": true, "t": 1797588271863, "mode": "live"}
+{"fsum24": 0.0644, "top1": 0.17987, "cex": 0.26304, "oiusd": 4812084, "s": "LABUSDT", "px": 0.01974, "tags": ["HL"], "taken": true, "paper": true, "t": 1797588271863, "mode": "live"}
+{"s": "AIOTUSDT", "px": 0.06707, "oiusd": 3241402, "cap": 37508897, "fsum7": 0.949, "dil90": 0.0647, "taken": true, "skip": null, "tags": ["LF"], "t": 1797588276036, "mode": "live"}
+{"s": "BEATUSDT", "px": 0.0413, "oiusd": 2914262, "cap": 15508838, "fsum7": 0.303, "dil90": 0.0988, "taken": true, "skip": null, "tags": ["LF"], "t": 1797588276036, "mode": "live"}
+{"s": "SAGAUSDT", "px": 0.01243, "dtop24": 0.27, "snet24": -0.0492, "pumps": 5, "oiusd": 3019858, "cap": 5781352, "taken": true, "skip": null, "tags": ["PS"], "t": 1797588280035, "mode": "live"}
+{"s": "SHELLUSDT", "px": 0.03133, "dtop24": 0.259, "snet24": -0.0564, "pumps": 6, "oiusd": 5376821, "cap": 15358662, "taken": true, "skip": null, "tags": ["PS"], "t": 1797588280035, "mode": "live"}
