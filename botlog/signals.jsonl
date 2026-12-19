@@ -1081,3 +1081,4 @@
 {"fsum24": 0.6679, "top1": 0.13318, "cex": 0, "oiusd": 1218891, "s": "CHILLGUYUSDT", "px": 0.006866, "tags": ["HL"], "taken": true, "paper": true, "t": 1797681882686, "mode": "live"}
 {"dtop24": 0.294, "snet24": -0.0796, "pumps": 3, "oiusd": 4490493, "cap": 20713815, "s": "PARTIUSDT", "px": 0.03046, "tags": ["PS"], "taken": true, "paper": true, "t": 1797692679917, "mode": "live"}
 {"s": "PARTIUSDT", "px": 0.03046, "dtop24": 0.294, "snet24": -0.0796, "pumps": 3, "oiusd": 4490493, "cap": 20713815, "taken": true, "skip": null, "tags": ["PS"], "t": 1797692682064, "mode": "live"}
+{"oiusd": 1600280, "cap": 7617408, "fsum7": 0.316, "dil90": 0.2889, "float": 0.4385, "s": "HEMIUSDT", "px": 0.002183, "tags": ["LF"], "taken": true, "paper": true, "t": 1797699878744, "mode": "live"}
