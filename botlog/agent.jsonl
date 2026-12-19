@@ -799,3 +799,4 @@
 {"type": "stats", "hour": "2026-12-19 18", "spend_day": 0.7254, "open": 0, "queue": 0, "ev_shadow": 7, "shadow": 7, "t": 1797706804044}
 {"type": "stats", "hour": "2026-12-19 19", "spend_day": 0.7254, "open": 0, "queue": 0, "t": 1797710404655}
 {"type": "stats", "hour": "2026-12-19 20", "spend_day": 0.7254, "open": 0, "queue": 0, "t": 1797714004644}
+{"type": "stats", "hour": "2026-12-19 21", "spend_day": 0.7254, "open": 0, "queue": 0, "t": 1797717604284}
