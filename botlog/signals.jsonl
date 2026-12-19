@@ -1083,3 +1083,4 @@
 {"s": "PARTIUSDT", "px": 0.03046, "dtop24": 0.294, "snet24": -0.0796, "pumps": 3, "oiusd": 4490493, "cap": 20713815, "taken": true, "skip": null, "tags": ["PS"], "t": 1797692682064, "mode": "live"}
 {"oiusd": 1600280, "cap": 7617408, "fsum7": 0.316, "dil90": 0.2889, "float": 0.4385, "s": "HEMIUSDT", "px": 0.002183, "tags": ["LF"], "taken": true, "paper": true, "t": 1797699878744, "mode": "live"}
 {"s": "CLOUSDT", "px": 0.04197, "om": 0.546, "lo90r": 1.01, "mp": 0.468, "liq": 0.45, "imb2": 0.87, "dep2oi": 0.0227, "d180": -0.862, "d365": -0.954, "btc24": 0.024, "crowd": 1.647, "taken": null, "skip": "максимум лонгів L1", "tags": ["L1"], "t": 1797703302863, "mode": "live"}
+{"oiusd": 1576391, "cap": 7554599, "fsum7": 0.316, "dil90": 0.2889, "float": 0.4385, "s": "HEMIUSDT", "px": 0.002165, "tags": ["LF"], "taken": true, "paper": true, "t": 1797703493923, "mode": "live"}
