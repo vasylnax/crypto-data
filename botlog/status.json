@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-19T00:04:53Z",
+ "updated": "2026-12-19T01:01:43Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -14,14 +14,14 @@
  "day": "2026-12-19",
  "day_pnl": 0.0,
  "balance": [
-  13104.02618487,
-  5969.06496346
+  13103.68807491,
+  5988.88889359
  ],
  "regime": {
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 199
+  "universe": 197
  },
  "off": {},
  "open": [
@@ -865,17 +865,17 @@
    "tags": [
     "S1b"
    ],
-   "px": 0.01566,
+   "px": 0.01584,
    "f": -0.0504,
    "fint": 8,
-   "r24": 0.025,
-   "r168": 0.097,
-   "oi24": 0.435,
-   "oi6": -0.008,
-   "oiusd": 4025155,
-   "imb2": 0.76,
-   "a5v": 0.0051,
-   "b5v": 0.0114,
+   "r24": 0.027,
+   "r168": 0.112,
+   "oi24": 0.25,
+   "oi6": -0.003,
+   "oiusd": 4074689,
+   "imb2": 1.01,
+   "a5v": 0.0079,
+   "b5v": 0.0123,
    "taken": null,
    "skip": "уже в роботі"
   },
@@ -884,17 +884,17 @@
    "tags": [
     "S8"
    ],
-   "px": 0.04481,
+   "px": 0.04479,
    "f": 0.005,
    "fint": 4,
-   "r24": 0.053,
-   "r168": 0.344,
-   "oi24": -0.08,
-   "oi6": -0.017,
-   "oiusd": 2722549,
-   "imb2": 0.66,
-   "a5v": 0.011,
-   "b5v": 0.0226,
+   "r24": 0.058,
+   "r168": 0.349,
+   "oi24": -0.078,
+   "oi6": -0.025,
+   "oiusd": 2698745,
+   "imb2": 0.79,
+   "a5v": 0.0124,
+   "b5v": 0.0234,
    "taken": null,
    "skip": "уже в роботі"
   }
@@ -922,7 +922,24 @@
   "ext_om": 0.4,
   "ext_h": 720.0,
   "on": true,
-  "last": []
+  "last": [
+   {
+    "s": "CLOUSDT",
+    "px": 0.04589,
+    "om": 0.565,
+    "lo90r": 1.198,
+    "mp": 0.468,
+    "liq": 0.91,
+    "imb2": 0.87,
+    "dep2oi": 0.0248,
+    "d180": -0.849,
+    "d365": -0.95,
+    "btc24": 0.0248,
+    "crowd": 1.738,
+    "taken": null,
+    "skip": "максимум лонгів L1"
+   }
+  ]
  },
  "lf": {
   "usd": 150.0,
@@ -1082,14 +1099,14 @@
   {
    "s": "BLESSUSDT",
    "kind": "B",
-   "a5v": 0.0008,
-   "b5v": 0.0012,
+   "a5v": 0.0009,
+   "b5v": 0.0015,
    "serial": 15,
    "delist": false,
    "hi72": 0.012938,
-   "px": 0.009153,
-   "oi72": 0.51,
-   "from_lo": 0.34,
+   "px": 0.009237,
+   "oi72": 0.5,
+   "from_lo": 0.35,
    "rng3": 0.77,
    "nospot": true,
    "f": 0.005
@@ -1097,17 +1114,17 @@
   {
    "s": "TAKEUSDT",
    "kind": "B",
-   "a5v": 0.0011,
+   "a5v": 0.0013,
    "b5v": 0.0012,
    "serial": 88,
    "delist": false,
    "hi72": 0.07497,
-   "px": 0.05046,
-   "oi72": 0.37,
-   "from_lo": 0.57,
+   "px": 0.05094,
+   "oi72": 0.36,
+   "from_lo": 0.59,
    "rng3": 0.72,
    "nospot": true,
-   "f": 0.0137
+   "f": 0.0622
   }
  ],
  "paper": [
@@ -1381,7 +1398,7 @@
    "rule": "SD",
    "s": "ICNTUSDT",
    "t_sig": 1797163297066,
-   "t_last": 1797638399999,
+   "t_last": 1797641999999,
    "state": "open",
    "level": 0.32908,
    "px_sig": 0.3464,
@@ -1396,7 +1413,7 @@
     "b5v": 0.0059,
     "serial": 60
    },
-   "last_px": 0.5279,
+   "last_px": 0.5194,
    "entry": 0.32908,
    "t_open": 1797166800000,
    "peak": 0.567,
@@ -1663,7 +1680,7 @@
    "rule": "SD",
    "s": "LUMIAUSDT",
    "t_sig": 1797436899748,
-   "t_last": 1797638399999,
+   "t_last": 1797641999999,
    "state": "open",
    "level": 0.033516,
    "px_sig": 0.03528,
@@ -1678,7 +1695,7 @@
     "b5v": 0.0025,
     "serial": 68
    },
-   "last_px": 0.03411,
+   "last_px": 0.03371,
    "entry": 0.033516,
    "t_open": 1797440400000,
    "peak": 0.03643,
@@ -2112,13 +2129,6 @@
   }
  ],
  "log": [
-  "2026-12-18 11:21:09 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "2026-12-18 11:21:16 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "2026-12-18 12:01:36 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 203}",
-  "2026-12-18 12:04:50 N3: сигналів 15, нових паперових 1",
-  "2026-12-18 12:17:48 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "2026-12-18 12:18:34 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
-  "2026-12-18 12:18:35 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 12:18:57 помилка циклу: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 12:19:02 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-18 12:19:31 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
@@ -2211,6 +2221,13 @@
   "2026-12-18 23:58:18 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
   "2026-12-19 00:01:27 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 199}",
   "2026-12-19 00:04:39 TG: 📝 Папір HL (без грошей): лонг KITEUSDT по 0.06443 — фандинг за добу +0.036% (вище звичайного), найбільший гаманець 12.3%. Стоп 50%, тейк 100%, до 14 діб.",
-  "2026-12-19 00:04:39 N3: сигналів 19, нових паперових 1"
+  "2026-12-19 00:04:39 N3: сигналів 19, нових паперових 1",
+  "2026-12-19 00:11:40 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-19 00:12:22 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-19 00:13:25 order 1000FLOKIUSDT <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-19 00:13:25 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-19 00:13:49 positions <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-19 00:13:54 SQ: URLError <urlopen error [Errno -3] Temporary failure in name resolution>",
+  "2026-12-19 01:01:28 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 197}"
  ]
 }
