@@ -1079,3 +1079,5 @@
 {"s": "HANAUSDT", "px": 0.01831, "om": 0.555, "lo90r": 1.078, "mp": 0.714, "liq": 0.5, "imb2": 1.79, "dep2oi": 0.0216, "d180": -0.66, "d365": -0.66, "btc24": 0.0583, "crowd": 1.501, "taken": null, "skip": "максимум лонгів L1", "tags": ["L1"], "t": 1797681704458, "mode": "live"}
 {"s": "SAPIENUSDT", "tags": ["S8"], "px": 0.04421, "f": 0.005, "fint": 4, "r24": 0.004, "r168": 0.332, "oi24": -0.085, "oi6": -0.02, "oiusd": 2570828, "imb2": 0.58, "a5v": 0.0196, "b5v": 0.0433, "taken": null, "skip": "уже в роботі", "t": 1797681704459, "mode": "live"}
 {"fsum24": 0.6679, "top1": 0.13318, "cex": 0, "oiusd": 1218891, "s": "CHILLGUYUSDT", "px": 0.006866, "tags": ["HL"], "taken": true, "paper": true, "t": 1797681882686, "mode": "live"}
+{"dtop24": 0.294, "snet24": -0.0796, "pumps": 3, "oiusd": 4490493, "cap": 20713815, "s": "PARTIUSDT", "px": 0.03046, "tags": ["PS"], "taken": true, "paper": true, "t": 1797692679917, "mode": "live"}
+{"s": "PARTIUSDT", "px": 0.03046, "dtop24": 0.294, "snet24": -0.0796, "pumps": 3, "oiusd": 4490493, "cap": 20713815, "taken": true, "skip": null, "tags": ["PS"], "t": 1797692682064, "mode": "live"}
