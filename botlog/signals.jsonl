@@ -1307,3 +1307,4 @@
 {"oiusd": 1380773, "cap": 3224969, "fsum7": 1.494, "dil90": null, "float": null, "s": "SPORTFUNUSDT", "px": 0.00852, "tags": ["LF"], "taken": true, "paper": true, "t": 1797941084187, "mode": "live"}
 {"s": "CLOUSDT", "px": 0.04399, "om": 0.518, "lo90r": 1.107, "mp": 0.468, "liq": 10.11, "imb2": 1.5, "dep2oi": 0.0194, "d180": -0.85, "d365": -0.952, "btc24": 0.0023, "crowd": 1.8, "taken": null, "skip": "максимум лонгів L1", "tags": ["L1"], "t": 1797944498442, "mode": "live"}
 {"s": "MIRAUSDT", "tags": ["S1b"], "px": 0.02997, "f": -0.0591, "fint": 4, "r24": 0.302, "r168": -0.021, "oi24": 0.8, "oi6": 0.836, "oiusd": 4905305, "imb2": 0.97, "a5v": 0.0071, "b5v": 0.0082, "taken": true, "skip": null, "t": 1797944498442, "mode": "live"}
+{"oiusd": 1813206, "cap": 8219438, "fsum7": 0.321, "dil90": 0.0, "float": 0.2428, "s": "BILLUSDT", "px": 0.003385, "tags": ["LF"], "taken": true, "paper": true, "t": 1797944701487, "mode": "live"}
