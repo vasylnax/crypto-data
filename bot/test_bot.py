@@ -1,6 +1,7 @@
 """Перевірка логіки бота на підставному брокері (без біржі): python3 bot/test_bot.py"""
 import os, tempfile, json, time
 os.environ["BOT_STATE_DIR"] = tempfile.mkdtemp(); os.environ["CAPITAL"] = "200"; os.environ["MAX_POS"] = "4"; os.environ["DAILY_LOSS"] = "6"; os.environ["L1_USD"] = "500"   # тести L1 написані під $500; у бота за замовчуванням $750
+os.environ["PS_USD"] = "300"; os.environ["PS_KILL_USD"] = "1000"   # тести PS написані під $300 і зупинку −$1,000; у бота за замовчуванням із 24.12.2026 — $550 і −$1,800
 import bot as B
 B.upbit_get = lambda path, base=None: None            # тести в мережу не ходять
 B.bithumb_get = lambda path: None
@@ -893,3 +894,11 @@ b.autodisable(); assert st["off"].get("S1b")                                    
 f, st, b = mk(); open(B.TRADES, "w").write(""); out7 = []; B.command("/v2", st, b, out7.append); assert "знову ввімкнено" not in out7[0] and out7[0].startswith("✅")
 open(B.TRADES, "w").write("")
 print("шорт v2: зупинка лише за просадкою $3,000 від піку, /v2 повертає: ок")
+
+# типові суми PS без змінних середовища: 10 × $550, зупинка −$1,800 (рішення користувача 24.12.2026: шорти — лише PS)
+import subprocess as _sp8, sys as _sys8
+_env8 = {k: v for k, v in os.environ.items() if not k.startswith(("PS_", "L1_", "LF_"))}; _env8["BOT_STATE_DIR"] = tempfile.mkdtemp()
+_o8 = _sp8.run([_sys8.executable, "-c", "import bot as B; print(B.PSL['usd'], B.PSL['max'], B.PSL['kill_usd'], B.PSL['kill_n'], B.V2_KILL_DD)"], capture_output=True, text=True, env=_env8, cwd=os.path.dirname(os.path.abspath(__file__)))
+assert _o8.stdout.split() == ["550.0", "10", "1800.0", "12", "3000.0"], (_o8.stdout, _o8.stderr[-300:])
+print("типові суми PS (10 × $550, зупинка −$1,800): ок")
+
