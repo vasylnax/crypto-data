@@ -62,6 +62,7 @@ UPB = []            # монети, якими щойно почали торг�
 PAPER = os.path.join(SDIR, "paper.jsonl")   # паперові угоди (без грошей)
 SIGNALS = os.path.join(SDIR, "signals.jsonl")   # усі сигнали сканів: і взяті, і пропущені (з причиною)
 V2 = {"setups": ["S1b"], "max_oi": 11_000_000}   # правила v2: вмикаються лише командою /v2 (див. research/HYPOTHESES.md, 09.12.2026)
+V2_KILL_DD = float(E("V2_KILL_DD", "3000"))   # зупинка шорта v2 (S1b): лише просадка від піку закритих угод, $ (найгірша в моделі $2,910; погоджено 24.12.2026 — правило «останні 30 угод» для S1b знято: у моделі воно спрацьовує ~19 разів на рік)
 # Лонг L1 (research/HYPOTHESES.md, 10.12.2026, «кандидат A»; поріг OI/кап. піднято з 20% до 40% 11.12.2026, розділ SP2, за згодою користувача): OI >= 40% капіталізації в обігу, ціна >= +86.5% від мінімуму 90 днів,
 # за 90 днів (без останнього тижня) не було росту > +89.5% за 72 год. Вхід по ринку, стоп 30%, тейк +100% (лімітка в стакані), 30 діб
 # (рішення користувача 10.12.2026 після порівняння 14/30/60/90 днів). Вмикається лише командою /l1.
@@ -2010,16 +2011,23 @@ class Bot:
         return True
 
     def autodisable(self):
-        """Вимикає сетап, якщо його останні 30 угод у середньому гірші за -0.5%."""
+        """Умови зупинки. Старі сетапи S8 / S5: останні 30 угод у середньому гірші за -0.5%. Шорт v2 (S1b): лише просадка від піку закритих угод >= V2_KILL_DD."""
         try:
-            rows = [json.loads(x) for x in open(TRADES)][-400:]
+            allrows = [json.loads(x) for x in open(TRADES) if x.strip()]; rows = allrows[-400:]
         except Exception:  # noqa: BLE001
             return
-        for tag in ("S8", "S1b", "S5"):
+        for tag in ("S8", "S5"):
             r = [x["net_pct"] for x in rows if tag in x["tags"] and x.get("mode") == MODE][-30:]
             if len(r) >= 30 and sum(r) / len(r) < -0.5 and not self.st["off"].get(tag):
                 self.st["off"][tag] = True
                 self.tg("⛔ Сетап %s вимкнено: останні 30 угод у середньому %.2f%%" % (tag, sum(r) / len(r)))
+        cum = peak = 0.0; n = 0                                                        # шорт v2: просадка від піку (погоджено 24.12.2026)
+        for x in allrows:
+            if "S1b" in x["tags"] and x.get("mode") == MODE:
+                n += 1; cum += x["net_usd"]; peak = max(peak, cum)
+        if not self.st["off"].get("S1b") and peak - cum >= V2_KILL_DD:
+            self.st["off"]["S1b"] = True
+            self.tg("⛔ Шорт v2 вимкнено: %d угод, разом %+.0f$, просадка від піку $%.0f (умова: просадка $%.0f). Назад: /v2" % (n, cum, peak - cum, V2_KILL_DD))
         r = [x for x in rows if "L1" in x["tags"] and x.get("mode") == MODE]           # умова зупинки лонгу, погоджена 10.12.2026
         tot = sum(x["net_usd"] for x in r); avg = sum(x["net_pct"] for x in r) / len(r) if r else 0
         if not self.st["off"].get("L1") and ((len(r) >= L1["kill_n"] and avg < 0) or tot <= -L1["kill_usd"]):
@@ -2429,7 +2437,8 @@ def command(c, st, bot, send):
     elif c == "/start":
         st["paused"] = False; send("▶️ Входи дозволено.")
     elif c == "/v2":
-        st["cfg"] = dict(V2); send("✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції не змінюються, а лімітки старих сетапів бот зніме до того, як вони наллються. Назад: /v1")
+        was = st["off"].pop("S1b", None)                                               # повертає шорт v2 після зупинки; якщо просадка досі за межею — бот вимкне його знову
+        st["cfg"] = dict(V2); send(("▶️ Шорт v2 знову ввімкнено (зупинка лише за просадкою $%.0f від піку). " % V2_KILL_DD if was else "") + "✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції не змінюються, а лімітки старих сетапів бот зніме до того, як вони наллються. Назад: /v1")
     elif c == "/l1":
         st["l1_on"] = True; st["off"].pop("L1", None)
         send("✅ Лонг L1 увімкнено: по $%.0f, не більше %d одночасно, плече %dx, стоп %d%%, тейк +%d%%, до %d діб%s. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /l1off"

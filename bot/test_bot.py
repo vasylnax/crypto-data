@@ -873,3 +873,23 @@ except B.ApiError as e:
 B.urllib.request.urlopen = _uo5
 print("час поза вікном біржі (-1021): звірка годинника і один повтор: ок")
 
+
+
+# шорт v2 (S1b): правило «останні 30 угод» знято (24.12.2026); зупинка лише за просадкою від піку $3,000; /v2 повертає
+f, st, b = mk(); assert B.V2_KILL_DD == 3000
+open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["S1b"], "net_usd": -11, "net_pct": -1.1, "mode": B.MODE}) + "\n" for _ in range(40)))
+b.autodisable(); assert not st["off"].get("S1b"), st["off"]                                                                      # 40 угод із середнім −1.1%: раніше вимикало, тепер ні
+open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["S8"], "net_usd": -11, "net_pct": -1.1, "mode": B.MODE}) + "\n" for _ in range(30)))
+b.autodisable(); assert st["off"].get("S8") and not st["off"].get("S1b"), st["off"]                                              # старий сетап S8 — правило лишилось
+f, st, b = mk(); rows7 = [600] + [-85] * 34
+open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["S1b"], "net_usd": v, "net_pct": v / 10, "mode": B.MODE}) + "\n" for v in rows7))
+b.autodisable(); assert not st["off"].get("S1b"), st["off"]                                                                      # пік +600, зараз −2,290: просадка $2,890 — ще не межа
+open(B.TRADES, "a").write("".join(json.dumps({"s": "Z", "tags": ["S1b"], "net_usd": -85, "net_pct": -8.5, "mode": B.MODE}) + "\n" for _ in range(2)))
+n7 = len(msgs); b.autodisable(); assert st["off"].get("S1b") and "просадка від піку $3060" in msgs[-1] and "/v2" in msgs[-1], msgs[-1]
+b.autodisable(); assert len(msgs) == n7 + 1                                                                                       # повідомлення один раз
+open(B.TRADES, "a").write(json.dumps({"s": "Z", "tags": ["S1b"], "net_usd": -85, "net_pct": -8.5, "mode": "dry" if B.MODE != "dry" else "live"}) + "\n")
+out7 = []; B.command("/v2", st, b, out7.append); assert not st["off"].get("S1b") and "знову ввімкнено" in out7[0] and st["cfg"]["setups"] == ["S1b"], out7
+b.autodisable(); assert st["off"].get("S1b")                                                                                      # просадка досі за межею — вимикає знову
+f, st, b = mk(); open(B.TRADES, "w").write(""); out7 = []; B.command("/v2", st, b, out7.append); assert "знову ввімкнено" not in out7[0] and out7[0].startswith("✅")
+open(B.TRADES, "w").write("")
+print("шорт v2: зупинка лише за просадкою $3,000 від піку, /v2 повертає: ок")
