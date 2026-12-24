@@ -240,7 +240,7 @@ class Api:
     def __init__(self, base, key=None, secret=None):
         self.base, self.key, self.secret, self.dt = base, key, (secret or "").encode(), 0
 
-    def _req(self, method, path, params=None, signed=False, timeout=15):
+    def _req(self, method, path, params=None, signed=False, timeout=15, _again=True):
         p = dict(params or {})
         if signed:
             p["timestamp"] = now() + self.dt; p["recvWindow"] = 10000
@@ -256,12 +256,16 @@ class Api:
                 return json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
             try:
-                b = json.loads(e.read().decode())
-                raise ApiError(b.get("code"), b.get("msg"))
-            except ApiError:
-                raise
+                b = json.loads(e.read().decode()); err = ApiError(b.get("code"), b.get("msg"))
             except Exception:  # noqa: BLE001
-                raise ApiError(e.code, "http error")
+                err = ApiError(e.code, "http error")
+            if signed and _again and err.code == -1021:      # час запиту поза вікном біржі (годинник розійшовся або запит запізнився): біржа запит відхилила, тож звіряю час і повторюю один раз
+                try:
+                    self.sync_time()
+                except Exception:  # noqa: BLE001
+                    pass
+                return self._req(method, path, params, signed, timeout, _again=False)
+            raise err
 
     def pub(self, path, **p):
         return self._req("GET", path, p)

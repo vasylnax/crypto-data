@@ -839,3 +839,37 @@ B.mhist_load = lambda sym: (_ for _ in ()).throw(RuntimeError("архів нед
 cur3 = {}; mt3 = B.map_text(MapApi(), "syn", cur3); assert cur3.get("s") == "SYNUSDT" and cur3.get("oi") and cur3.get("crowd") and cur3.get("top") and "r24" in cur3, cur3
 B.SDIR = _old_sdir
 print("/map: схожі моменти з архіву (розбір дня, кеш, аналоги, фон, помилки): ок")
+
+# час запиту поза вікном біржі (-1021): звірити годинник і повторити один раз; друга така відмова — помилка, без нескінченних повторів
+import io as _io5, urllib.error as _ue5
+class _R5:
+    def __init__(self, b): self.b = b
+    def read(self): return self.b
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+def _mk5(fails):
+    st5 = {"n": 0, "urls": []}
+    def _open(req, timeout=15):
+        u = req.full_url; st5["urls"].append(u)
+        if "/fapi/v1/time" in u: return _R5(b'{"serverTime": %d}' % (B.now() + 7000))
+        st5["n"] += 1
+        if st5["n"] <= fails: raise _ue5.HTTPError(u, 400, "bad", {}, _io5.BytesIO(b'{"code": -1021, "msg": "Timestamp for this request is outside of the recvWindow."}'))
+        return _R5(b'{"ok": 1}')
+    return st5, _open
+_uo5 = B.urllib.request.urlopen
+a5 = B.Api("http://x", "k", "s"); st5, B.urllib.request.urlopen = _mk5(1)
+assert a5.get("/fapi/v1/openAlgoOrders", symbol="XUSDT") == {"ok": 1} and st5["n"] == 2 and 6000 <= a5.dt <= 8000, (st5, a5.dt)
+assert sum("/fapi/v1/time" in u for u in st5["urls"]) == 1 and "timestamp=" in st5["urls"][-1]
+a5 = B.Api("http://x", "k", "s"); st5, B.urllib.request.urlopen = _mk5(2)
+try:
+    a5.post("/fapi/v1/order", symbol="XUSDT"); raise SystemExit("мало впасти")
+except B.ApiError as e:
+    assert e.code == -1021 and st5["n"] == 2, (e.code, st5["n"])
+a5 = B.Api("http://x"); st5, B.urllib.request.urlopen = _mk5(1)
+try:
+    a5.pub("/fapi/v1/ticker"); raise SystemExit("мало впасти")
+except B.ApiError as e:
+    assert e.code == -1021 and st5["n"] == 1                                       # непідписаний запит не повторюється
+B.urllib.request.urlopen = _uo5
+print("час поза вікном біржі (-1021): звірка годинника і один повтор: ок")
+
