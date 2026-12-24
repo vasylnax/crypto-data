@@ -68,7 +68,7 @@ V2_KILL_DD = float(E("V2_KILL_DD", "3000"))   # зупинка шорта v2 (S1
 # (рішення користувача 10.12.2026 після порівняння 14/30/60/90 днів). Вмикається лише командою /l1.
 L1 = {"usd": float(E("L1_USD", "750")), "max": int(E("L1_MAX", "8")), "lev": int(E("L1_LEV", "2")), "stop": float(E("L1_STOP", "0.34")),
       "tp": float(E("L1_TP", "1.0")), "hold_h": float(E("L1_HOLD_H", "720")), "om": float(E("L1_OM", "0.4")), "lo90": float(E("L1_LO90", "0.865")),
-      "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_n": int(E("L1_KILL_N", "20")), "kill_usd": float(E("L1_KILL_USD", "1500")),
+      "pump": float(E("L1_PUMP", "0.895")), "cool_h": float(E("L1_COOL_H", "168")), "kill_usd": float(E("L1_KILL_USD", "1700")),   # зупинка: просадка від піку закритих угод, $ (з 24.12.2026; найгірша в моделі $1,559)
       "liq": float(E("L1_LIQ", "0.39")),
       "ext_om": float(E("L1_EXT_OM", "0.4")), "ext_h": float(E("L1_EXT_H", "720"))}   # продовження: на кінець строку OI/кап ще >= ext_om → ще ext_h годин із тими самими стопом і тейком, один раз (L1X2, погоджено 11.12.2026; 0 — вимкнено)
 # liq — фільтр теплової карти: шорт-ліквідацій зверху / лонг-ліквідацій знизу > 0.39 (погоджено 10.12.2026)
@@ -86,13 +86,13 @@ N3_RULES = ("CR", "PS", "LF", "TA", "HL", "HS")
 # (OI <= $3.454 млн, капіталізація <= $102.3 млн, фандинг за 7 діб >= 0.287%), вхід по ринку, стоп 50%, тейк +100% (лімітка), 30 діб, БЕЗ плеча
 # (за стопа 50% будь-яке плече ставить ліквідацію раніше за стоп). Вмикається лише командою /lf. Паперовий LF іде паралельно.
 LF = {"usd": float(E("LF_USD", "150")), "max": int(E("LF_MAX", "16")), "lev": 1, "stop": 0.50, "tp": 1.0, "hold_h": 720.0, "cool_h": 168.0,   # 16 місць і зупинка −$800 з 18.12.2026 (B13, варіант E9; було 12 і −$600)
-      "kill_n": int(E("LF_KILL_N", "12")), "kill_usd": float(E("LF_KILL_USD", "800")),
+      "kill_usd": float(E("LF_KILL_USD", "1100")),   # зупинка: просадка від піку закритих угод, $ (з 24.12.2026; найгірша в моделі $1,030)
       "dil90": float(E("LF_DIL90", "0.109"))}    # фільтр розмивання (DIL, 11.12.2026, «забирай це»): монет в обігу за 90 діб стало більше на >= 10.9% → живий LF не входить; 0 — вимкнути
 # Шорт PS наживо (рішення користувача 18.12.2026 10:59 «давай сміливий і погнали»; research/HYPOTHESES.md, B13, другий круг, варіант E9): ті самі сигнали, що й паперовий PS
 # (>= 3 пампи +50% за 90 днів, топ-трейдери за добу додали лонгів, на споті продають), вхід по ринку БЕЗ плеча, стоп 50%, тейк 15% (лімітка), 14 діб.
 # Без плеча ліквідація шорту — біля +95…100%, тобто далі за стоп. Вмикається лише командою /ps. Паперовий PS іде паралельно.
 PSL = {"usd": float(E("PS_USD", "550")), "max": int(E("PS_MAX", "10")), "lev": 1, "stop": 0.50, "tp": 0.15, "hold_h": 336.0, "cool_h": 168.0,
-       "kill_n": int(E("PS_KILL_N", "12")), "kill_usd": float(E("PS_KILL_USD", "1800"))}   # з 24.12.2026: шорти — лише PS (v2 лишається вимкненим), 10 × $550, зупинка −$1,800 (ті самі ≈ 6.5 стопа, що й −$1,000 при $300)
+       "kill_usd": float(E("PS_KILL_USD", "1800"))}   # з 24.12.2026: шорти — лише PS (v2 лишається вимкненим), 10 × $550, зупинка −$1,800 (ті самі ≈ 6.5 стопа, що й −$1,000 при $300)
 SUP_URL = E("SUP_URL", "https://raw.githubusercontent.com/vasylnax/crypto-data/bt-sup/sup90.json")   # оновлює workflow supply-feed кожні 6 год
 DIL = {"chk": 0, "t": 0, "g": None}
 
@@ -2028,21 +2028,15 @@ class Bot:
         if not self.st["off"].get("S1b") and peak - cum >= V2_KILL_DD:
             self.st["off"]["S1b"] = True
             self.tg("⛔ Шорт v2 вимкнено: %d угод, разом %+.0f$, просадка від піку $%.0f (умова: просадка $%.0f). Назад: /v2" % (n, cum, peak - cum, V2_KILL_DD))
-        r = [x for x in rows if "L1" in x["tags"] and x.get("mode") == MODE]           # умова зупинки лонгу, погоджена 10.12.2026
-        tot = sum(x["net_usd"] for x in r); avg = sum(x["net_pct"] for x in r) / len(r) if r else 0
-        if not self.st["off"].get("L1") and ((len(r) >= L1["kill_n"] and avg < 0) or tot <= -L1["kill_usd"]):
-            self.st["off"]["L1"] = True
-            self.tg("⛔ Лонг L1 вимкнено: %d угод, у середньому %+.2f%%, разом %+.0f$ (умова: після %d угод середнє < 0 або збиток $%.0f)" % (len(r), avg, tot, L1["kill_n"], L1["kill_usd"]))
-        r = [x for x in rows if "LF" in x["tags"] and x.get("mode") == MODE]           # лонг LF на малі гроші: 12 угод із середнім < 0 або сумарний збиток LF_KILL_USD
-        tot = sum(x["net_usd"] for x in r); avg = sum(x["net_pct"] for x in r) / len(r) if r else 0
-        if not self.st["off"].get("LF") and ((len(r) >= LF["kill_n"] and avg < 0) or tot <= -LF["kill_usd"]):
-            self.st["off"]["LF"] = True
-            self.tg("⛔ Лонг LF вимкнено: %d угод, у середньому %+.2f%%, разом %+.0f$ (умова: після %d угод середнє < 0 або збиток $%.0f)" % (len(r), avg, tot, LF["kill_n"], LF["kill_usd"]))
-        r = [x for x in rows if "PS" in x["tags"] and x.get("mode") == MODE]           # шорт PS наживо: 12 угод із середнім < 0 або сумарний збиток PS_KILL_USD
-        tot = sum(x["net_usd"] for x in r); avg = sum(x["net_pct"] for x in r) / len(r) if r else 0
-        if not self.st["off"].get("PS") and ((len(r) >= PSL["kill_n"] and avg < 0) or tot <= -PSL["kill_usd"]):
-            self.st["off"]["PS"] = True
-            self.tg("⛔ Шорт PS вимкнено: %d угод, у середньому %+.2f%%, разом %+.0f$ (умова: після %d угод середнє < 0 або збиток $%.0f)" % (len(r), avg, tot, PSL["kill_n"], PSL["kill_usd"]))
+        # L1, LF, PS (з 24.12.2026): лише просадка від піку закритих угод. Правила «після N угод середнє < 0» знято: на моделі вони вимикали LF у 52%, PS у 43%, L1 у 9% запусків, і щоразу даремно (research/HYPOTHESES.md, KILLS)
+        for tag, cfg, name, cmd in (("L1", L1, "Лонг L1", "/l1"), ("LF", LF, "Лонг LF", "/lf"), ("PS", PSL, "Шорт PS", "/ps")):
+            cum = peak = 0.0; n = 0
+            for x in allrows:
+                if tag in x["tags"] and x.get("mode") == MODE:
+                    n += 1; cum += x["net_usd"]; peak = max(peak, cum)
+            if not self.st["off"].get(tag) and peak - cum >= cfg["kill_usd"]:
+                self.st["off"][tag] = True
+                self.tg("⛔ %s вимкнено: %d угод, разом %+.0f$, просадка від піку $%.0f (умова: просадка $%.0f). Назад: %s" % (name, n, cum, peak - cum, cfg["kill_usd"], cmd))
         r = [x for x in rows if "SQ" in x["tags"] and x.get("mode") == MODE]           # шорт сплесків: 2 «ліквідації» або сумарний збиток SQ_KILL_USD
         nliq = sum(1 for x in r if x["net_pct"] <= -100); tot = sum(x["net_usd"] for x in r)
         if not self.st["off"].get("SQ") and (nliq >= SQ["kill_liq"] or tot <= -SQ["kill_usd"]):
@@ -2441,20 +2435,20 @@ def command(c, st, bot, send):
         st["cfg"] = dict(V2); send(("▶️ Шорт v2 знову ввімкнено (зупинка лише за просадкою $%.0f від піку). " % V2_KILL_DD if was else "") + "✅ " + rules_text(st) + ". Діє для нових сигналів; відкриті позиції не змінюються, а лімітки старих сетапів бот зніме до того, як вони наллються. Назад: /v1")
     elif c == "/l1":
         st["l1_on"] = True; st["off"].pop("L1", None)
-        send("✅ Лонг L1 увімкнено: по $%.0f, не більше %d одночасно, плече %dx, стоп %d%%, тейк +%d%%, до %d діб%s. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /l1off"
+        send("✅ Лонг L1 увімкнено: по $%.0f, не більше %d одночасно, плече %dx, стоп %d%%, тейк +%d%%, до %d діб%s. Зупиниться сам, якщо просадка від піку закритих угод сягне $%.0f. Вимкнути: /l1off"
              % (L1["usd"], L1["max"], L1["lev"], L1["stop"] * 100, L1["tp"] * 100, L1["hold_h"] // 24,
                 " (якщо на кінець строку OI/кап ще від %.0f%% — ще %d діб із тими самими стопом і тейком, один раз)" % (L1["ext_om"] * 100, L1["ext_h"] // 24) if L1["ext_h"] and L1["ext_om"] else "",
-                L1["kill_n"], L1["kill_usd"]))
+                L1["kill_usd"]))
     elif c == "/lf":
         st["lf_on"] = True; st["off"].pop("LF", None)
         send("✅ Лонг LF увімкнено на малі гроші: по $%.0f, не більше %d одночасно, без плеча, стоп %d%%, тейк +%d%%, до %d діб. Сигнали ті самі, що в паперового LF. "
-             "Не входить у монети, де монет в обігу за 90 діб стало більше на %.0f%%+. Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /lfoff"
-             % (LF["usd"], LF["max"], LF["stop"] * 100, LF["tp"] * 100, LF["hold_h"] // 24, LF["dil90"] * 100, LF["kill_n"], LF["kill_usd"]))
+             "Не входить у монети, де монет в обігу за 90 діб стало більше на %.0f%%+. Зупиниться сам, якщо просадка від піку закритих угод сягне $%.0f. Вимкнути: /lfoff"
+             % (LF["usd"], LF["max"], LF["stop"] * 100, LF["tp"] * 100, LF["hold_h"] // 24, LF["dil90"] * 100, LF["kill_usd"]))
     elif c == "/ps":
         st["ps_on"] = True; st["off"].pop("PS", None)
         send("✅ Шорт PS увімкнено: по $%.0f, не більше %d одночасно, без плеча, стоп %d%%, тейк %d%%, до %d діб. Сигнали ті самі, що в паперового PS. "
-             "Зупиниться сам, якщо після %d угод середнє < 0 або збиток $%.0f. Вимкнути: /psoff"
-             % (PSL["usd"], PSL["max"], PSL["stop"] * 100, PSL["tp"] * 100, PSL["hold_h"] // 24, PSL["kill_n"], PSL["kill_usd"]))
+             "Зупиниться сам, якщо просадка від піку закритих угод сягне $%.0f. Вимкнути: /psoff"
+             % (PSL["usd"], PSL["max"], PSL["stop"] * 100, PSL["tp"] * 100, PSL["hold_h"] // 24, PSL["kill_usd"]))
     elif c == "/psoff":
         st["ps_on"] = False; send("⏹ Шорт PS вимкнено для нових входів. Відкриті шорти лишаються зі стопами й тейками.")
     elif c == "/lfoff":

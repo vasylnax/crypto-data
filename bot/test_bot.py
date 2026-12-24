@@ -529,15 +529,15 @@ assert sum(1 for p in st["open"] if p["side"] == "L") == 8 and gs[8]["skip"] == 
 f2 = [l1sig("L8USDT", 1.0)]; st["open"].pop(); b.on_l1(f2); assert f2[0]["skip"] == "позиція користувача", f2
 f.px["SHRTUSDT"] = 1.0; b.on_signals([sig("SHRTUSDT", 1.0)], REG); assert [q["s"] for q in st["pending"]] == ["SHRTUSDT"]            # шорт ставиться, хоч лонгів 5
 st["paused"] = True; g = l1sig("PAUSEUSDT", 1.0); f.px["PAUSEUSDT"] = 1.0; b.on_l1([g]); assert g["skip"] == "пауза (команда /stop)"
-# умова зупинки: після 20 угод середнє < 0 — L1 вимикається; збиток $1000 — теж
-f, st, b = mk(); open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -5, "net_pct": -1.0, "mode": B.MODE}) + "\n" for _ in range(19)))
-b.autodisable(); assert not st["off"].get("L1")
-open(B.TRADES, "a").write(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -5, "net_pct": -1.0, "mode": B.MODE}) + "\n"); b.autodisable(); assert st["off"]["L1"]
+# умова зупинки L1 (з 24.12.2026): лише просадка від піку закритих угод $1,700; «20 угод із середнім < 0» більше не вимикає
+f, st, b = mk(); assert B.L1["kill_usd"] == 1700 and "kill_n" not in B.L1
+open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -5, "net_pct": -1.0, "mode": B.MODE}) + "\n" for _ in range(25)))
+b.autodisable(); assert not st["off"].get("L1"), st["off"]                                                                       # 25 угод із середнім −1%: просадка лише $125
+f, st, b = mk(); open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": v, "net_pct": v / 5, "mode": B.MODE}) + "\n" for v in [600] + [-160] * 10))
+b.autodisable(); assert not st["off"].get("L1"), st["off"]                                                                       # пік +600, просадка $1,600: ще не межа
+open(B.TRADES, "a").write(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -160, "net_pct": -32.0, "mode": B.MODE}) + "\n")
+b.autodisable(); assert st["off"]["L1"] and "просадка від піку $1760" in msgs[-1] and "/l1" in msgs[-1], msgs[-1]                # просадка $1,760 при сумі лише −$1,160
 g = l1sig("OFFUSDT", 1.0); st["l1_on"] = True; f.px["OFFUSDT"] = 1.0; b.on_l1([g]); assert g["skip"] == "сетап L1 вимкнено"
-f, st, b = mk(); open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -160, "net_pct": -32.0, "mode": B.MODE}) + "\n" for _ in range(7)))
-b.autodisable(); assert not st["off"].get("L1"), st["off"]                                                                       # −$1,120: ще не поріг (−$1,500 з 15.12.2026)
-f, st, b = mk(); open(B.TRADES, "w").write("".join(json.dumps({"s": "Z", "tags": ["L1"], "net_usd": -160, "net_pct": -32.0, "mode": B.MODE}) + "\n" for _ in range(10)))
-b.autodisable(); assert st["off"]["L1"] and "збиток $1500" in msgs[-1], msgs[-1]
 open(B.TRADES, "w").write("")
 assert "Лонг L1" in b.status(); json.loads(json.dumps(st))
 f.upnl = lambda: {p["s"]: 5.0 for p in st["open"]} or {"XUSDT": 0.0}; t_ = b.status(); assert "Шорти v2" in t_ and "Відкриті позиції зараз: %+.2f$" % (5.0 * len(st["open"])) in t_ and "РАЗОМ із закритими" in t_, t_   # /status: підсумок із відкритими (15.12.2026)
@@ -692,12 +692,12 @@ g = l1sig("F0USDT", 1.0); b.on_l1([g]); assert g["skip"] == "уже в робо�
 st["open"] = [x for x in st["open"] if x["tags"] != ["LF"] or x["s"] == "F0USDT"]
 g = lfsig("L1AUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "уже в роботі", g                                                  # монету тримає L1 — LF не входить
 assert sum(1 for x in st["open"] if "L1" in x["tags"]) == 1
-# умова зупинки LF: сумарний збиток LF_KILL_USD
-f, st, b = mk(); st["lf_on"] = True
-open(B.TRADES, "w").write("".join(json.dumps({"s": "X%dUSDT" % i, "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(10)))
-b.autodisable(); assert not st["off"].get("LF") and B.LF["kill_usd"] == 800, st["off"]                                           # −$760: ще не поріг (−$800 з 18.12.2026)
-open(B.TRADES, "a").write(json.dumps({"s": "X10USDT", "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n")
-b.autodisable(); assert st["off"].get("LF"), st["off"]                                                                           # −$836: зупинка
+# умова зупинки LF (з 24.12.2026): лише просадка від піку закритих угод $1,100
+f, st, b = mk(); st["lf_on"] = True; assert B.LF["kill_usd"] == 1100 and "kill_n" not in B.LF
+open(B.TRADES, "w").write("".join(json.dumps({"s": "X%dUSDT" % i, "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(14)))
+b.autodisable(); assert not st["off"].get("LF"), st["off"]                                                                       # 14 стопів поспіль, −$1,064: середнє < 0, але межа — просадка $1,100
+open(B.TRADES, "a").write(json.dumps({"s": "X14USDT", "tags": ["LF"], "net_usd": -76.0, "net_pct": -50.6, "mode": B.MODE}) + "\n")
+b.autodisable(); assert st["off"].get("LF") and "просадка від піку $1140" in msgs[-1], (st["off"], msgs[-1])                    # −$1,140: зупинка
 f.px["KILLUSDT"] = 1.0; g = lfsig("KILLUSDT", 1.0); b.on_lf([g]); assert g["skip"] == "LF вимкнено умовою зупинки", g
 open(B.TRADES, "w").close()
 # n3_job передає сигнали LF у живий модуль разом з кроком ціни й кількості
@@ -743,8 +743,8 @@ f.px["LFZUSDT"] = 1.0; gl = lfsig("LFZUSDT", 1.0); b.on_lf([gl]); assert gl.get(
 g = pssig("LFZUSDT", 1.0); st["open"] = [x for x in st["open"] if x["s"] in ("LFZUSDT", "P0USDT")]; b.on_ps([g]); assert g["skip"] == "уже в роботі", g
 g = lfsig("P0USDT", 1.0); b.on_lf([g]); assert g["skip"] == "уже в роботі", g
 assert "Шорт PS: увімкнено, відкрито 1 з 10 по $300" in b.status() and "шорт PS P0USDT" in b.status(); rp = json.loads(b.report()["status.json"]); assert rp["ps"]["on"] and rp["ps"]["max"] == 10 and rp["ps"]["kill_usd"] == 1000, rp["ps"]
-# умова зупинки PS: сумарний збиток −$1,000 або 12 угод із середнім < 0
-f, st, b = mk(); st["ps_on"] = True
+# умова зупинки PS (з 24.12.2026): лише просадка від піку закритих угод (у тестах $1,000; у бота $1,800); «12 угод із середнім < 0» більше не вимикає
+f, st, b = mk(); st["ps_on"] = True; assert B.PSL["kill_usd"] == 1000 and "kill_n" not in B.PSL
 open(B.TRADES, "w").write("".join(json.dumps({"s": "Y%dUSDT" % i, "tags": ["PS"], "net_usd": -152.0, "net_pct": -50.6, "mode": B.MODE}) + "\n" for i in range(6)))
 b.autodisable(); assert not st["off"].get("PS"), st["off"]                                                                       # −$912: ще не поріг
 open(B.TRADES, "a").write(json.dumps({"s": "Y6USDT", "tags": ["PS"], "net_usd": -152.0, "net_pct": -50.6, "mode": B.MODE}) + "\n")
@@ -752,7 +752,11 @@ b.autodisable(); assert st["off"].get("PS") and not st["off"].get("LF"), st["off
 f.px["KILLPUSDT"] = 1.0; g = pssig("KILLPUSDT", 1.0); b.on_ps([g]); assert g["skip"] == "PS вимкнено умовою зупинки", g
 f, st, b = mk(); st["ps_on"] = True
 open(B.TRADES, "w").write("".join(json.dumps({"s": "Z%dUSDT" % i, "tags": ["PS"], "net_usd": (45.0 if i < 5 else -40.0), "net_pct": (15.0 if i < 5 else -13.3), "mode": B.MODE}) + "\n" for i in range(12)))
-b.autodisable(); assert st["off"].get("PS"), st["off"]                                                                           # 12 угод, середнє < 0 → зупинка
+b.autodisable(); assert not st["off"].get("PS"), st["off"]                                                                       # 12 угод із середнім < 0 (сума −$55): тепер НЕ зупинка
+open(B.TRADES, "w").write("".join(json.dumps({"s": "W%dUSDT" % i, "tags": ["PS"], "net_usd": v, "net_pct": v / 3, "mode": B.MODE}) + "\n" for i, v in enumerate([500] + [-152] * 6)))
+b.autodisable(); assert not st["off"].get("PS"), st["off"]                                                                       # пік +500, просадка $912
+open(B.TRADES, "a").write(json.dumps({"s": "W9USDT", "tags": ["PS"], "net_usd": -152.0, "net_pct": -50.6, "mode": B.MODE}) + "\n")
+b.autodisable(); assert st["off"].get("PS") and "просадка від піку $1064" in msgs[-1] and "разом -564$" in msgs[-1], msgs[-1]   # просадка від піку $1,064 при сумі −$564: зупинка
 open(B.TRADES, "w").close()
 # n3_job передає сигнали PS у живий модуль; папір PS іде паралельно; без /ps — лише папір
 f, st, b = mk(); st["ps_on"] = True; f.px["JPSUSDT"] = 3.0
@@ -898,7 +902,7 @@ print("шорт v2: зупинка лише за просадкою $3,000 ві�
 # типові суми PS без змінних середовища: 10 × $550, зупинка −$1,800 (рішення користувача 24.12.2026: шорти — лише PS)
 import subprocess as _sp8, sys as _sys8
 _env8 = {k: v for k, v in os.environ.items() if not k.startswith(("PS_", "L1_", "LF_"))}; _env8["BOT_STATE_DIR"] = tempfile.mkdtemp()
-_o8 = _sp8.run([_sys8.executable, "-c", "import bot as B; print(B.PSL['usd'], B.PSL['max'], B.PSL['kill_usd'], B.PSL['kill_n'], B.V2_KILL_DD)"], capture_output=True, text=True, env=_env8, cwd=os.path.dirname(os.path.abspath(__file__)))
-assert _o8.stdout.split() == ["550.0", "10", "1800.0", "12", "3000.0"], (_o8.stdout, _o8.stderr[-300:])
-print("типові суми PS (10 × $550, зупинка −$1,800): ок")
+_o8 = _sp8.run([_sys8.executable, "-c", "import bot as B; print(B.PSL['usd'], B.PSL['max'], B.PSL['kill_usd'], B.L1['kill_usd'], B.LF['kill_usd'], B.V2_KILL_DD)"], capture_output=True, text=True, env=_env8, cwd=os.path.dirname(os.path.abspath(__file__)))
+assert _o8.stdout.split() == ["550.0", "10", "1800.0", "1700.0", "1100.0", "3000.0"], (_o8.stdout, _o8.stderr[-300:])
+print("типові суми й зупинки за просадкою (PS 10 × $550 / $1,800; L1 $1,700; LF $1,100; v2 $3,000): ок")
 
