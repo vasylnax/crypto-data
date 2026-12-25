@@ -906,3 +906,50 @@ _o8 = _sp8.run([_sys8.executable, "-c", "import bot as B; print(B.PSL['usd'], B.
 assert _o8.stdout.split() == ["550.0", "10", "1800.0", "1700.0", "1100.0", "3000.0"], (_o8.stdout, _o8.stderr[-300:])
 print("типові суми й зупинки за просадкою (PS 10 × $550 / $1,800; L1 $1,700; LF $1,100; v2 $3,000): ок")
 
+
+# ---- діагностика перезапусків (25.12.2026): позначка «живий», причина завершення, рядок про попередній запуск; /update розрізняє «немає» і «немає звʼязку»
+for _p9 in (B.ALIVE, B.EXITF):
+    if os.path.exists(_p9): os.remove(_p9)
+assert B.prev_exit() == ""                                                                             # даних немає — порожньо, без помилок
+B.beat(); _a9 = json.load(open(B.ALIVE)); assert _a9["born"] == B.BORN and abs(_a9["t"] - time.time()) < 5 and set(_a9) == {"born", "t", "rss", "avail"}
+json.dump({"born": time.time() - 7200, "t": time.time() - 30, "rss": 210, "avail": 55}, open(B.ALIVE, "w"))    # убито без попередження: позначка є, причини немає
+_s9 = B.prev_exit(); assert "працював 2.0 год" in _s9 and "убито без попередження" in _s9 and "210 МБ" in _s9 and "55 МБ" in _s9, _s9
+json.dump({"born": time.time() - 3600, "t": time.time() - 5, "rss": 100, "avail": 400}, open(B.ALIVE, "w")); B.note_exit("оновлення коду (команда /update)")
+_s9 = B.prev_exit(); assert "причина — оновлення коду (команда /update)" in _s9 and "працював 1.0 год" in _s9 and not os.path.exists(B.EXITF), _s9
+open(B.EXITF, "w").write("%d стара причина" % (time.time() - 9000)); json.dump({"born": time.time() - 3600, "t": time.time() - 5, "rss": 1, "avail": 1}, open(B.ALIVE, "w"))
+_s9 = B.prev_exit(); assert "стара причина" not in _s9 and "убито без попередження" in _s9, _s9      # причина, записана до старту попереднього процесу, не його
+try:
+    _up9 = float(open("/proc/uptime").read().split()[0])
+except Exception:
+    _up9 = None
+if _up9 is not None:                                                                                   # остання позначка старша за час роботи сервера — це перезавантаження
+    json.dump({"born": time.time() - _up9 - 5000, "t": time.time() - _up9 - 1000, "rss": 1, "avail": 1}, open(B.ALIVE, "w"))
+    _s9 = B.prev_exit(); assert "сервер перезавантажився" in _s9, _s9
+open(B.ALIVE, "w").write("не json"); assert B.prev_exit() == ""                                        # зіпсований файл — порожньо, без помилок
+B.note_exit("помилка URLError: x"); assert "помилка URLError: x" in B.prev_exit() and B.prev_exit() == ""   # причина без позначки; після читання стирається
+_real_alive9 = B.ALIVE; B.ALIVE = "/nonexistent-dir-9/alive.json"; B.beat(); B.ALIVE = _real_alive9     # немає куди писати — мовчки, без винятку
+f, st, b = mk(); _r9 = json.loads(b.report()["status.json"]); assert isinstance(_r9["mem"], list) and len(_r9["mem"]) == 2 and _r9["up_h"] >= 0
+assert "нові входи вимкнено" not in b.status(); st["off"]["S1b"] = True; assert "Шорти v2 (і старі S8): нові входи вимкнено; закрито" in b.status()
+import subprocess as _sp9
+_real_run9, _real_mt9, _said9 = _sp9.run, os.path.getmtime, []
+def _boom9(cmd, **k): raise OSError("немає мережі")
+_sp9.run = _boom9; B.MODE = "live"
+assert B.git_update(_said9.append) is None and B.git_update(_said9.append, force=True) is None and not _said9      # fetch не вдався: не «оновлень немає» і не перезапуск
+f, st, b = mk(); _o9 = []; B.command("/update", st, b, _o9.append); assert len(_o9) == 1 and "Не вдалося" in _o9[0] and "/update" in _o9[0], _o9
+import types as _types9
+_sp9.run = lambda cmd, **k: _types9.SimpleNamespace(stdout="", returncode=0); os.path.getmtime = lambda p: B.BORN - 100
+_o9 = []; B.command("/update", st, b, _o9.append); assert _o9 == ["Оновлень немає."], _o9
+_sp9.run = lambda cmd, **k: _types9.SimpleNamespace(stdout="bot/bot.py\n", returncode=0)
+if os.path.exists(B.EXITF): os.remove(B.EXITF)
+try:
+    B.command("/update", st, b, _o9.append); raise AssertionError("мав бути перезапуск")
+except SystemExit:
+    pass
+assert "перезапуск" in _o9[-1] and "оновлення коду (команда /update)" in open(B.EXITF).read()            # причину записано до виходу
+os.remove(B.EXITF); _sp9.run, os.path.getmtime = _real_run9, _real_mt9; B.MODE = "dry"
+f, st, b = mk(); st["open"].append(dict(s="UPUSDT", tags=["L1"], entry=1.0, usd=100, qty=100, stop=0.66, t_open=0)); f.upnl = lambda: {"UPUSDT": 12.5, "OTHERUSDT": -5.0}
+assert json.loads(b.report()["status.json"])["upnl"] == {"UPUSDT": 12.5}                                # нереалізований результат — лише позиції бота
+def _bad9(): raise OSError("x")
+f.upnl = _bad9; assert json.loads(b.report()["status.json"])["upnl"] is None                           # біржа не відповіла — звіт усе одно складається
+f, st, b = mk(); assert json.loads(b.report()["status.json"])["upnl"] == {}
+print("діагностика перезапусків, відповіді /update, нереалізований результат у звіті: ок")

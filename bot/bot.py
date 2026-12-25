@@ -8,8 +8,8 @@
 Лонг L1 (окремо від шортів, вмикається лише командою /l1, вимикається /l1off): OI >= 40% капіталізації (до 11.12.2026 було 20%; SP2 у HYPOTHESES.md), ціна >= +86.5% від мінімуму 90 днів,
 без пампу > +89.5% за 72 год у попередні 90 днів, оцінених шорт-ліквідацій зверху більше за 0.39 від лонг-ліквідацій знизу,
 без позначки Binance Monitoring і без оголошеного делістингу (якщо делістинг оголосили під час угоди — закриття по ринку);
-вхід по ринку, стоп 30%, тейк +100% звичайною ліміткою в стакані, 30 діб. Розмір і ліміти: L1_USD (750; до 11.12.2026 було 500), L1_MAX (8), L1_LEV (2).
-Сам вимикається, якщо після L1_KILL_N (20) угод середнє < 0 або сумарний збиток досяг L1_KILL_USD ($1500).
+вхід по ринку, стоп 34% (L1_STOP; до 18.12.2026 було 30%), тейк +100% звичайною ліміткою в стакані, 30 діб. Розмір і ліміти: L1_USD (750; до 11.12.2026 було 500), L1_MAX (8), L1_LEV (2).
+Сам вимикається, якщо просадка від піку суми закритих угод L1 сягнула L1_KILL_USD ($1,700; з 24.12.2026 — лише просадка, правило «20 угод із середнім < 0» знято).
 Шорт швидкого сплеску SQ (окремий потік, щосекунди; вмикається лише командою /sqz, вимикається /sqzoff): ціна за <= 25.5 хв пройшла
 від +25% до +60% від закриття попередньої години, а OI за цей час виріс не більше ніж на 5% -> шорт по ринку, плече 1x, ізольована маржа
 1.6× позиції (ліквідація далі за стоп), стоп +150%, тейк ліміткою на +30% від бази, до 7 діб. Розмір SQ_USD ($50), не більше SQ_MAX (2) угод.
@@ -19,8 +19,12 @@
 на споті»), LF (лонг «малий OI + підвищений фандинг»). Рахуються у фоні після щогодинного скану, пишуться в paper.jsonl; команда /paper.
 Лонг LF наживо на малі гроші (з 11.12.2026, лише після /lf; вимкнути /lfoff): ті самі сигнали, що в паперового LF, $150 по ринку без плеча,
 стоп 50%, тейк +100% ліміткою, 30 діб, до 16 позицій (з 18.12.2026; спершу 6, потім 12); одна монета — одна позиція на всі стратегії.
-Шорт PS наживо (з 18.12.2026, лише після /ps; вимкнути /psoff): ті самі сигнали, що в паперового PS, $300 по ринку без плеча,
-стоп 50%, тейк 15% ліміткою, 14 діб, до 10 позицій; зупиняється сам після 12 угод із середнім < 0 або збитку $1,000.
+Зупиняється сам за просадки $1,100 від піку суми закритих угод LF (LF_KILL_USD; з 24.12.2026).
+Шорт PS наживо (з 18.12.2026, лише після /ps; вимкнути /psoff): ті самі сигнали, що в паперового PS, $550 по ринку без плеча (до 24.12.2026 — $300),
+стоп 50%, тейк 15% ліміткою, 14 діб, до 10 позицій; зупиняється сам за просадки $1,800 від піку суми закритих угод PS (PS_KILL_USD).
+Шорт v2 (S1b) з 24.12.2026 вимкнено рішенням користувача (off S1b у стані; відкриті позиції доживають); повертає лише команда /v2.
+Діагностика перезапусків (з 25.12.2026): раз на хвилину позначка «живий» (state/alive.json: час, памʼять), причина завершення (state/last_exit.txt);
+під час старту в журнал пишеться, чим закінчився попередній запуск. На торгівлю не впливає.
 Папір HL і HS (з 18.12.2026): лонг і шорт за складом власників (стрічка holdf.json), лише запис.
 """
 import base64, calendar, hashlib, hmac, json, os, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
@@ -180,6 +184,83 @@ def log(*a):
     line = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " " + " ".join(str(x) for x in a)
     RECENT.append(line[:400]); del RECENT[:-120]
     print(line, flush=True)
+
+
+ALIVE = os.path.join(SDIR, "alive.json")          # позначка «процес живий»: час останнього кола і памʼять — для розбору причин перезапуску
+EXITF = os.path.join(SDIR, "last_exit.txt")       # причина завершення, якщо процес устиг її записати
+
+
+def mem_mb():
+    """(памʼять процесу, вільна памʼять сервера) у МБ; (None, None), якщо недоступно."""
+    rss = avail = None
+    try:
+        with open("/proc/self/status") as f:
+            for ln in f:
+                if ln.startswith("VmRSS:"):
+                    rss = int(ln.split()[1]) // 1024
+        with open("/proc/meminfo") as f:
+            for ln in f:
+                if ln.startswith("MemAvailable:"):
+                    avail = int(ln.split()[1]) // 1024
+    except Exception:  # noqa: BLE001
+        pass
+    return rss, avail
+
+
+def beat():
+    """Раз на хвилину: позначка «живий». Ніколи не кидає винятків — діагностика не має права зупинити торгівлю."""
+    try:
+        rss, avail = mem_mb(); tmp = ALIVE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"born": BORN, "t": time.time(), "rss": rss, "avail": avail}, f)
+        os.replace(tmp, ALIVE)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def note_exit(why):
+    """Записати причину завершення (оновлення, сигнал зупинки, помилка) — її прочитає наступний запуск. Ніколи не кидає винятків."""
+    try:
+        with open(EXITF, "w") as f:
+            f.write("%d %s" % (time.time(), str(why)[:400]))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def prev_exit():
+    """Один рядок: чим закінчився попередній запуск; порожньо, якщо даних немає. Ніколи не кидає винятків."""
+    try:
+        try:
+            with open(ALIVE) as f:
+                a = json.load(f)
+        except Exception:  # noqa: BLE001
+            a = None
+        try:
+            with open(EXITF) as f:
+                t, why = f.read().split(" ", 1)
+            t = float(t)
+        except Exception:  # noqa: BLE001
+            t, why = 0.0, ""
+        try:
+            os.remove(EXITF)
+        except OSError:
+            pass
+        if not a:
+            return ("причина — %s (позначки «живий» ще не було)" % why) if why else ""
+        last = float(a.get("t") or 0); born = float(a.get("born") or last); gap = time.time() - last
+        head = "працював %.1f год; памʼять бота %s МБ, вільно на сервері %s МБ; остання позначка %d с тому" % ((last - born) / 3600, a.get("rss"), a.get("avail"), gap)
+        if why and t >= born:
+            return "%s; причина — %s" % (head, why)
+        try:
+            with open("/proc/uptime") as f:
+                sysup = float(f.read().split()[0])
+        except Exception:  # noqa: BLE001
+            sysup = None
+        if sysup is not None and sysup < gap:
+            return "%s; причина — сервер перезавантажився (працює %.0f хв)" % (head, sysup / 60)
+        return "%s; причина не записана — процес убито без попередження (найчастіше це брак памʼяті на сервері)" % head
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 class Publisher:
@@ -2083,7 +2164,13 @@ class Bot:
                "open": [{k: p.get(k) for k in keep if k in p} for p in st["open"]],
                "pending": [{k: p.get(k) for k in keep if k in p} for p in st["pending"]],
                "last_signals": st.get("last_sigs"), "rules": st.get("cfg") or {}, "l1": dict(L1, on=bool(st.get("l1_on")), last=st.get("last_l1")), "lf": dict(LF, on=bool(st.get("lf_on")), last=st.get("last_lf")), "ps": dict(PSL, on=bool(st.get("ps_on")), last=st.get("last_ps")),
-               "sq": dict(SQ, on=bool(st.get("sq_on")), last=st.get("sq_last")), "watch": st.get("watch"), "paper": (st.get("paper") or {}).get("items"), "log": RECENT[-100:]}
+               "sq": dict(SQ, on=bool(st.get("sq_on")), last=st.get("sq_last")), "watch": st.get("watch"), "paper": (st.get("paper") or {}).get("items"), "log": RECENT[-100:],
+               "mem": list(mem_mb()), "up_h": round((time.time() - BORN) / 3600, 2)}
+        try:                                                                     # нереалізований результат позицій бота за даними біржі (для оглядів; раніше оцінювався за сторонніми цінами)
+            up = self.b.upnl() if hasattr(self.b, "upnl") else {}
+            rep["upnl"] = {p["s"]: round(float(up[p["s"]]), 2) for p in st["open"] if p["s"] in up}
+        except Exception:  # noqa: BLE001
+            rep["upnl"] = None
         try:
             trades = open(TRADES).read()
         except Exception:  # noqa: BLE001
@@ -2126,7 +2213,7 @@ class Bot:
         except Exception as e:  # noqa: BLE001
             log("status: нереалізований результат недоступний:", repr(e)[:120])
         v2 = [x for x in rows if not any(t in x["tags"] for t in ("L1", "LF", "SQ", "PS"))]
-        lines.append("Шорти v2 (і старі S8): закрито %d, у плюсі %d, разом %+.2f$" % (len(v2), sum(1 for x in v2 if x["net_usd"] > 0), sum(x["net_usd"] for x in v2)))
+        lines.append("Шорти v2 (і старі S8): %sзакрито %d, у плюсі %d, разом %+.2f$" % ("нові входи вимкнено; " if st["off"].get("S1b") else "", len(v2), sum(1 for x in v2 if x["net_usd"] > 0), sum(x["net_usd"] for x in v2)))
         l1 = [x for x in rows if "L1" in x["tags"]]
         lines.append("Лонг L1: %s, відкрито %d з %d по $%.0f, закрито %d, разом %+.2f$" % ("вимкнено умовою зупинки" if st["off"].get("L1") else "увімкнено" if st.get("l1_on") else "вимкнено (/l1 — увімкнути)",
                      sum(1 for p in st["open"] if "L1" in (p.get("tags") or [])), L1["max"], L1["usd"], len(l1), sum(x["net_usd"] for x in l1)))
@@ -2294,7 +2381,7 @@ def git_update(tg, force=False):
         subprocess.run(["git", "-C", REPO, "fetch", "-q", "origin", "main"], timeout=60, check=True)
         diff = subprocess.run(["git", "-C", REPO, "diff", "--name-only", "HEAD", "origin/main", "--", "bot/", "agent/", "collector/"], capture_output=True, text=True, timeout=30).stdout.strip()   # агент і записувач оновлюються разом із ботом
     except Exception:  # noqa: BLE001
-        return False
+        return None                                                  # не вдалося звʼязатися з репозиторієм: це не «оновлень немає»
     try:
         stale = os.path.getmtime(os.path.abspath(__file__)) > BORN
     except OSError:
@@ -2305,6 +2392,7 @@ def git_update(tg, force=False):
         return True
     if diff:
         subprocess.run(["git", "-C", REPO, "merge", "-q", "--ff-only", "origin/main"], timeout=60)
+    note_exit("оновлення коду (%s)" % ("команда /update" if force else "автоматично, режим %s" % MODE))
     tg("♻️ Бот оновлено, перезапуск"); sys.exit(0)
 
 
@@ -2361,6 +2449,15 @@ def main():
     if MODE not in ("dry", "testnet", "live"):
         raise SystemExit("MODE має бути dry, testnet або live")
     os.makedirs(SDIR, exist_ok=True)
+    pe = prev_exit(); beat()                                          # діагностика перезапусків: чим закінчився попередній запуск; позначка «живий»
+    try:
+        import signal
+
+        def _term(signum, frame):                                     # systemd зупиняє чи перезапускає службу або сервер вимикається
+            note_exit("сигнал зупинки від системи (SIGTERM: перезапуск служби або вимкнення сервера)"); os._exit(0)
+        signal.signal(signal.SIGTERM, _term)
+    except Exception:  # noqa: BLE001
+        pass
     try:
         st = json.load(open(STATE))
     except Exception:  # noqa: BLE001
@@ -2378,10 +2475,14 @@ def main():
     bot = Bot(data_api, broker, st, send)
     broker.check()
     send("▶️ Бот запущено. " + bot.status())
+    if pe:
+        log("попередній запуск:", pe)                                 # лише в журнал (status.json), без повідомлення в Telegram
     threading.Thread(target=SpikeWatch(Api(LIVE_URL), bot).run, daemon=True, name="sq").start()   # шорт сплесків: стежить завжди, торгує лише після /sqz
-    t_upd, told = 0, False
+    t_upd, told, t_beat = 0, False, 0.0
     while True:
         try:
+            if time.time() - t_beat > 60:
+                t_beat = time.time(); beat()
             for c in poll():
                 bot.lock.acquire()
                 try:
@@ -2499,8 +2600,14 @@ def command(c, st, bot, send):
         if cur.get("s") and cur.get("oi") and cur["s"] not in MHIST_T:                     # схожі моменти цієї монети — у фоні, окремим повідомленням
             MHIST_T[cur["s"]] = threading.Thread(target=analog_job, args=(cur["s"], cur, send), daemon=True, name="analog"); MHIST_T[cur["s"]].start()
     elif c == "/update":
-        git_update(send, force=True); send("Оновлень немає.")
+        r = git_update(send, force=True)                             # якщо оновлення є — процес завершується всередині й сюди не доходить
+        send("Оновлень немає." if r is False else "Не вдалося звʼязатися з GitHub. Спробуй /update ще раз за хвилину.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException as e:  # noqa: BLE001 — причина для наступного запуску; сам виняток іде далі, як і раніше
+        note_exit("помилка %s: %s" % (type(e).__name__, str(e)[:300])); raise
