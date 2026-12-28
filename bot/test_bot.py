@@ -302,11 +302,13 @@ class PgApi:                                                                   #
 pg = PgApi(); f24 = B.fund24(pg, H0); assert len(f24) == 700 and all(abs(v - 0.03) < 1e-9 for v in f24.values()) and pg.n == 3, (len(f24), pg.n)
 B.HOLDF.update(chk=0); dd = B.holders(fetch=lambda: {"t": B.now() // 1000, "g": {"AUSDT": [0.1, 0.2, 0.3, 50]}, "dw": {}}); assert dd["g"]["AUSDT"][0] == 0.1 and B.holders()["dw"] == {}
 B.HOLDF.update(t=B.now() - 80 * 3600_000); assert B.holders() is None; B.HOLDF.update(chk=B.now(), d=None)                        # стрічка старша за 3 доби — правила мовчать
-assert B.PAPER_RULES["HL"]["side"] == 1 and B.PAPER_RULES["HL"]["hold"] == 336 and B.PAPER_RULES["HS"]["side"] == -1 and not B.PAPER_RULES["HS"]["tp"] and {"HL", "HS"} <= set(B.N3_RULES) & set(B.N3_NAMES)
+assert B.PAPER_RULES["HL"]["side"] == 1 and B.PAPER_RULES["HL"]["hold"] == 336 and B.PAPER_RULES["HS"]["side"] == -1 and B.PAPER_RULES["HS"]["tp"] == 0.30 and {"HL", "HS"} <= set(B.N3_RULES) & set(B.N3_NAMES)
 it = dict(rule="HL", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
 r = B.paper_step(it, mkc([(1.5, 0.9, 1.2), (2.01, 1.1, 1.9)]), B.now()); assert r and r["reason"] == "тейк" and abs(r["pnl_pct"] - 99.75) < 1e-6, r
 it = dict(rule="HS", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
-r = B.paper_step(it, mkc([(1.1, 0.3, 0.4)]), B.now()); assert r is None and it["state"] == "open", r                                                  # у HS тейка немає: −70% за годину позицію не закриває
+r = B.paper_step(it, mkc([(1.1, 0.75, 0.8)]), B.now()); assert r is None and it["state"] == "open", r                                                 # −25% — ще не тейк (у HS тейк 30% з 29.12.2026)
+r = B.paper_step(it, mkc([(1.1, 0.69, 0.7)]), B.now()); assert r and r["reason"] == "тейк" and abs(r["pnl_pct"] - 29.75) < 1e-6, r
+it = dict(rule="HS", s="X", state="open", entry=1.0, t_open=T, t_sig=T, t_last=T, peak=1.0)
 r = B.paper_step(it, mkc([(1.51, 0.3, 0.4)]), B.now()); assert r and r["reason"] == "стоп" and abs(r["pnl_pct"] + 50.55) < 1e-6, r
 mh = B.n3_h_text([{"rule": "HL", "s": "HLAUSDT", "entry": 0.5, "sig": {"fsum24": 0.045, "top1": 0.15}}, {"rule": "HS", "s": "HSAUSDT", "entry": 2.0, "sig": {"toppos": 2.5, "d_whale": 0.02}}, {"rule": "PS", "s": "ZUSDT", "entry": 1}])
 assert len(mh) == 2 and "лонг HLAUSDT по 0.5" in mh[0] and "+0.045%" in mh[0] and "15.0%" in mh[0] and "шорт HSAUSDT по 2.0" in mh[1] and "2.50" in mh[1] and "+2.0% емісії" in mh[1] and "без тейка" in mh[1], mh
