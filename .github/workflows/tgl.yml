@@ -1,0 +1,24 @@
+name: tgl
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: tgl
+jobs:
+  tgl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: collect
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: python3 tgl_collect.py
+      - name: publish
+        run: |
+          test -s /tmp/tgl/msgs.json.gz || exit 0
+          cd /tmp/tgl && git init -q && git checkout -q -b bt-tgl
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -q -m "tgl $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" bt-tgl
