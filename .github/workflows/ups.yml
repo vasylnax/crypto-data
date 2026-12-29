@@ -1,6 +1,13 @@
 name: ups
 on:
   workflow_dispatch:
+    inputs:
+      events:
+        description: "файл подій"
+        default: "research/ups_events.json"
+      branch:
+        description: "гілка результату"
+        default: "bt-ups"
 permissions:
   contents: write
 concurrency:
@@ -14,11 +21,14 @@ jobs:
       - name: collect
         env:
           PYTHONUNBUFFERED: "1"
+          UPS_EVENTS: ${{ inputs.events }}
         run: python3 ups_collect.py
       - name: publish
+        env:
+          BR: ${{ inputs.branch }}
         run: |
           test -s /tmp/ups/sec.json.gz || exit 0
-          cd /tmp/ups && git init -q && git checkout -q -b bt-ups
+          cd /tmp/ups && git init -q && git checkout -q -b "$BR"
           git config user.name "github-actions" && git config user.email "actions@github.com"
           git add -A && git commit -q -m "ups $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" bt-ups
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "$BR"

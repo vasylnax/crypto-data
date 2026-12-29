@@ -33,10 +33,14 @@ def fetch(sym, day):
 
 
 def one(e):
-    T = e["T"]; lo, hi = T - PRE_MS, T + POST_MS; B = {}; n = 0
+    T = e["T"]; lo, hi = T - PRE_MS, T + POST_MS; B = {}; n = 0; used = None
     days = sorted({datetime.fromtimestamp(x / 1000, timezone.utc).strftime("%Y-%m-%d") for x in (lo, hi)})
     for d in days:
-        fn = fetch(e["s"], d)
+        fn = None
+        for sym in ([used] if used else [e["s"]] + e.get("alt", [])):
+            fn = fetch(sym, d)
+            if fn:
+                used = sym; break
         if not fn:
             continue
         try:
@@ -61,16 +65,16 @@ def one(e):
         finally:
             os.unlink(fn)
     ks = sorted(B)
-    return dict(e, n=n, i=ks, p=[B[k][0] for k in ks], h=[B[k][1] for k in ks], l=[B[k][2] for k in ks], q=[round(B[k][3], 1) for k in ks])
+    return dict(e, sym=used, n=n, i=ks, p=[B[k][0] for k in ks], h=[B[k][1] for k in ks], l=[B[k][2] for k in ks], q=[round(B[k][3], 1) for k in ks])
 
 
 def main():
-    ev = json.load(open("research/ups_events.json")); t0 = time.time(); res = []
+    ev = json.load(open(os.environ.get("UPS_EVENTS", "research/ups_events.json"))); t0 = time.time(); res = []
     with ThreadPoolExecutor(6) as ex:
         for j, r in enumerate(ex.map(one, ev)):
             res.append(r)
             if j % 20 == 0:
-                print(j, r["k"], r["s"], r["n"], "%d с" % (time.time() - t0), flush=True)
+                print(j, r["k"], r.get("sym") or r["s"], r["n"], "%d с" % (time.time() - t0), flush=True)
     ok = sum(1 for r in res if r["n"] > 0); print("подій %d, з угодами %d, %d с" % (len(res), ok, time.time() - t0))
     if ok:
         json.dump({"pre_ms": PRE_MS, "post_ms": POST_MS, "step": STEP, "ev": res}, gzip.open(OUT + "/sec.json.gz", "wt"))
