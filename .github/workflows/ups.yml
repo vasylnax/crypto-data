@@ -1,0 +1,24 @@
+name: ups
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ups
+jobs:
+  ups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: collect
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: python3 ups_collect.py
+      - name: publish
+        run: |
+          test -s /tmp/ups/sec.json.gz || exit 0
+          cd /tmp/ups && git init -q && git checkout -q -b bt-ups
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -q -m "ups $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" bt-ups
