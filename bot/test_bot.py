@@ -1,6 +1,7 @@
 """Перевірка логіки бота на підставному брокері (без біржі): python3 bot/test_bot.py"""
 import os, tempfile, json, time
 os.environ["BOT_STATE_DIR"] = tempfile.mkdtemp(); os.environ["CAPITAL"] = "200"; os.environ["MAX_POS"] = "4"; os.environ["DAILY_LOSS"] = "6"; os.environ["L1_USD"] = "500"   # тести L1 написані під $500; у бота за замовчуванням $750
+os.environ["LF_USD"] = "150"; os.environ["L1_KILL_USD"] = "1700"; os.environ["LF_KILL_USD"] = "1100"; os.environ["DAILY_LOSS_X"] = "1"   # тести LF і зупинок написані під суми до 29.12.2026 ($150; $1,700 / $1,100); типові значення перевіряються окремо внизу
 os.environ["PS_USD"] = "300"; os.environ["PS_KILL_USD"] = "1000"   # тести PS написані під $300 і зупинку −$1,000; у бота за замовчуванням із 24.12.2026 — $550 і −$1,800
 import bot as B
 B.upbit_get = lambda path, base=None: None            # тести в мережу не ходять
@@ -901,12 +902,12 @@ f, st, b = mk(); open(B.TRADES, "w").write(""); out7 = []; B.command("/v2", st, 
 open(B.TRADES, "w").write("")
 print("шорт v2: зупинка лише за просадкою $3,000 від піку, /v2 повертає: ок")
 
-# типові суми PS без змінних середовища: 10 × $550, зупинка −$1,800 (рішення користувача 24.12.2026: шорти — лише PS)
+# типові суми без змінних середовища (рішення користувача 29.12.2026 «X2» під рахунок ≈ $26k): L1 8 × $1,500, LF 16 × $300, PS 10 × $1,100; зупинки $3,400 / $2,200 / $3,600; денний ліміт збитку ×2
 import subprocess as _sp8, sys as _sys8
-_env8 = {k: v for k, v in os.environ.items() if not k.startswith(("PS_", "L1_", "LF_"))}; _env8["BOT_STATE_DIR"] = tempfile.mkdtemp()
-_o8 = _sp8.run([_sys8.executable, "-c", "import bot as B; print(B.PSL['usd'], B.PSL['max'], B.PSL['kill_usd'], B.L1['kill_usd'], B.LF['kill_usd'], B.V2_KILL_DD)"], capture_output=True, text=True, env=_env8, cwd=os.path.dirname(os.path.abspath(__file__)))
-assert _o8.stdout.split() == ["550.0", "10", "1800.0", "1700.0", "1100.0", "3000.0"], (_o8.stdout, _o8.stderr[-300:])
-print("типові суми й зупинки за просадкою (PS 10 × $550 / $1,800; L1 $1,700; LF $1,100; v2 $3,000): ок")
+_env8 = {k: v for k, v in os.environ.items() if not k.startswith(("PS_", "L1_", "LF_", "DAILY_LOSS_X"))}; _env8["BOT_STATE_DIR"] = tempfile.mkdtemp()
+_o8 = _sp8.run([_sys8.executable, "-c", "import bot as B; print(B.PSL['usd'], B.PSL['max'], B.PSL['kill_usd'], B.L1['kill_usd'], B.LF['kill_usd'], B.V2_KILL_DD, B.L1['usd'], B.L1['max'], B.LF['usd'], B.LF['max'], B.DAILY_LOSS)"], capture_output=True, text=True, env=_env8, cwd=os.path.dirname(os.path.abspath(__file__)))
+assert _o8.stdout.split() == ["1100.0", "10", "3600.0", "3400.0", "2200.0", "3000.0", "1500.0", "8", "300.0", "16", "12.0"], (_o8.stdout, _o8.stderr[-300:])
+print("типові суми й зупинки за просадкою з 29.12.2026 (L1 8 × $1,500 / $3,400; LF 16 × $300 / $2,200; PS 10 × $1,100 / $3,600; v2 $3,000; денний ліміт ×2): ок")
 
 
 # ---- діагностика перезапусків (25.12.2026): позначка «живий», причина завершення, рядок про попередній запуск; /update розрізняє «немає» і «немає звʼязку»
