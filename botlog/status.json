@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30T06:06:05Z",
+ "updated": "2026-12-30T06:50:45Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -12,10 +12,10 @@
  "exclude": [],
  "paused": false,
  "day": "2026-12-30",
- "day_pnl": 0.0,
+ "day_pnl": -10.3893,
  "balance": [
-  26068.11530253,
-  14270.2071484
+  26077.17429593,
+  14335.48773736
  ],
  "regime": {
   "btc_up": false,
@@ -631,30 +631,6 @@
     "pumps": 4,
     "oiusd": 2369143,
     "cap": 29935399
-   }
-  },
-  {
-   "s": "DIAUSDT",
-   "side": "S",
-   "tags": [
-    "SQ"
-   ],
-   "entry": 0.1832,
-   "stop": 0.458,
-   "tp": 0.1319,
-   "tp_px": 0.13195,
-   "qty": 292.0,
-   "usd": 53.49,
-   "t_sig": 1798008616748,
-   "t_open": 1798008622420,
-   "hold_h": 168.0,
-   "protected": true,
-   "sig": {
-    "px": 0.1707,
-    "p0": 0.1015,
-    "lvl": 1.682,
-    "dur": 0.13,
-    "oi_sq": 0.0004035663947814516
    }
   },
   {
@@ -3317,49 +3293,49 @@
   "2026-12-30 05:05:28 N3: сигналів 12, нових паперових 1",
   "2026-12-30 06:01:26 скан: 1 сигналів {'btc_up': False, 'breadth': 0.005, 'shorts_on': True, 'universe': 205}",
   "2026-12-30 06:05:50 TG: 📝 Папір WS2 (без грошей):\nCR шорт «натовп у лонгах»: відкрито 2 (зараз у середньому +8.7%); закрито 2, у середньому -50.5% на угоду, плюсових 0\nPS шорт «серійний памп, який продають на споті»: відкрито 12 (зараз у середньому -0.0%); закрито 5, у середньому +6.8% на угоду, плюсових 4\nLF лонг «малий OI + підвищений фандинг»: відкрито 55 (зараз у середньому -3.0%); закрито 1, ",
-  "2026-12-30 06:05:50 N3: сигналів 13, нових паперових 1"
+  "2026-12-30 06:05:50 N3: сигналів 13, нових паперових 1",
+  "2026-12-30 06:50:42 TG: ⚪ шорт сплеску DIAUSDT закрито: -10.39$ (-19.4%), час. За добу -10.39$"
  ],
  "mem": [
-  103,
-  174
+  56,
+  226
  ],
- "up_h": 17.81,
+ "up_h": 18.55,
  "upnl": {
-  "ELSAUSDT": -43.02,
-  "STARUSDT": -21.98,
-  "ACEUSDT": -116.22,
-  "TRUSTUSDT": -50.72,
-  "SQDUSDT": -42.46,
-  "BSBUSDT": -10.94,
-  "AVAAIUSDT": -26.01,
-  "HUSDT": -9.41,
-  "USUSDT": -4.79,
-  "CHILLGUYUSDT": -5.92,
-  "ALPINEUSDT": -8.86,
-  "TRUTHUSDT": -64.49,
-  "CLANKERUSDT": 6.77,
-  "SAPIENUSDT": -163.01,
-  "AIAUSDT": 59.38,
-  "BROCCOLIF3BUSDT": -11.23,
-  "FHEUSDT": 5.31,
-  "哈基米USDT": -0.24,
-  "AIOTUSDT": -33.68,
-  "BEATUSDT": 28.15,
-  "DRIFTUSDT": -7.11,
-  "NAORISUSDT": 2.18,
-  "PARTIUSDT": 12.31,
-  "SSVUSDT": 17.07,
-  "DIAUSDT": 9.84,
-  "JOEUSDT": -0.64,
-  "MMTUSDT": 1.11,
-  "SHELLUSDT": -17.08,
-  "LISTAUSDT": 57.66,
-  "BMTUSDT": 12.68,
-  "NIGHTUSDT": -65.32,
+  "ELSAUSDT": -45.8,
+  "STARUSDT": -22.7,
+  "ACEUSDT": -118.2,
+  "TRUSTUSDT": -53.13,
+  "SQDUSDT": -42.66,
+  "BSBUSDT": -10.78,
+  "AVAAIUSDT": -26.37,
+  "HUSDT": -9.52,
+  "USUSDT": -4.5,
+  "CHILLGUYUSDT": 0.73,
+  "ALPINEUSDT": -9.04,
+  "TRUTHUSDT": -64.57,
+  "CLANKERUSDT": 6.43,
+  "SAPIENUSDT": -164.64,
+  "AIAUSDT": 66.74,
+  "BROCCOLIF3BUSDT": -10.77,
+  "FHEUSDT": 15.9,
+  "哈基米USDT": 0.21,
+  "AIOTUSDT": -29.58,
+  "BEATUSDT": 30.29,
+  "DRIFTUSDT": -7.2,
+  "NAORISUSDT": 2.37,
+  "PARTIUSDT": 13.79,
+  "SSVUSDT": 18.25,
+  "JOEUSDT": 1.12,
+  "MMTUSDT": 0.58,
+  "SHELLUSDT": -22.22,
+  "LISTAUSDT": 59.1,
+  "BMTUSDT": 15.15,
+  "NIGHTUSDT": -66.87,
   "ORCAUSDT": -13.7,
-  "龙虾USDT": -24.86,
-  "KOMAUSDT": -38.06,
-  "MAGMAUSDT": -30.03,
-  "SANDUSDT": -18.1
+  "龙虾USDT": -27.02,
+  "KOMAUSDT": -56.68,
+  "MAGMAUSDT": -36.06,
+  "SANDUSDT": -12.22
  }
 }
