@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30T20:10:34Z",
+ "updated": "2026-12-30T21:01:56Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -15,13 +15,13 @@
  "day_pnl": -156.4255,
  "balance": [
   25930.10421488,
-  14375.65361505
+  14362.90264094
  ],
  "regime": {
   "btc_up": false,
-  "breadth": 0.015,
+  "breadth": 0.01,
   "shorts_on": true,
-  "universe": 203
+  "universe": 206
  },
  "off": {
   "S1b": true
@@ -865,59 +865,40 @@
  "pending": [],
  "last_signals": [
   {
-   "s": "MAGMAUSDT",
-   "tags": [
-    "S5"
-   ],
-   "px": 4.14154,
-   "f": 0.8696,
-   "fint": 4,
-   "r24": 0.321,
-   "r168": 18.939,
-   "oi24": -0.202,
-   "oi6": -0.146,
-   "oiusd": 89240975,
-   "imb2": 0.64,
-   "a5v": 0.0001,
-   "b5v": 0.0001,
-   "taken": null,
-   "skip": "перерва після угоди"
-  },
-  {
    "s": "BANANAUSDT",
    "tags": [
     "S5"
    ],
-   "px": 4.506,
+   "px": 4.522,
    "f": -0.002,
    "fint": 4,
-   "r24": 0.229,
-   "r168": 0.813,
-   "oi24": -0.023,
-   "oi6": -0.112,
-   "oiusd": 6799031,
-   "imb2": 0.51,
+   "r24": 0.219,
+   "r168": 0.829,
+   "oi24": -0.035,
+   "oi6": -0.119,
+   "oiusd": 6849022,
+   "imb2": 0.41,
    "a5v": 0.0004,
-   "b5v": 0.0009,
+   "b5v": 0.001,
    "taken": null,
    "skip": "сетап не в правилах v2"
   },
   {
-   "s": "ACUUSDT",
+   "s": "STRKUSDT",
    "tags": [
-    "S5"
+    "S8"
    ],
-   "px": 0.10812,
-   "f": 0.0124,
+   "px": 0.07424,
+   "f": 0.005,
    "fint": 4,
-   "r24": 0.416,
-   "r168": 0.313,
-   "oi24": 0.835,
-   "oi6": -0.107,
-   "oiusd": 4252107,
-   "imb2": 0.57,
-   "a5v": 0.0008,
-   "b5v": 0.0014,
+   "r24": 0.279,
+   "r168": 0.344,
+   "oi24": 0.048,
+   "oi6": -0.03,
+   "oiusd": 51634729,
+   "imb2": 0.78,
+   "a5v": 0.0052,
+   "b5v": 0.0061,
    "taken": null,
    "skip": "сетап не в правилах v2"
   },
@@ -926,17 +907,17 @@
    "tags": [
     "S1b"
    ],
-   "px": 0.09893,
+   "px": 0.09921,
    "f": -0.0939,
    "fint": 4,
-   "r24": 0.111,
-   "r168": 0.128,
-   "oi24": 0.291,
-   "oi6": -0.12,
-   "oiusd": 2507717,
-   "imb2": 0.69,
-   "a5v": 0.0074,
-   "b5v": 0.0118,
+   "r24": 0.112,
+   "r168": 0.131,
+   "oi24": 0.304,
+   "oi6": -0.123,
+   "oiusd": 2511331,
+   "imb2": 0.85,
+   "a5v": 0.0071,
+   "b5v": 0.0107,
    "taken": null,
    "skip": "сетап вимкнено"
   }
@@ -1174,14 +1155,14 @@
   {
    "s": "SKYAIUSDT",
    "kind": "B",
-   "a5v": 0.0008,
-   "b5v": 0.0016,
+   "a5v": 0.0009,
+   "b5v": 0.0008,
    "serial": 9,
    "delist": false,
-   "hi72": 0.10278,
-   "px": 0.01736,
+   "hi72": 0.10259,
+   "px": 0.01807,
    "oi72": 1.22,
-   "from_lo": 0.11,
+   "from_lo": 0.16,
    "rng3": 5.57,
    "nospot": true,
    "f": 0.005
@@ -3127,7 +3108,7 @@
    "rule": "SB",
    "s": "SKYAIUSDT",
    "t_sig": 1798585301311,
-   "t_last": 1798660799999,
+   "t_last": 1798664399999,
    "state": "wait",
    "level": 0.1210788,
    "px_sig": 0.02294,
@@ -3142,13 +3123,13 @@
     "b5v": 0.0013,
     "serial": 8
    },
-   "last_px": 0.01735
+   "last_px": 0.01809
   },
   {
    "rule": "SB",
    "s": "BTWUSDT",
    "t_sig": 1798606902322,
-   "t_last": 1798660799999,
+   "t_last": 1798664399999,
    "state": "wait",
    "level": 0.748713,
    "px_sig": 0.4356,
@@ -3163,7 +3144,7 @@
     "b5v": 0.0021,
     "serial": 21
    },
-   "last_px": 0.3646
+   "last_px": 0.3721
   },
   {
    "rule": "TA",
@@ -3370,46 +3351,47 @@
   "2026-12-30 19:05:36 N3: сигналів 13, нових паперових 0",
   "2026-12-30 20:01:33 скан: 4 сигналів {'btc_up': False, 'breadth': 0.015, 'shorts_on': True, 'universe': 203}",
   "2026-12-30 20:05:31 N3: сигналів 14, нових паперових 0",
-  "2026-12-30 20:10:27 TG: ⚪ лонг LF TRUTHUSDT закрито: -80.27$ (-53.2%), стоп/тейк. За добу -156.43$"
+  "2026-12-30 20:10:27 TG: ⚪ лонг LF TRUTHUSDT закрито: -80.27$ (-53.2%), стоп/тейк. За добу -156.43$",
+  "2026-12-30 21:01:44 скан: 3 сигналів {'btc_up': False, 'breadth': 0.01, 'shorts_on': True, 'universe': 206}"
  ],
  "mem": [
   100,
-  174
+  176
  ],
- "up_h": 31.88,
+ "up_h": 32.74,
  "upnl": {
-  "ELSAUSDT": -66.22,
-  "STARUSDT": -40.41,
-  "ACEUSDT": -119.52,
-  "TRUSTUSDT": -109.18,
-  "SQDUSDT": -45.57,
-  "BSBUSDT": -11.48,
-  "AVAAIUSDT": -25.7,
-  "HUSDT": -18.56,
-  "USUSDT": -9.55,
-  "CHILLGUYUSDT": 6.81,
-  "ALPINEUSDT": -9.52,
-  "CLANKERUSDT": 2.32,
-  "SAPIENUSDT": -157.78,
-  "AIAUSDT": 52.28,
-  "BROCCOLIF3BUSDT": -8.57,
-  "FHEUSDT": -1.97,
-  "哈基米USDT": 5.53,
-  "AIOTUSDT": -33.52,
-  "BEATUSDT": 47.54,
-  "DRIFTUSDT": -9.22,
-  "NAORISUSDT": 7.97,
-  "PARTIUSDT": 10.47,
-  "SSVUSDT": 19.65,
-  "JOEUSDT": 19.37,
-  "MMTUSDT": 8.48,
-  "SHELLUSDT": -11.71,
-  "LISTAUSDT": 66.81,
-  "BMTUSDT": 33.48,
-  "NIGHTUSDT": -46.94,
-  "ORCAUSDT": -14.51,
-  "龙虾USDT": -43.69,
-  "KOMAUSDT": -72.68,
-  "SANDUSDT": -20.2
+  "ELSAUSDT": -67.19,
+  "STARUSDT": -39.35,
+  "ACEUSDT": -120.02,
+  "TRUSTUSDT": -109.16,
+  "SQDUSDT": -44.53,
+  "BSBUSDT": -11.82,
+  "AVAAIUSDT": -25.01,
+  "HUSDT": -18.54,
+  "USUSDT": -10.71,
+  "CHILLGUYUSDT": 6.02,
+  "ALPINEUSDT": -10.19,
+  "CLANKERUSDT": 1.07,
+  "SAPIENUSDT": -162.93,
+  "AIAUSDT": 47.67,
+  "BROCCOLIF3BUSDT": -9.22,
+  "FHEUSDT": 0.07,
+  "哈基米USDT": 4.66,
+  "AIOTUSDT": -34.03,
+  "BEATUSDT": 54.19,
+  "DRIFTUSDT": -9.66,
+  "NAORISUSDT": 5.89,
+  "PARTIUSDT": 9.63,
+  "SSVUSDT": 19.51,
+  "JOEUSDT": 20.48,
+  "MMTUSDT": 2.8,
+  "SHELLUSDT": -13.78,
+  "LISTAUSDT": 67.83,
+  "BMTUSDT": 28.53,
+  "NIGHTUSDT": -45.82,
+  "ORCAUSDT": -12.67,
+  "龙虾USDT": -48.85,
+  "KOMAUSDT": -74.79,
+  "SANDUSDT": -15.22
  }
 }
