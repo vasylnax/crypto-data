@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-02T15:05:18Z",
+ "updated": "2027-01-02T16:01:52Z",
  "mode": "live",
  "capital": 8000.0,
  "trade_usd": 1000.0,
@@ -14,14 +14,14 @@
  "day": "2027-01-02",
  "day_pnl": 570.3748,
  "balance": [
-  26586.52942548,
-  15480.56333864
+  26587.07098385,
+  15441.52868947
  ],
  "regime": {
   "btc_up": false,
   "breadth": 0.0,
   "shorts_on": true,
-  "universe": 210
+  "universe": 212
  },
  "off": {
   "S1b": true
@@ -816,27 +816,7 @@
   }
  ],
  "pending": [],
- "last_signals": [
-  {
-   "s": "PRLUSDT",
-   "tags": [
-    "S1b"
-   ],
-   "px": 0.07082,
-   "f": -0.0754,
-   "fint": 4,
-   "r24": 0.108,
-   "r168": 0.238,
-   "oi24": 0.475,
-   "oi6": -0.031,
-   "oiusd": 4067463,
-   "imb2": 0.42,
-   "a5v": 0.0008,
-   "b5v": 0.0017,
-   "taken": null,
-   "skip": "сетап вимкнено"
-  }
- ],
+ "last_signals": [],
  "rules": {
   "setups": [
    "S1b"
@@ -862,33 +842,33 @@
   "last": [
    {
     "s": "BANANAUSDT",
-    "px": 5.425,
-    "om": 0.418,
-    "lo90r": 1.73,
+    "px": 5.525,
+    "om": 0.437,
+    "lo90r": 1.781,
     "mp": 0.166,
     "liq": 99,
-    "imb2": 2.88,
-    "dep2oi": 0.0348,
-    "d180": -0.264,
-    "d365": -0.373,
-    "btc24": -0.0486,
-    "crowd": 1.073,
-    "taken": true,
-    "skip": null
+    "imb2": 0.85,
+    "dep2oi": 0.0286,
+    "d180": -0.251,
+    "d365": -0.361,
+    "btc24": -0.0434,
+    "crowd": 0.978,
+    "taken": null,
+    "skip": "максимум лонгів L1"
    },
    {
     "s": "KOMAUSDT",
-    "px": 0.016117,
-    "om": 0.92,
-    "lo90r": 1.793,
+    "px": 0.015817,
+    "om": 0.928,
+    "lo90r": 1.741,
     "mp": 0.583,
-    "liq": 2.03,
-    "imb2": 1.14,
-    "dep2oi": 0.0155,
-    "d180": -0.52,
-    "d365": -0.52,
-    "btc24": -0.0486,
-    "crowd": 2.141,
+    "liq": 0.91,
+    "imb2": 0.61,
+    "dep2oi": 0.0144,
+    "d180": -0.529,
+    "d365": -0.529,
+    "btc24": -0.0434,
+    "crowd": 2.101,
     "taken": null,
     "skip": "максимум лонгів L1"
    }
@@ -908,9 +888,9 @@
   "last": [
    {
     "s": "AIOTUSDT",
-    "px": 0.05382,
-    "oiusd": 3425254,
-    "cap": 30098835,
+    "px": 0.05343,
+    "oiusd": 3395243,
+    "cap": 29880727,
     "fsum7": 0.719,
     "dil90": 0.0647,
     "taken": null,
@@ -918,29 +898,19 @@
    },
    {
     "s": "ESPORTSUSDT",
-    "px": 0.006626,
-    "oiusd": 3436462,
-    "cap": 5963333,
+    "px": 0.006615,
+    "oiusd": 3424042,
+    "cap": 5953433,
     "fsum7": 0.654,
     "dil90": 0.0,
     "taken": null,
     "skip": "максимум лонгів LF"
    },
    {
-    "s": "PLAYUSDT",
-    "px": 0.007688,
-    "oiusd": 2340438,
-    "cap": 9592038,
-    "fsum7": 1.969,
-    "dil90": 0.0,
-    "taken": null,
-    "skip": "максимум лонгів LF"
-   },
-   {
     "s": "BEATUSDT",
-    "px": 0.04602,
-    "oiusd": 3149897,
-    "cap": 17664777,
+    "px": 0.04614,
+    "oiusd": 3145810,
+    "cap": 17710839,
     "fsum7": 0.47,
     "dil90": 0.0873,
     "taken": null,
@@ -948,9 +918,9 @@
    },
    {
     "s": "IRYSUSDT",
-    "px": 0.01183,
-    "oiusd": 2238957,
-    "cap": 30365400,
+    "px": 0.0117,
+    "oiusd": 2217698,
+    "cap": 30031714,
     "fsum7": 0.632,
     "dil90": 0.0,
     "taken": null,
@@ -958,9 +928,9 @@
    },
    {
     "s": "USUSDT",
-    "px": 0.002481,
-    "oiusd": 3156441,
-    "cap": 9534977,
+    "px": 0.002528,
+    "oiusd": 3186002,
+    "cap": 9715607,
     "fsum7": 0.966,
     "dil90": 0.0,
     "taken": null,
@@ -968,9 +938,9 @@
    },
    {
     "s": "ACUUSDT",
-    "px": 0.10547,
-    "oiusd": 3403780,
-    "cap": 52348719,
+    "px": 0.10284,
+    "oiusd": 3301042,
+    "cap": 51043351,
     "fsum7": 0.341,
     "dil90": 0.2212,
     "taken": null,
@@ -978,9 +948,9 @@
    },
    {
     "s": "TRIAUSDT",
-    "px": 0.002678,
-    "oiusd": 3443050,
-    "cap": 7643708,
+    "px": 0.002643,
+    "oiusd": 3373480,
+    "cap": 7543809,
     "fsum7": 0.883,
     "dil90": 0.0,
     "taken": null,
@@ -1113,44 +1083,44 @@
   {
    "s": "STARUSDT",
    "kind": "A",
-   "a5v": 0.0024,
-   "b5v": 0.0014,
+   "a5v": 0.001,
+   "b5v": 0.001,
    "serial": 28,
    "delist": false,
    "hi72": 0.08458,
-   "px": 0.07647,
-   "oi72": 0.99,
-   "from_lo": 4.07,
+   "px": 0.06286,
+   "oi72": 0.76,
+   "from_lo": 3.17,
    "rng3": 1.58,
    "nospot": true,
-   "f": 0.1033
+   "f": 0.053
   },
   {
    "s": "BTWUSDT",
    "kind": "B",
-   "a5v": 0.0019,
-   "b5v": 0.0024,
+   "a5v": 0.0016,
+   "b5v": 0.0026,
    "serial": 24,
    "delist": false,
-   "hi72": 0.4417,
-   "px": 0.2605,
-   "oi72": 0.51,
-   "from_lo": 0.2,
+   "hi72": 0.4171,
+   "px": 0.2391,
+   "oi72": 0.49,
+   "from_lo": 0.11,
    "rng3": 0.74,
    "nospot": true,
-   "f": -0.1652
+   "f": -0.1804
   },
   {
    "s": "USUSDT",
    "kind": "B",
-   "a5v": 0.001,
+   "a5v": 0.0011,
    "b5v": 0.0012,
    "serial": 87,
    "delist": false,
    "hi72": 0.003379,
-   "px": 0.002528,
-   "oi72": 0.65,
-   "from_lo": 0.35,
+   "px": 0.00254,
+   "oi72": 0.63,
+   "from_lo": 0.36,
    "rng3": 0.7,
    "nospot": true,
    "f": 0.005
@@ -3006,7 +2976,7 @@
    "rule": "SB",
    "s": "USUSDT",
    "t_sig": 1798801298573,
-   "t_last": 1798901999999,
+   "t_last": 1798905599999,
    "state": "open",
    "level": 0.00281891,
    "px_sig": 0.002786,
@@ -3021,7 +2991,7 @@
     "b5v": 0.0115,
     "serial": 86
    },
-   "last_px": 0.002507,
+   "last_px": 0.002543,
    "entry": 0.00281891,
    "t_open": 1798812000000,
    "peak": 0.003379,
@@ -3127,7 +3097,7 @@
    "rule": "SB",
    "s": "SKYAIUSDT",
    "t_sig": 1798855292308,
-   "t_last": 1798901999999,
+   "t_last": 1798905599999,
    "state": "wait",
    "level": 0.025148999999999998,
    "px_sig": 0.02105,
@@ -3142,13 +3112,13 @@
     "b5v": 0.0031,
     "serial": 12
    },
-   "last_px": 0.01644
+   "last_px": 0.01647
   },
   {
    "rule": "SD",
    "s": "BTWUSDT",
    "t_sig": 1798869698324,
-   "t_last": 1798901999999,
+   "t_last": 1798905599999,
    "state": "open",
    "level": 0.24016,
    "px_sig": 0.2528,
@@ -3163,18 +3133,18 @@
     "b5v": 0.0028,
     "serial": 24
    },
-   "last_px": 0.258,
+   "last_px": 0.242,
    "entry": 0.24016,
    "t_open": 1798891200000,
    "peak": 0.2619,
    "hi": 0.2619,
-   "lo": 0.24016
+   "lo": 0.2322
   },
   {
    "rule": "SB",
    "s": "BTWUSDT",
    "t_sig": 1798869698324,
-   "t_last": 1798901999999,
+   "t_last": 1798905599999,
    "state": "wait",
    "level": 0.505404,
    "px_sig": 0.2528,
@@ -3189,7 +3159,7 @@
     "b5v": 0.0028,
     "serial": 24
    },
-   "last_px": 0.258
+   "last_px": 0.242
   },
   {
    "rule": "HL",
@@ -3212,9 +3182,6 @@
   }
  ],
  "log": [
-  "2027-01-01 03:01:35 скан: 0 сигналів {'btc_up': False, 'breadth': 0.005, 'shorts_on': True, 'universe': 221}",
-  "2027-01-01 03:05:28 N3: сигналів 15, нових паперових 0",
-  "2027-01-01 04:01:37 скан: 2 сигналів {'btc_up': False, 'breadth': 0.005, 'shorts_on': True, 'universe': 222}",
   "2027-01-01 04:06:02 TG: 📝 Папір HL (без грошей): лонг BANANAS31USDT по 0.005722 — фандинг за добу +0.042% (вище звичайного), найбільший гаманець 8.4%. Стоп 50%, тейк 100%, до 14 діб.",
   "2027-01-01 04:06:02 N3: сигналів 15, нових паперових 1",
   "2027-01-01 05:01:37 скан: 2 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 220}",
@@ -3311,44 +3278,47 @@
   "2027-01-02 14:10:15 protect_state NAORISUSDT <urlopen error [Errno 104] Connection reset by peer>",
   "2027-01-02 15:01:36 скан: 1 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 210}",
   "2027-01-02 15:01:38 TG: 🟦 Лонг L1 BANANAUSDT відкрито по 5.4744331 ($1513), OI = 42% капіталізації, від дна 90 днів +173%. Стоп 3.613, тейк 10.948, до 30 діб",
-  "2027-01-02 15:05:13 TG: 🟢 шорт PS PARTIUSDT закрито: +13.94$ (+4.7%), час. За добу +570.37$"
+  "2027-01-02 15:05:13 TG: 🟢 шорт PS PARTIUSDT закрито: +13.94$ (+4.7%), час. За добу +570.37$",
+  "2027-01-02 15:05:19 N3: сигналів 13, нових паперових 0",
+  "2027-01-02 15:53:10 protect_state ELSAUSDT <urlopen error [Errno 104] Connection reset by peer>",
+  "2027-01-02 16:01:40 скан: 0 сигналів {'btc_up': False, 'breadth': 0.0, 'shorts_on': True, 'universe': 212}"
  ],
  "mem": [
-  98,
-  204
+  103,
+  170
  ],
- "up_h": 98.8,
+ "up_h": 99.74,
  "upnl": {
-  "ELSAUSDT": -101.48,
-  "ACEUSDT": -144.56,
-  "TRUSTUSDT": -33.96,
-  "SQDUSDT": -59.41,
-  "BSBUSDT": -16.02,
-  "AVAAIUSDT": -41.16,
-  "HUSDT": -22.24,
-  "USUSDT": 23.05,
-  "CHILLGUYUSDT": 1.49,
-  "ALPINEUSDT": -19.22,
-  "CLANKERUSDT": -11.27,
-  "SAPIENUSDT": -227.47,
-  "AIAUSDT": -23.04,
-  "BROCCOLIF3BUSDT": -20.79,
-  "FHEUSDT": -6.28,
-  "哈基米USDT": -8.39,
-  "AIOTUSDT": -30.57,
-  "BEATUSDT": 17.33,
-  "DRIFTUSDT": -6.71,
-  "NAORISUSDT": 9.44,
-  "SSVUSDT": 38.73,
-  "JOEUSDT": 50.87,
-  "MMTUSDT": 66.31,
-  "SHELLUSDT": 55.23,
-  "NIGHTUSDT": -22.27,
-  "ORCAUSDT": 42.18,
-  "龙虾USDT": -7.76,
-  "KOMAUSDT": 598.6,
-  "SANDUSDT": 88.48,
-  "PLAYUSDT": -22.07,
-  "BANANAUSDT": -24.91
+  "ELSAUSDT": -102.53,
+  "ACEUSDT": -145.79,
+  "TRUSTUSDT": -40.22,
+  "SQDUSDT": -62.13,
+  "BSBUSDT": -16.3,
+  "AVAAIUSDT": -41.49,
+  "HUSDT": -24.94,
+  "USUSDT": 24.37,
+  "CHILLGUYUSDT": 1.37,
+  "ALPINEUSDT": -19.64,
+  "CLANKERUSDT": -12.56,
+  "SAPIENUSDT": -230.32,
+  "AIAUSDT": -27.87,
+  "BROCCOLIF3BUSDT": -16.74,
+  "FHEUSDT": -6.12,
+  "哈基米USDT": -9.31,
+  "AIOTUSDT": -29.83,
+  "BEATUSDT": 15.35,
+  "DRIFTUSDT": -9.16,
+  "NAORISUSDT": 8.57,
+  "SSVUSDT": 37.55,
+  "JOEUSDT": 52.47,
+  "MMTUSDT": 69.54,
+  "SHELLUSDT": 48.78,
+  "NIGHTUSDT": -21.34,
+  "ORCAUSDT": 42.73,
+  "龙虾USDT": -18.98,
+  "KOMAUSDT": 580.39,
+  "SANDUSDT": 88.88,
+  "PLAYUSDT": -27.28,
+  "BANANAUSDT": -12.06
  }
 }
